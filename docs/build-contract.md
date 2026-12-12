@@ -125,6 +125,12 @@ PANE is compared with the contract:
 - missing and extra terminals;
 - direction, type (whitespace ignored), conIdx and connection.
 
+For a scalar `ref{UDClassInst}` terminal with an explicit `class`, verify also reports a
+difference when the pylabview export names a different class. The check compares the class file
+names case-insensitively and reports the export's qualified name. When a name is missing,
+ambiguous or matches, the status reflects the other pane checks. Establishing that two
+same-named classes refer to the same file requires path evidence.
+
 A missing `connection` in the export counts as `required`, as LabVIEW reads it. A `supplied` VI,
 or one with no terminals in the contract, is only checked for existence. With `vis` given, a VI
 that is not built yet fails the gate. Without it, an unbuilt VI is listed and belongs to a later

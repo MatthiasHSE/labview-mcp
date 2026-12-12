@@ -941,6 +941,13 @@ internal static class BuildContract
                 differences.Add(b.t.Ctl is null
                     ? $"'{p.Name}' is not bound to a typedef, promised {System.IO.Path.GetFileName(pctl)}"
                     : $"'{p.Name}' is bound to {b.t.Ctl}, promised {pctl}");
+            if (p.Class is { } classPath && b.t.ClassName is { } builtClass &&
+                Normalise(p.Type) == "ref{UDClassInst}" && Normalise(b.t.Type) == "ref{UDClassInst}")
+            {
+                var builtFileName = builtClass[(builtClass.LastIndexOf(':') + 1)..];
+                if (!string.Equals(System.IO.Path.GetFileName(classPath), builtFileName, StringComparison.OrdinalIgnoreCase))
+                    differences.Add($"'{p.Name}' class {builtClass}, promised {classPath}");
+            }
             var builtConnection = b.t.Connection ?? "required";
             if (p.Connection is { } pc && builtConnection != pc)
                 differences.Add($"'{p.Name}' is {builtConnection}, promised {pc}");

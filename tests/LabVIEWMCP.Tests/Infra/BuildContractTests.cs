@@ -256,6 +256,40 @@ public class BuildContractTests
         Assert.Empty(differences);
     }
 
+    [Theory]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Motor.lvclass\"?>", "Motor.lvclass")]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Devices.lvlib:Fan &amp; Motor.lvclass\"?>", "Devices.lvlib:Fan & Motor.lvclass")]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Devices.lvlib:pump.lvclass\"?>", null)]
+    [InlineData(true, "ref{UDClassInst}", "", "", null)]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"20\" names=\"Motor.lvclass\"?>", null)]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Motor.lvclass|Pump.lvclass\"?>", null)]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Motor.lvclass\"?><?lvmcp classes uid=\"10\" names=\"Pump.lvclass\"?>", null)]
+    [InlineData(true, "ref{UDClassInst}", "<Constant uid=\"10\"/>", "<?lvmcp classes uid=\"10\" names=\"Motor.lvclass\"?>", null)]
+    [InlineData(true, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Motor &invalid;.lvclass\"?>", null)]
+    [InlineData(true, "array{ref{UDClassInst}}", "", "<?lvmcp classes uid=\"10\" names=\"Motor.lvclass\"?>", null)]
+    [InlineData(false, "ref{UDClassInst}", "", "<?lvmcp classes uid=\"10\" names=\"Motor.lvclass\"?>", null)]
+    public void ReportsOnlyContradictoryScalarClassNames(bool explicitClass, string type, string extraElement,
+                                                        string trailer, string? conflictingClass)
+    {
+        var input = new BuildContract.Terminal("Device", type, 0, "required", false,
+                                               Class: explicitClass ? Path.Combine("Pump", "Pump.lvclass") : null);
+        var vi = OneLeaf() with { Inputs = [input], Outputs = [] };
+        var export = ViTerminals.Parse($"""
+            <VI _name="A.vi">
+              <Control _name="Device" type="{type}" uid="10" conIdx="0"/>
+              {extraElement}
+            </VI>
+            {trailer}
+            """)!;
+
+        var differences = BuildContract.Compare(vi, export.PaneInputs, export.PaneOutputs);
+
+        if (conflictingClass is null)
+            Assert.Empty(differences);
+        else
+            Assert.Equal($"'Device' class {conflictingClass}, promised {input.Class}", Assert.Single(differences));
+    }
+
     [Fact]
     public void EveryKindOfDeviationIsNamed()
     {

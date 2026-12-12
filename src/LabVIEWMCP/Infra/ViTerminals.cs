@@ -34,8 +34,10 @@ internal static class ViTerminals
 {
     /// <param name="Ctl">The typedef a bound instance names (the export's `ctl=`, written by the
     /// pylabview reader from the file's TDCC links), as exported; null when it is none.</param>
+    /// <param name="ClassName">The qualified class name from a single export trailer for this
+    /// terminal's UID, when available.</param>
     internal readonly record struct Terminal(string Name, string Type, int? ConIdx, string? Connection,
-                                             string? Ctl = null);
+                                             string? Ctl = null, string? ClassName = null);
 
     internal readonly record struct Instance(string Name, string Inputs, string Outputs);
 
@@ -203,7 +205,7 @@ internal static class ViTerminals
         XElement root;
         try
         {
-            root = XElement.Parse(aixml);
+            root = XDocument.Parse(aixml).Root!;
         }
         catch (XmlException)
         {
@@ -223,11 +225,45 @@ internal static class ViTerminals
 
         // A wrapper is Calls and nothing else. A plain VI may well contain Calls too - those are
         // its subVIs, not instances of it - so the absence of front-panel terminals is the tell.
-        var controls = Read(root, "Control");
-        var indicators = Read(root, "Indicator");
+        var classNames = ReadClassNames(root);
+        var controls = Read(root, "Control", classNames);
+        var indicators = Read(root, "Indicator", classNames);
         if (controls.Count > 0 || indicators.Count > 0) instances = [];
 
         return new Result(name, controls, indicators, instances, description);
+    }
+
+    private static Dictionary<string, string?> ReadClassNames(XElement root)
+    {
+        // The pylabview reader writes these instructions after </VI>, keyed to element UIDs.
+        var names = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var instruction in root.NodesAfterSelf().OfType<XProcessingInstruction>())
+        {
+            if (instruction.Target != "lvmcp" || !instruction.Data.StartsWith("classes ", StringComparison.Ordinal))
+                continue;
+
+            XElement trailer;
+            try { trailer = XElement.Parse($"<{instruction.Data}/>"); }
+            catch (XmlException) { continue; }
+
+            if ((string?)trailer.Attribute("uid") is not { Length: > 0 } uid) continue;
+            var name = (string?)trailer.Attribute("names");
+            var singleName = trailer.Attributes().Count() == 2 && name is not null &&
+                             name.EndsWith(".lvclass", StringComparison.OrdinalIgnoreCase) &&
+                             name.IndexOfAny(['|', '/', '\\']) < 0 &&
+                             !name.Split(':').Any(string.IsNullOrWhiteSpace);
+            if (!names.TryAdd(uid, singleName ? name : null))
+                names[uid] = null;
+        }
+
+        if (names.Count > 0)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var uid in root.DescendantsAndSelf().Attributes("uid"))
+                if (names.ContainsKey(uid.Value) && !seen.Add(uid.Value))
+                    names[uid.Value] = null;
+        }
+        return names;
     }
 
     /// <summary>
@@ -245,14 +281,15 @@ internal static class ViTerminals
     /// Crossing into another VI is not a risk to guard against: section 2 of the AIXML reference
     /// has the root element as <c>VI</c>, one per document, and there is no nesting container.
     /// </summary>
-    private static List<Terminal> Read(XElement root, string element) =>
+    private static List<Terminal> Read(XElement root, string element, Dictionary<string, string?> classNames) =>
         root.Descendants(element)
             .Select(e => new Terminal(
                 (string?)e.Attribute("_name") ?? "",
                 (string?)e.Attribute("type") ?? "",
                 int.TryParse((string?)e.Attribute("conIdx"), out var idx) ? idx : null,
                 (string?)e.Attribute("connection"),
-                (string?)e.Attribute("ctl")))
+                (string?)e.Attribute("ctl"),
+                classNames.GetValueOrDefault((string?)e.Attribute("uid") ?? "")))
             .ToList();
 
     /// <summary>
