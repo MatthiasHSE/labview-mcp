@@ -408,11 +408,22 @@ internal static class BuildContract
         var warnings = new List<Finding>();
         var patternOf = new Dictionary<int, int>();
 
-        // ---- one file, one entry; one file name, one meaning for a bare call
+        // ---- one file per entry and per qualified name
         foreach (var twice in doc.Vis.GroupBy(v => v.FullPath, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
             errors.Add(new Finding("error", "duplicatePath", twice.First().Path, null,
                 $"{twice.Count()} entries name the same file."));
 
+        var byQualified = IndexQualifiedNames(doc);
+        foreach (var group in byQualified.Where(g => g.First().Owner is { Length: > 0 }))
+        {
+            var files = group.DistinctBy(v => v.FullPath, StringComparer.OrdinalIgnoreCase).ToList();
+            if (files.Count > 1)
+                errors.Add(new Finding("error", "duplicateQualifiedName", group.Key, null,
+                    $"'{group.Key}' names more than one file ({string.Join(", ", files.Select(v => v.Path))}).",
+                    "correct the owners or rename one of the VIs"));
+        }
+
+        // ---- one file name, one meaning for a bare call
         foreach (var same in doc.Vis.GroupBy(v => v.FileName, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
         {
             // a VI whose library comes after the build is loose while it is built
@@ -427,12 +438,10 @@ internal static class BuildContract
                     $"'{same.Key}' is {string.Join(" and ", same.Select(v => v.QualifiedName + " (" + v.Path + ")"))}. " +
                     "A Call by the BARE name can link to the wrong one - measured on the ATM build: a test's " +
                     "`Deposit.vi` linked to the DQMH module's request VI and failed with Error 403681.",
-                    RenameLoose(same)));
+                    AmbiguousCallFix(same.ToList())));
         }
 
         // ---- calls: every one resolves to exactly one entry, or is named as external
-        var byQualified = doc.Vis.GroupBy(v => v.QualifiedName, StringComparer.OrdinalIgnoreCase)
-                                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var edges = doc.Vis.ToDictionary(v => v.Index, _ => new HashSet<int>());
         foreach (var vi in doc.Vis)
         {
@@ -449,9 +458,7 @@ internal static class BuildContract
                     else
                         errors.Add(new Finding("error", "ambiguousCall", vi.Path, null,
                             $"'{call}' matches {string.Join(" and ", hit.Select(h => $"{h.QualifiedName} ({h.Path})"))}.",
-                            hit.Any(h => h.Owner is null)
-                                ? RenameLoose(hit)
-                                : "name the callee by its qualified name: " + string.Join(" or ", hit.Select(h => h.QualifiedName))));
+                            AmbiguousCallFix(hit)));
                 }
                 else
                     warnings.Add(new Finding("warning", "externalCall", vi.Path, null,
@@ -746,11 +753,14 @@ internal static class BuildContract
             text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
     }
 
+    internal static ILookup<string, Vi> IndexQualifiedNames(Document doc) =>
+        doc.Vis.ToLookup(v => v.QualifiedName, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
-    /// The entries a call names: by qualified name first, then by bare file name. Null when it
-    /// names none of them. A bare name matching an owned VI AND a loose one is ambiguous.
+    /// All entries a selector names by path, qualified name or bare file name. Null when there
+    /// are no matches. Distinct paths can share a qualified name and each match is significant.
     /// </summary>
-    internal static IReadOnlyList<Vi>? Resolve(Document doc, IReadOnlyDictionary<string, Vi> byQualified, string call)
+    internal static IReadOnlyList<Vi>? Resolve(Document doc, ILookup<string, Vi> byQualified, string call)
     {
         var name = call.Replace(@"\3A", ":", StringComparison.Ordinal).Trim();
         if (name.Contains('\\') || name.Contains('/'))
@@ -759,10 +769,20 @@ internal static class BuildContract
             var byPath = doc.Vis.Where(v => string.Equals(v.FullPath, full, StringComparison.OrdinalIgnoreCase)).ToList();
             return byPath.Count > 0 ? byPath : null;
         }
-        if (name.Contains(':')) return byQualified.TryGetValue(name, out var q) ? [q] : null;
+        var byName = name.Contains(':')
+            ? byQualified[name].ToList()
+            : doc.Vis.Where(v => string.Equals(v.FileName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return byName.Count > 0 ? byName : null;
+    }
 
-        var bare = doc.Vis.Where(v => string.Equals(v.FileName, name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return bare.Count > 0 ? bare : null;
+    private static string AmbiguousCallFix(IReadOnlyList<Vi> matches)
+    {
+        var qualifiedNames = matches.Select(v => v.QualifiedName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (qualifiedNames.Count < matches.Count)
+            return "correct the owners or rename one of the VIs";
+        return matches.Any(v => v.Owner is null)
+            ? RenameLoose(matches)
+            : "name the callee by its qualified name: " + string.Join(" or ", qualifiedNames);
     }
 
     /// <summary>

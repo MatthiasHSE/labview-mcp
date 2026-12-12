@@ -108,6 +108,44 @@ public class BuildContractTests
         Assert.Equal(2, result.Waves.Count);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void TwoPathsWithTheSameQualifiedNameAreAnError(bool reverseOrder, bool hasCaller)
+    {
+        const string first = """{"path":"A/Read.vi","owner":"Device.lvlib","kind":"existing"}""";
+        const string second = """{"path":"B/Read.vi","owner":"device.lvlib","kind":"existing"}""";
+        const string caller = """,{"path":"Main.vi","kind":"supplied","calls":["DEVICE.lvlib\\3ARead.vi"]}""";
+        var result = Plan((reverseOrder ? second + "," + first : first + "," + second) + (hasCaller ? caller : ""));
+
+        var collision = Assert.Single(result.Errors, e => e.Rule == "duplicateQualifiedName");
+        Assert.Contains("A/Read.vi", collision.Message);
+        Assert.Contains("B/Read.vi", collision.Message);
+        if (hasCaller)
+        {
+            var ambiguous = Assert.Single(result.Errors, e => e.Rule == "ambiguousCall");
+            Assert.Contains("A/Read.vi", ambiguous.Message);
+            Assert.Contains("B/Read.vi", ambiguous.Message);
+            Assert.DoesNotContain("externalCall", result.Warnings.Select(w => w.Rule));
+        }
+    }
+
+    [Fact]
+    public void TheSameFileNameUnderDifferentOwnersResolvesByQualifiedNameAndPath()
+    {
+        var result = Plan("""
+            {"path":"A/Read.vi","owner":"First.lvlib","kind":"existing"},
+            {"path":"B/Read.vi","owner":"Second.lvlib","kind":"existing"},
+            {"path":"Main.vi","kind":"supplied","calls":["First.lvlib:Read.vi","B/Read.vi"]}
+            """);
+
+        Assert.Empty(result.Errors);
+        Assert.Equal(2, result.Waves.Count);
+        Assert.Equal(new[] { "A/Read.vi", "B/Read.vi" }, result.Waves[0].Select(v => v.Path));
+        Assert.Equal("Main.vi", result.Waves[1].Single().Path);
+    }
+
     [Fact]
     public void TwoLooseVIsOfOneNameAreAnError()
     {

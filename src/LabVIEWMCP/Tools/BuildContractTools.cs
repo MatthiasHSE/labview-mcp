@@ -100,15 +100,14 @@ internal sealed class BuildContractTools(LvaiConnection connection)
 
         if (!string.IsNullOrWhiteSpace(callSkeletonsFor))
         {
-            var byQualified = doc.Vis.GroupBy(v => v.QualifiedName, StringComparer.OrdinalIgnoreCase)
-                                     .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var byQualified = BuildContract.IndexQualifiedNames(doc);
             var skeletons = new JsonObject();
             foreach (var name in Lines(callSkeletonsFor))
             {
                 var hit = BuildContract.Resolve(doc, byQualified, name);
                 skeletons[name] = hit is { Count: 1 }
                     ? ViTerminals.CallSkeleton(ToResult(hit[0]))
-                    : hit is null ? "not a VI of this contract" : "ambiguous - name it by its qualified name";
+                    : hit is null ? "not a VI of this contract" : "ambiguous - select a unique contract path";
             }
             answer["callSkeletons"] = skeletons;
         }
@@ -217,8 +216,7 @@ internal sealed class BuildContractTools(LvaiConnection connection)
                 "fails mode=plan. Run lvai_check_build_contract mode=plan and fix them.",
                 new { contractPath, errors = plan.Errors.Select(f => f.ToJson().ToJsonString()).ToArray() });
 
-        var byQualified = doc.Vis.GroupBy(v => v.QualifiedName, StringComparer.OrdinalIgnoreCase)
-                                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var byQualified = BuildContract.IndexQualifiedNames(doc);
         var called = new HashSet<int>();
         foreach (var caller in doc.Vis)
             foreach (var call in caller.Calls)
@@ -237,7 +235,7 @@ internal sealed class BuildContractTools(LvaiConnection connection)
                 var hit = BuildContract.Resolve(doc, byQualified, name);
                 if (hit is not { Count: 1 })
                     return Json.Error("badArguments",
-                        $"'{name}' in vis is {(hit is null ? "not a VI of this contract" : "ambiguous - name it by its qualified name")}.",
+                        $"'{name}' in vis is {(hit is null ? "not a VI of this contract" : "ambiguous - select a unique contract path")}.",
                         new { name });
                 selected.Add(hit[0]);
             }
@@ -403,15 +401,14 @@ internal sealed class BuildContractTools(LvaiConnection connection)
             selected = [.. doc.Vis];
         else
         {
-            var byQualified = doc.Vis.GroupBy(v => v.QualifiedName, StringComparer.OrdinalIgnoreCase)
-                                     .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            var byQualified = BuildContract.IndexQualifiedNames(doc);
             selected = [];
             foreach (var name in named)
             {
                 var hit = BuildContract.Resolve(doc, byQualified, name);
                 if (hit is not { Count: 1 })
                     return Json.Error("badArguments",
-                        $"'{name}' in vis is {(hit is null ? "not a VI of this contract" : "ambiguous - name it by its qualified name")}.",
+                        $"'{name}' in vis is {(hit is null ? "not a VI of this contract" : "ambiguous - select a unique contract path")}.",
                         new { name });
                 selected.Add(hit[0]);
             }

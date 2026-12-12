@@ -93,6 +93,7 @@ Over the whole contract:
 | rule | severity |
 |---|---|
 | `duplicatePath` | error |
+| `duplicateQualifiedName` (distinct paths share the same owner-qualified name, ignoring case) | error |
 | `sameFileNameTwice` (two loose VIs with one file name: Error 1051) | error |
 | `sameFileName` (owned and loose, e.g. the ATM `Deposit.vi`) | warning |
 | `ambiguousCall` | error |
@@ -101,6 +102,11 @@ Over the whole contract:
 | `sharedOutputDirectory` | warning |
 | `duplicateTerminalName`, `noType`, `badConnection` | error |
 | `duplicateMessage` (two `messages` entries of one name), `messageVi` (a `sentBy`/`handledBy` naming no contract VI, or several) | error |
+
+Two entries such as `A/Read.vi` and `B/Read.vi` with owner `Device.lvlib` both match
+`Device.lvlib:Read.vi`. Plan reports both paths and refuses the collision even when no VI
+calls either one. Correct the owners or rename one member before building. An explicit
+contract path still selects its own file for `mode=verify`.
 
 The answer carries the **waves**. Wave 0 calls nothing in the contract; wave *n* calls only
 earlier waves. Everything in one wave can be built in parallel. `callSkeletonsFor` returns a
