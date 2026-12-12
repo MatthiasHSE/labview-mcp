@@ -123,7 +123,8 @@ run. A builder asks for its slice and does not read the file.
 Each named VI that exists is exported (on the chosen backend, through the export cache) and its
 PANE is compared with the contract:
 - missing and extra terminals;
-- direction, type (whitespace ignored), conIdx and connection.
+- direction, type, conIdx and connection. Type comparison ignores formatting whitespace and preserves
+  whitespace inside cluster field names.
 
 A missing `connection` in the export counts as `required`, as LabVIEW reads it. A `supplied` VI,
 or one with no terminals in the contract, is only checked for existence. With `vis` given, a VI

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -905,7 +906,7 @@ internal static class BuildContract
         return waves;
     }
 
-    /// <summary>A type literal without whitespace, for comparing a contract with an export.</summary>
+    /// <summary>A type literal without whitespace, for recognising the standard error cluster.</summary>
     public static string Normalise(string type) =>
         string.Concat(type.Where(c => !char.IsWhiteSpace(c)));
 
@@ -933,7 +934,8 @@ internal static class BuildContract
             }
             if (b.output != p.IsOutput)
                 differences.Add($"'{p.Name}' is built as an {(b.output ? "output" : "input")}, promised as an {(p.IsOutput ? "output" : "input")}");
-            if (p.Type.Length > 0 && Normalise(p.Type) != Normalise(b.t.Type))
+            if (p.Type.Length > 0 && p.Type != b.t.Type &&
+                NormalisePaneType(p.Type) != NormalisePaneType(b.t.Type))
                 differences.Add($"'{p.Name}' type {b.t.Type}, promised {p.Type}");
             if (p.ConIdx is { } c && b.t.ConIdx != c)
                 differences.Add($"'{p.Name}' sits on conIdx {b.t.ConIdx}, promised {c}");
@@ -950,6 +952,51 @@ internal static class BuildContract
             differences.Add($"'{extra}' is on the built pane but not in the contract");
 
         return differences;
+    }
+
+    private static string NormalisePaneType(string type)
+    {
+        var result = new StringBuilder(type.Length);
+        var groups = new Stack<bool>();
+        var tokenStart = 0;
+        for (var i = 0; i < type.Length; i++)
+        {
+            var c = type[i];
+            if (char.IsWhiteSpace(c)) continue;
+
+            if (c == '{')
+            {
+                groups.Push(type.AsSpan(tokenStart, i - tokenStart).Trim().SequenceEqual("cluster"));
+                tokenStart = i + 1;
+            }
+            else if (c == '}')
+            {
+                if (!groups.TryPop(out _)) return Normalise(type);
+                tokenStart = i + 1;
+            }
+            else if (c == ',')
+                tokenStart = i + 1;
+            else if (c == '.' && groups.TryPeek(out var cluster) && cluster &&
+                     !type.AsSpan(tokenStart, i - tokenStart).Trim().SequenceEqual("array"))
+            {
+                // The dot in array.N is part of the type. The field separator starts a label,
+                // which can itself contain dots, whitespace, and balanced brackets or braces.
+                var start = i + 1;
+                var depth = 0;
+                while (i + 1 < type.Length)
+                {
+                    var next = type[i + 1];
+                    if (depth == 0 && next is ',' or '}') break;
+                    if (next is '{' or '[') depth++;
+                    else if (next is '}' or ']') depth--;
+                    i++;
+                }
+                result.Append(c).Append(type.AsSpan(start, i + 1 - start).Trim());
+                continue;
+            }
+            result.Append(c);
+        }
+        return groups.Count == 0 ? result.ToString() : Normalise(type);
     }
 
     /// <summary>The same .ctl: by full path, or by file name where the export named it relatively.</summary>

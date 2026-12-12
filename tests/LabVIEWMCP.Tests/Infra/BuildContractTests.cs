@@ -247,6 +247,31 @@ public class BuildContractTests
 
     private static BuildContract.Vi OneLeaf() => Doc(Leaf("A.vi")).Vis[0];
 
+    [Theory]
+    [InlineData("cluster{string.controller address}", "cluster{string.controller address}", true)]
+    [InlineData("cluster { string . controller address }", "cluster{string.controller address}", true)]
+    [InlineData("cluster{string.controlleraddress}", "cluster{string.controller address}", false)]
+    [InlineData("cluster{string.controller  address}", "cluster{string.controller address}", false)]
+    [InlineData("cluster{string.controller host}", "cluster{string.controller address}", false)]
+    [InlineData("cluster{string.max.voltage}", "cluster{string.max. voltage}", false)]
+    [InlineData("array . 2 { cluster { string . controller address } }",
+                "array.2{cluster{string.controller address}}", true)]
+    [InlineData("cluster{array.2{cluster{string.controlleraddress}}.outer label}",
+                "cluster{array.2{cluster{string.controller address}}.outer label}", false)]
+    [InlineData("cluster{ref{Queue}{cluster{string.device address}.inner}.outerlabel}",
+                "cluster{ref{Queue}{cluster{string.device address}.inner}.outer label}", false)]
+    public void PaneVerificationPreservesSpacesInsideClusterFieldNames(string promised, string built, bool matches)
+    {
+        var vi = Doc($"{{\"path\": \"A.vi\", {Pane(T("Settings", promised, 0, "required"), "")}}}").Vis[0];
+
+        var differences = BuildContract.Compare(vi, [new("Settings", built, 0, "required")], []);
+
+        if (matches)
+            Assert.Empty(differences);
+        else
+            Assert.Equal($"'Settings' type {built}, promised {promised}", Assert.Single(differences));
+    }
+
     [Fact]
     public void ABuiltPaneEqualToTheContractHasNoDifferences()
     {
