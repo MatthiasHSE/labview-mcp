@@ -56,6 +56,14 @@ internal static class ClassMemberListing
                 $"its folder or the {LevelsUp} above it - so nothing lists it and it stays broken. " +
                 "Compose it into the class's folder (or below it).");
 
+        return Visit(vi, classPath, addIfMissing: true);
+    }
+
+    /// <summary>A retry may check an existing stub, but must never edit its class.</summary>
+    internal static Result Check(string vi, string classPath) => Visit(vi, classPath, addIfMissing: false);
+
+    private static Result Visit(string vi, string classPath, bool addIfMissing)
+    {
         XDocument doc;
         try { doc = XDocument.Load(classPath, LoadOptions.PreserveWhitespace); }
         catch (Exception e) when (e is IOException or System.Xml.XmlException or UnauthorizedAccessException)
@@ -70,6 +78,9 @@ internal static class ClassMemberListing
             .Select(i => LvClass.MemberPath(classPath, (string?)i.Attribute("URL") ?? ""))
             .Any(p => p is not null && string.Equals(Path.GetFullPath(p), vi, StringComparison.OrdinalIgnoreCase));
         if (listed) return new Result("alreadyListed", classPath, null);
+        if (!addIfMissing)
+            return new Result("notListed", classPath,
+                "The class does not list this stub. Check the class membership before building callers.");
 
         // LabVIEW's own byte style kept - BOM and line endings (LvTextFile)
         var (text, style) = LvTextFile.Read(classPath);

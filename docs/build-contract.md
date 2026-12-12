@@ -539,7 +539,9 @@ Productised the same day:
   folder or up to three above it - where the composer and the listing look - and the stub is listed
   in the class (`classMembership` in the answer; a stub whose class does not list it is `failed`).
   The class is a file we write: create it BEFORE the stubs (`lvai_create_class`) and leave no
-  project holding it open;
+  project holding it open. If the class write fails, the stub can remain on disk. A retry checks
+  whether the class lists the recognized stub and reports a missing entry in `failed`. It leaves
+  both files untouched. A listed stub or an existing implementation still gets the `exists` skip;
 - a class-object terminal carries its owner's class on a member, otherwise the terminal's new
   `class` key (relative to `root`, or absolute - an installation class such as
   `Message Enqueuer.lvclass` in `vi.lib`, measured in `docs/cold-build-atm-af-cold-2.md` §3.2);

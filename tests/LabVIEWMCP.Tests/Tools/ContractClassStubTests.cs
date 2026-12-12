@@ -23,10 +23,8 @@ public sealed class ContractClassStubTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
-    [Fact]
-    public async Task A_class_member_is_stubbed_as_the_member_and_listed_in_its_class()
+    private async Task<(string Contract, string Class)> PumpContractAsync()
     {
-        if (AixmlComposer.Locate(out _) is null) return;
         var source = RepoTree.Path("tests", "LabVIEWMCP.Tests", "Fixtures", "add-to-class", "before", "Pump", "Pump.lvclass");
         Directory.CreateDirectory(Path.Combine(_dir, "Pump"));
         var cls = Path.Combine(_dir, "Pump", "Pump.lvclass");
@@ -47,6 +45,14 @@ public sealed class ContractClassStubTests : IDisposable
                 "outputs": [ { "name": "Rate", "type": "double", "conIdx": 4, "connection": "recommended" },
                              { "name": "error out", "type": "{{err}}", "conIdx": 15, "connection": "recommended" } ] } ] }
             """);
+        return (contract, cls);
+    }
+
+    [Fact]
+    public async Task A_class_member_is_stubbed_as_the_member_and_listed_in_its_class()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        var (contract, cls) = await PumpContractAsync();
         await using var server = await LvaiTestServer.StartAsync();
 
         var answer = await new BuildContractTools(server.Connection).GenerateContractStubsAsync(contract);
@@ -57,6 +63,57 @@ public sealed class ContractClassStubTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_dir, "Pump", "Get Rate.vi")), answer);
         Assert.Contains("URL=\"../Get Rate.vi\"", await File.ReadAllTextAsync(cls));
         Assert.Equal(["Pump.lvclass", ], ViFile.Owners(Path.Combine(_dir, "Pump", "Get Rate.vi")));
+
+        var retry = await new BuildContractTools(server.Connection).GenerateContractStubsAsync(contract);
+        Assert.True(Res.Bool(retry, "ok"), retry);
+        Assert.Contains("exists:", retry);
+    }
+
+    [Fact]
+    public async Task A_failed_listing_is_reported_again_on_retry_without_changing_either_file()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        var (contract, cls) = await PumpContractAsync();
+        var vi = Path.Combine(_dir, "Pump", "Get Rate.vi");
+        var original = File.ReadAllBytes(cls);
+        await using var server = await LvaiTestServer.StartAsync();
+        var tools = new BuildContractTools(server.Connection);
+
+        string first;
+        using (File.Open(cls, FileMode.Open, FileAccess.Read, FileShare.Read))
+            first = await tools.GenerateContractStubsAsync(contract);
+
+        Assert.True(BuildContract.IsStubFile(vi), first);
+        var stub = File.ReadAllBytes(vi);
+        var retry = await tools.GenerateContractStubsAsync(contract);
+
+        Assert.Equal(original, File.ReadAllBytes(cls));
+        Assert.Equal(stub, File.ReadAllBytes(vi));
+        foreach (var answer in new[] { first, retry })
+        {
+            Assert.False(Res.Bool(answer, "ok"), answer);
+            var failure = Assert.Single(Res.Arr(answer, "failed"));
+            Assert.Equal("classMembership", failure!["errorKind"]!.GetValue<string>());
+            Assert.Equal("Pump\\Get Rate.vi", failure["vi"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task An_existing_non_stub_is_still_skipped_even_when_it_is_not_listed()
+    {
+        var (contract, cls) = await PumpContractAsync();
+        var vi = Path.Combine(_dir, "Pump", "Get Rate.vi");
+        File.Copy(RepoTree.Path("tests", "LabVIEWMCP.Tests", "Fixtures", "add-to-class", "before", "Helper.vi"), vi);
+        var existing = File.ReadAllBytes(vi);
+        var original = File.ReadAllBytes(cls);
+        await using var server = await LvaiTestServer.StartAsync();
+
+        var answer = await new BuildContractTools(server.Connection).GenerateContractStubsAsync(contract);
+
+        Assert.True(Res.Bool(answer, "ok"), answer);
+        Assert.Contains("exists:", answer);
+        Assert.Equal(original, File.ReadAllBytes(cls));
+        Assert.Equal(existing, File.ReadAllBytes(vi));
     }
 
     /// <summary>

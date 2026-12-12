@@ -249,13 +249,35 @@ internal sealed class BuildContractTools(LvaiConnection connection)
         var failed = new JsonArray();
         var folder = Path.Combine(Path.GetTempPath(), "LabVIEWMCP", "contract-stubs");
 
+        void FailMembership(BuildContract.Vi vi, ClassMemberListing.Result listing) =>
+            failed.Add(new JsonObject
+            {
+                ["vi"] = vi.Path,
+                ["errorKind"] = "classMembership",
+                ["message"] = $"Could not confirm the stub's class membership ({listing.Action}): {listing.Note}",
+                ["classMembership"] = listing.Fact(),
+            });
+
         foreach (var vi in selected)
         {
             string? reason = BuildContract.StubRefusal(vi);
             if (reason is null && named.Count == 0 && !called.Contains(vi.Index))
                 reason = "no VI of the contract calls it, so no builder waits for it";
             if (reason is null && File.Exists(vi.FullPath))
+            {
+                // A failed class write can leave just the stub. An exists skip would release its callers.
+                if (vi.IsClassMember && BuildContract.IsStubFile(vi.FullPath) &&
+                    BuildContract.OwnerClassFile(vi) is { } owner)
+                {
+                    var existing = ClassMemberListing.Check(vi.FullPath, owner);
+                    if (existing.Action != "alreadyListed")
+                    {
+                        FailMembership(vi, existing);
+                        continue;
+                    }
+                }
                 reason = "exists: a file at this path is never overwritten - it may be the real VI";
+            }
             if (reason is not null)
             {
                 skipped.Add(new JsonObject { ["vi"] = vi.Path, ["reason"] = reason });
@@ -287,17 +309,19 @@ internal sealed class BuildContractTools(LvaiConnection connection)
 
             // a CLASS MEMBER's stub is composed as the member; the class must list it, or the VI
             // reads "library does not claim to own this VI" (ClassMemberListing, measured 2026-11-29)
-            var listing = result.Written && vi.IsClassMember ? ClassMemberListing.Ensure(vi.FullPath) : null;
-            if (listing is not null && listing.Action is not ("listed" or "alreadyListed"))
+            ClassMemberListing.Result? listing = null;
+            if (result.Written && vi.IsClassMember)
             {
-                failed.Add(new JsonObject
+                try { listing = ClassMemberListing.Ensure(vi.FullPath); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    ["vi"] = vi.Path,
-                    ["errorKind"] = "classMembership",
-                    ["message"] = $"The stub was written but its class does not list it ({listing.Action}): {listing.Note}",
-                    ["classMembership"] = listing.Fact(),
-                });
-                continue;
+                    listing = new("classWriteFailed", BuildContract.OwnerClassFile(vi), e.Message);
+                }
+                if (listing is not null && listing.Action is not ("listed" or "alreadyListed"))
+                {
+                    FailMembership(vi, listing);
+                    continue;
+                }
             }
 
             // a member of an EXISTING LIBRARY joins it through lvai_add_to_library's file route (no
