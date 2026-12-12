@@ -1,4 +1,7 @@
 using LabVIEWMcp.Infra;
+using LabVIEWMcp.Tests.Fakes;
+using LabVIEWMcp.Tests.Support;
+using LabVIEWMcp.Tools;
 using Xunit;
 
 namespace LabVIEWMcp.Tests.Infra;
@@ -269,4 +272,86 @@ public class BuildContractTests
         Assert.Contains(differences, d => d.Contains("'Extra' is on the built pane but not in the contract"));
         Assert.DoesNotContain(differences, d => d.StartsWith("'error in' is required"));
     }
+
+    [Fact]
+    public void AmbiguousLabelsOnBothSidesAreReportedBeforeComparison()
+    {
+        var vi = Doc("""
+            { "path": "Leaf.vi", "inputs": [
+              { "name": "signal", "type": "double", "conIdx": 0 },
+              { "name": "signal", "type": "double", "conIdx": 1 } ] }
+            """).Vis[0];
+
+        var differences = BuildContract.Compare(vi,
+            [new("result", "double", 0, "required")],
+            [new("result", "double", 4, "recommended")]);
+
+        Assert.Equal(["Duplicate terminal label 'signal' in the contract",
+                      "Duplicate terminal label 'result' on the exported pane"], differences);
+    }
+
+    [Theory]
+    [InlineData(true, "in the contract", "match")]
+    [InlineData(false, "on the exported pane", "exists")]
+    public async Task DirectVerifyReportsDuplicatesAndKeepsSiblingResults(
+        bool duplicateInContract, string source, string siblingStatus)
+    {
+        FakeGrpcBackend.Use();
+        await using var server = await LvaiTestServer.StartAsync();
+        var contract = server.TempPath("build-contract.json");
+        var dir = Path.GetDirectoryName(contract)!;
+        await File.WriteAllTextAsync(Path.Combine(dir, "Leaf.vi"), "");
+        await File.WriteAllTextAsync(Path.Combine(dir, "Sibling.vi"), "");
+
+        var signal = T("signal", "double", 0, "required");
+        var leafInputs = duplicateInContract ? signal + "," + T("signal", "double", 1, "required") : signal;
+        var sibling = duplicateInContract
+            ? $"{{\"path\": \"Sibling.vi\", {Pane(signal, "")}}}"
+            : """{ "path": "Sibling.vi", "kind": "supplied" }""";
+        await File.WriteAllTextAsync(contract, $$"""
+            { "vis": [
+              { "path": "Leaf.vi", {{Pane(leafInputs, "")}} },
+              {{sibling}},
+              { "path": "Future.vi" }
+            ] }
+            """);
+
+        // One off-pane name matches a real terminal and is ignored in both cases.
+        var duplicate = duplicateInContract
+            ? ""
+            : """<Indicator _name="signal" type="double" conIdx="4" connection="recommended"/>""";
+        server.Service.XmlFileContent = $$"""
+            <VI _name="Leaf.vi">
+              <Control _name="signal" type="double" conIdx="0" connection="required"/>
+              <Indicator _name="signal" type="double"/>
+              {{duplicate}}
+            </VI>
+            """;
+        var tools = new BuildContractTools(server.Connection);
+
+        var answer = await tools.CheckBuildContractAsync(contract, mode: "verify");
+
+        Assert.False(Res.Bool(answer, "ok"));
+        Assert.Equal(1, Res.Int(answer, "differs"));
+        Assert.Equal(1, Res.Int(answer, "notBuilt"));
+        Assert.Collection(Res.Arr(answer, "results"),
+            leaf =>
+            {
+                Assert.Equal("Leaf.vi", leaf!["vi"]!.GetValue<string>());
+                Assert.Equal("differs", leaf["status"]!.GetValue<string>());
+                var diagnostic = Assert.Single(leaf["differences"]!.AsArray());
+                Assert.Equal($"Duplicate terminal label 'signal' {source}", diagnostic!.GetValue<string>());
+            },
+            other =>
+            {
+                Assert.Equal("Sibling.vi", other!["vi"]!.GetValue<string>());
+                Assert.Equal(siblingStatus, other["status"]!.GetValue<string>());
+            },
+            future => Assert.Equal("notBuilt", future!["status"]!.GetValue<string>()));
+
+        var missing = await tools.CheckBuildContractAsync(contract, mode: "verify", vis: "Future.vi");
+        Assert.False(Res.Bool(missing, "ok"));
+        Assert.Equal("notBuilt", Assert.Single(Res.Arr(missing, "results"))!["status"]!.GetValue<string>());
+    }
+
 }

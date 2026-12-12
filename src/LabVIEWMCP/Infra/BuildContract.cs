@@ -783,8 +783,8 @@ internal static class BuildContract
 
     private static void CheckNames(Vi vi, List<Finding> errors)
     {
-        foreach (var twice in vi.Terminals.GroupBy(t => t.Name, StringComparer.Ordinal).Where(g => g.Count() > 1))
-            errors.Add(new Finding("error", "duplicateTerminalName", vi.Path, twice.Key,
+        foreach (var name in DuplicateTerminalNames(vi.Terminals.Select(t => t.Name)))
+            errors.Add(new Finding("error", "duplicateTerminalName", vi.Path, name,
                 "Two terminals share one label - LabVIEW refuses a pane where an input and an output carry " +
                 "the same name, and a Call cannot address either."));
 
@@ -909,6 +909,9 @@ internal static class BuildContract
     public static string Normalise(string type) =>
         string.Concat(type.Where(c => !char.IsWhiteSpace(c)));
 
+    private static IEnumerable<string> DuplicateTerminalNames(IEnumerable<string> names) =>
+        names.GroupBy(name => name, StringComparer.Ordinal).Where(group => group.Count() > 1).Select(group => group.Key);
+
     // ------------------------------------------------------------------ verifying a built VI
 
     /// <summary>
@@ -920,8 +923,15 @@ internal static class BuildContract
                                        IReadOnlyList<ViTerminals.Terminal> builtOutputs)
     {
         var differences = new List<string>();
-        var built = builtInputs.Select(t => (t, output: false)).Concat(builtOutputs.Select(t => (t, output: true)))
-                               .ToDictionary(x => x.t.Name, x => x, StringComparer.Ordinal);
+        var builtTerminals = builtInputs.Select(t => (t, output: false))
+                                        .Concat(builtOutputs.Select(t => (t, output: true)));
+        foreach (var name in DuplicateTerminalNames(vi.Terminals.Select(t => t.Name)))
+            differences.Add($"Duplicate terminal label '{name}' in the contract");
+        foreach (var name in DuplicateTerminalNames(builtTerminals.Select(x => x.t.Name)))
+            differences.Add($"Duplicate terminal label '{name}' on the exported pane");
+        if (differences.Count > 0) return differences;
+
+        var built = builtTerminals.ToDictionary(x => x.t.Name, x => x, StringComparer.Ordinal);
         var promised = vi.Terminals.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
         foreach (var p in vi.Terminals)
