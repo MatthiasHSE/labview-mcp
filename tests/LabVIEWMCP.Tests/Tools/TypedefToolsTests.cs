@@ -305,7 +305,7 @@ public class TypedefToolsTests
     {
         var enumerated = new JsonObject { ["subvis seen"] = Array("String", "", "Chan.lvclass:Write Mode.vi") };
         var enumeratedNothing = new JsonObject { ["subvis seen"] = Array("String", "", "") };
-        var nodeRead = new JsonObject { ["subvi found"] = Scalar("String", "Chan.lvclass:Write Mode.vi") };
+        var nodeRead = JsonNode.Parse(DotsRun(["", "Mode"], ["0", "0"]))!["values"]!.AsObject();
         var nodeEmpty = new JsonObject { ["subvi found"] = Scalar("String", "") };
 
         Assert.True(TypedefTools.SweepRunRead(enumerated, TypedefTools.EnumerateOnly));
@@ -342,6 +342,59 @@ public class TypedefToolsTests
 
     private static JsonObject Dots(params (string, int, string)[] runs) =>
         (JsonObject)JsonNode.Parse(TypedefTools.DescribeDots(runs, Vi, Helper, Aixml, false))!;
+
+    // #228. Traverse finishes before either loop. Closing on its error wire directly can
+    // invalidate the references while a property node is still reading them.
+    [Fact]
+    public void The_helper_closes_the_reference_after_both_read_loops()
+    {
+        var vi = System.Xml.Linq.XElement.Load(
+            Path.Combine(AppContext.BaseDirectory, "scripts", "lvbd_coercion_dots.xml"));
+        var close = vi.Elements("Node").Single(n => (string?)n.Attribute("_name") == "Close Reference");
+        var wire = ((string)close.Attribute("inputs")!).Split(':').Last();
+        foreach (var field in new[] { "read+Coercion Dot?", "read+VI Name" })
+        {
+            var loop = vi.Elements("Structure").Single(s => s.Elements("Node").Any(n =>
+                ((string?)n.Attribute("fields"))?.Contains(field) == true));
+            var register = loop.Elements("ShiftReg").Single(r =>
+                (string?)r.Element("Right")?.Attribute("outputs") == "value:" + wire);
+            var left = register.Element("Left")!;
+            Assert.Equal((string?)left.Attribute("outputs"), (string?)register.Element("Right")!.Attribute("inputs"));
+            wire = ((string)left.Attribute("inputs")!).Split(':').Last();
+        }
+        Assert.Contains(vi.Elements("Call"), call =>
+            ((string?)call.Attribute("outputs"))?.Contains("error out:" + wire) == true);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_found_node_with_no_named_slots_cannot_certify_a_clean_sweep(bool includeGoodCall)
+    {
+        var empty = DotsRun(Enumerable.Repeat("", 12).ToArray(), Enumerable.Repeat("0", 12).ToArray());
+        var values = JsonNode.Parse(empty)!["values"]!.AsObject();
+        Assert.False(TypedefTools.SweepRunRead(values, 0));
+
+        var result = includeGoodCall
+            ? Dots(("CalculateSomething.vi", 0, empty),
+                   ("Other.vi", 1, DotsRun(["", "x"], ["0", "0"], "Other.vi")))
+            : Dots(("CalculateSomething.vi", 0, empty));
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.False(result["clean"]!.GetValue<bool>());
+        Assert.Equal(includeGoodCall ? 1 : 0, result["terminalsChecked"]!.GetValue<int>());
+        Assert.Contains("terminal", result["calls"]![0]!["note"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Missing_dot_flags_are_not_evidence_of_an_uncoerced_input()
+    {
+        var answer = DotsRun(["", "x"], ["0"]);
+        Assert.False(TypedefTools.SweepRunRead(JsonNode.Parse(answer)!["values"]!.AsObject(), 0));
+        var result = Dots(("CalculateSomething.vi", 0, answer));
+        Assert.False(result["ok"]!.GetValue<bool>());
+        Assert.False(result["clean"]!.GetValue<bool>());
+        Assert.Equal(0, result["terminalsChecked"]!.GetValue<int>());
+    }
 
     [Fact]
     public void Unassigned_pane_slots_are_not_terminals()

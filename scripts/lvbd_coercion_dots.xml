@@ -39,6 +39,10 @@
   <Constant type="ref{LV.SubVI}" value="" outputs="value:30.value" uid="30" uid_parent="root"/>
 
   <Structure _name="For Loop" count="" maxin="" maxout="" uid="100" uid_parent="root">
+    <ShiftReg uid="4200" uid_parent="100">
+      <Left inputs="value:28.error out" outputs="value:4201.value" uid="4201" uid_parent="4200"/>
+      <Right inputs="value:4201.value" outputs="value:4202.value" uid="4202" uid_parent="4200"/>
+    </ShiftReg>
     <Tunnel _id="In1" inputs="value:28.objs" mode="index" outputs="value:101.obj" uid="101" uid_parent="100"/>
     <Tunnel _id="In2" inputs="value:30.value" outputs="value:103.subclass" uid="103" uid_parent="100"/>
     <Node _name="To More Specific Class" inputs="reference:101.obj,error in:,target class:103.subclass" outputs="specific class reference:104.sv,error out:104.error out" uid="104" uid_parent="100"/>
@@ -51,6 +55,10 @@
   <Node _name="Property Node" fields="read+VI Name,read+Terminals[]" type="{LV.SubVI}" inputs="reference:144.sv,error in (no error):" outputs="VI Name:150.found,Terminals[]:150.terms,reference out:,error out:150.error out" uid="150" uid_parent="root"/>
 
   <Structure _name="For Loop" count="" maxin="" maxout="" uid="200" uid_parent="root">
+    <ShiftReg uid="4210" uid_parent="200">
+      <Left inputs="value:4202.value" outputs="value:4211.value" uid="4211" uid_parent="4210"/>
+      <Right inputs="value:4211.value" outputs="value:4212.value" uid="4212" uid_parent="4210"/>
+    </ShiftReg>
     <Tunnel _id="In1" inputs="value:150.terms" mode="index" outputs="value:201.term" uid="201" uid_parent="200"/>
     <Node _name="Property Node" fields="read+Name,read+Coercion Dot?,read+Type Descriptor" type="{LV.Terminal}" inputs="reference:201.term,error in (no error):" outputs="Name:210.tname,Coercion Dot?:210.dot,Type Descriptor:210.td,reference out:,error out:210.error out" uid="210" uid_parent="200"/>
     <Constant _name="type code index" type="int32" value="1" outputs="value:211.value" uid="211" uid_parent="200"/>
@@ -60,7 +68,7 @@
     <Tunnel _id="Out3" inputs="value:212.element" mode="index" outputs="value:232.codes" uid="232" uid_parent="200"/>
   </Structure>
 
-  <Node _name="Close Reference" inputs="reference:24.vi reference,error in (no error):28.error out" outputs="error out:300.error out" uid="300" uid_parent="root"/>
+  <Node _name="Close Reference" inputs="reference:24.vi reference,error in (no error):4212.value" outputs="error out:300.error out" uid="300" uid_parent="root"/>
   <Node _name="Unbundle By Name" fields="code,source" inputs="input cluster:300.error out" outputs="code:310.code,source:310.source" uid="310" uid_parent="root"/>
 
   <Indicator _name="subvis seen" conIdx="4" connection="recommended" inputs="value:140.seen" type="array{string}" uid="900" uid_parent="root" value="[]"/>

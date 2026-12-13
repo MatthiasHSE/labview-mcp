@@ -4560,10 +4560,21 @@ most code for the first time, so it has no baseline to compare one against.
   nested one resolved through the VI's own link. One the VI does not link is checked only by the
   full check.
 
-**The caches survive the read.** `vi2aixml.py` runs as `__main__` in the resident worker, freshly
-for every call, so caches in its globals were empty on the next read. They live in
-`linkcache.py` now, an imported module the worker keeps; a key is path, size, write time and
-check mode, so a changed file is read again.
+**A substitute typedef is always checked** (#226). With the saved Types/Mode.ctl missing,
+the reader exported the path of a sibling Mode.ctl but kept the VI's embedded Off, Voltage,
+Current even under a full check. The same lookup now supplies both the path and the definition.
+The sibling's Off, Stop is read even when the file is older than the VI, since the VI was
+saved against another file. The substitute is cached only within the resolving file's read.
+
+**Only by-date caches survive the read** (2026-12-12). The resident worker keeps resolved
+typedefs and subVI panes in `linkcache.py`, keyed by path, size, write time and check mode.
+The old text said a changed file would be read again. Restoring a different 5,780-byte subVI
+at the same path and write time left the next full check reporting the old terminal
+`address 01` with no drift, even though a fresh process read `address 00` and reported drift.
+An unchanged outer typedef can also hide a changed inner one. A full check now reuses a
+resolved link only within that export. Repeated full checks pay the extraction cost again.
+
+The timings below predate that change.
 
 | `Main.vi` of the ATM module | first read | second read |
 |---|---|---|
@@ -4576,6 +4587,8 @@ check mode, so a changed file is read again.
 Suites: `ReaderTypedefDriftTests`, `ReaderSubviDriftTests` - each sets the fixture's write times
 as the build left them (the VI last), saves the changed file NOW, and has one case where the
 changed file is older than its caller: not read by date, found by the full check.
+`ReaderFullLinkCheckTests` reads the same caller in the resident worker before and after
+replacing the subVI, a typedef or a nested typedef, then restores the original and reads again.
 
 ### The issue's own case, built in LabVIEW and compared with NI's export (2026-11-18)
 

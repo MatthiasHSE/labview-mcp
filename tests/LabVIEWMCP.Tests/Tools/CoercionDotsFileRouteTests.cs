@@ -84,7 +84,8 @@ public sealed class CoercionDotsFileRouteTests
             Assert.True((bool)x["coercionDot"]!);
             Assert.Equal(0, (int)x["paneSlot"]!);
             Assert.Equal("Constant", (string?)x["source"]!["kind"]);
-            Assert.Equal("lvai_bind_typedef_constants", (string?)x["repair"]);
+            Assert.False(x.AsObject().ContainsKey("repair"));
+            Assert.Null(answer["repairs"]);
             var v = first.Single(t => (string?)t!["terminal"] == "v")!;
             Assert.True((bool)v["intoVariant"]!);
             Assert.Null(v["repair"]);
@@ -155,6 +156,28 @@ public sealed class CoercionDotsFileRouteTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public void A_control_without_a_confirmed_typedef_sink_keeps_the_dot_without_a_binding(bool? intoTypedef)
+    {
+        var terminal = new JsonObject
+        {
+            ["terminal"] = "Value", ["paneSlot"] = 11, ["coercionDot"] = true,
+            ["source"] = new JsonObject { ["kind"] = "Control", ["name"] = "X" },
+        };
+        if (intoTypedef.HasValue) terminal["intoTypedef"] = intoTypedef.Value;
+        var call = new JsonObject { ["subVi"] = "Product.vi", ["terminals"] = new JsonArray(terminal) };
+        var dots = new JsonObject { ["calls"] = new JsonArray(call) };
+        var answer = JsonNode.Parse(TypedefTools.DescribeFileDots(dots, "Caller.vi", null))!;
+        var value = answer["calls"]![0]!["terminals"]![0]!;
+        Assert.True((bool)value["coercionDot"]!);
+        Assert.Equal("X", (string?)value["source"]!["name"]);
+        Assert.False(value.AsObject().ContainsKey("repair"));
+        Assert.Null(answer["repairs"]);
+        if (intoTypedef is null) Assert.Contains("verify", (string?)answer["note"], StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void A_control_source_names_the_pane_repair_and_a_filter_matches_bare_names()
     {
@@ -162,7 +185,7 @@ public sealed class CoercionDotsFileRouteTests
             {"calls": [
               {"uid": "5", "subVi": "Channel.lvclass:Write.vi", "terminals": [
                 {"terminal": "cfg", "paneSlot": 0, "output": false, "coercionDot": true,
-                 "source": {"kind": "Control", "name": "cfg"}},
+                 "intoTypedef": true, "source": {"kind": "Control", "name": "cfg"}},
                 {"terminal": "out", "paneSlot": 3, "output": true, "coercionDot": false}]},
               {"uid": "6", "subVi": "Other.vi", "terminals": []}]}
             """)!;

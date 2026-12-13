@@ -870,7 +870,7 @@ def qualify_link(qual, flag, caller_libs):
 
 
 # A linked TYPEDEF as its .ctl holds it now, per file state (_file_key) -> _ctl_typedef's answer.
-# In linkcache, so the resident worker keeps it across reads: each .ctl is extracted once.
+# The worker keeps by-date entries across reads. main() gives a full check its own cache.
 _TYPEDEF_CACHE = linkcache.TYPEDEFS
 
 # Whether every linked file is read, or only one written AFTER the file that holds its copy
@@ -920,15 +920,17 @@ def _wrapped(typedef):
     return next((c for c in typedef if c.tag == "TypeDesc"), None)
 
 
-def _ctl_typedef(path, chain=()):
+def _ctl_typedef(path, chain=(), cache=None):
     """(the TypeDef a .ctl defines, fully inlined with ITS linked typedefs resolved from disk too,
     or None; {qualified name: finding} of those nested typedefs; why it is None, else None). Its
     CONP points at that TypeDef (Reader.pane_flags)."""
     key = _file_key(path)
     if key is None:
         return None, {}, "the file is gone"
-    if key in _TYPEDEF_CACHE:
-        return _TYPEDEF_CACHE[key]
+    if cache is None:
+        cache = _TYPEDEF_CACHE
+    if key in cache:
+        return cache[key]
     if key in chain:
         return None, {}, "it contains itself through its links"
     tmp = tempfile.mkdtemp(prefix="typedef_")
@@ -946,7 +948,7 @@ def _ctl_typedef(path, chain=()):
         result = (None, {}, "%s: %s" % (type(ex).__name__, str(ex)[:300]))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    _TYPEDEF_CACHE[key] = result
+    cache[key] = result
     return result
 
 
@@ -968,6 +970,23 @@ def link_target_text(path, caller_file):
     return "\\".join(comps)
 
 
+def _typedef_file(path, vi_file):
+    """Use the same file for ctl= and type resolution. Return whether it was a substitute."""
+    kind, comps = path
+    if kind == 0 and len(comps) > 1 and len(comps[0]) == 1:
+        path = (kind, [comps[0] + ":"] + comps[1:])
+    saved = link_file(path, vi_file)
+    if saved and os.path.isfile(saved):
+        return saved, False
+    # VI Server resolved Write Drink Type.vi's missing relative link beside the VI
+    # (2026-12-05). Its embedded copy need not describe this file, even if it is older.
+    if vi_file and comps and comps[-1].lower().endswith(".ctl"):
+        beside = os.path.join(os.path.dirname(vi_file), os.path.basename(comps[-1]))
+        if os.path.isfile(beside):
+            return beside, True
+    return None, False
+
+
 def typedef_links_by_uid(main, vi_file):
     """Heap uid -> absolute .ctl path of every TYPEDEF instance the VI links (TDCC in LIfp and
     LIbd): a link's LinkOffsetList names the uids of the objects bound to it - 0x78 = 120 for a
@@ -984,19 +1003,14 @@ def typedef_links_by_uid(main, vi_file):
                 continue
             comps = [s.text or "" for s in pref.findall("String")]
             kind = int(pref.get("TpVal") or 0)
-            path = link_target_text((kind, comps), vi_file)
+            path, _ = _typedef_file((kind, comps), vi_file)
+            if not path:
+                # The binding script also needs the saved path of a missing link.
+                path = link_target_text((kind, comps), vi_file)
+                if kind == 0 and len(comps) > 1 and len(comps[0]) == 1:
+                    path = comps[0] + ":\\" + "\\".join(comps[1:])
             if not path.lower().endswith(".ctl"):
                 continue
-            if kind == 0 and len(comps) > 1 and len(comps[0]) == 1:
-                path = comps[0] + ":\\" + "\\".join(comps[1:])
-            if not os.path.isfile(path) and vi_file:
-                # a link whose target moved resolves, as LabVIEW loads it, to the same-named .ctl
-                # BESIDE the VI: Write Drink Type.vi (a fixture copied out of its project) links
-                # ..\..\TypeDefs\Drink Type.ctl, and VI Server's Typedef:Path answered the
-                # Drink Type.ctl next to it (measured 2026-12-05)
-                beside = os.path.join(os.path.dirname(vi_file), os.path.basename(path))
-                if os.path.isfile(beside):
-                    path = beside
             for off in tdcc.findall("LinkOffsetList/Offset"):
                 try:
                     out[str(int(off.text, 16))] = os.path.normpath(path)
@@ -1138,6 +1152,7 @@ class TypedefLinks:
             self.by_name.setdefault(qual[-1], []).append(path)
         self.findings = {}
         self._files = {}
+        self._substitutes = {}
         self._prefetch(bundle)
 
     @staticmethod
@@ -1168,7 +1183,8 @@ class TypedefLinks:
         key = tuple(names)
         if key not in self._files:
             path = self._link(names)
-            self._files[key] = (path, link_file(path, self.file_path) if path is not None else None)
+            file, substitute = _typedef_file(path, self.file_path) if path else (None, False)
+            self._files[key] = (path, file, substitute)
         return self._files[key]
 
     def _prefetch(self, bundle):
@@ -1178,8 +1194,8 @@ class TypedefLinks:
         for td in bundle.flat:
             names = self._names(td)
             if td.get("Type") == "TypeDef" and self._is_linked_typedef(td, names):
-                f = self._file(names)[1]
-                if f and _file_key(f) not in _TYPEDEF_CACHE and newer_than(f, self.file_path):
+                _, f, substitute = self._file(names)
+                if f and not substitute and _file_key(f) not in _TYPEDEF_CACHE and newer_than(f, self.file_path):
                     files.add(f)
         read_files_at_once(sorted(files), lambda f: _ctl_typedef(f, self.chain))
 
@@ -1188,7 +1204,7 @@ class TypedefLinks:
         if not self._is_linked_typedef(src, names):
             return None
         name = ":".join(names)
-        path, f = self._file(names)
+        path, f, substitute = self._file(names)
         if path is None:
             # not a link of THIS file: a copy inside a callee's pane type or an event's data
             # (DQMH Main.vi's Show Panel Argument, LabVIEW's lveventtype.ctl - 7 of 18 there,
@@ -1198,11 +1214,11 @@ class TypedefLinks:
             self.findings.setdefault(name, ("unresolved", "its .ctl was not found at %s"
                                             % link_target_text(path, self.file_path)))
             return None
-        if not newer_than(f, self.file_path):
+        if not substitute and not newer_than(f, self.file_path):
             LINK_STATS["skippedByDate"].add(os.path.normcase(f))
             return None          # saved before this file: its copy here is the current one
         LINK_STATS["read"].add(os.path.normcase(f))
-        disk, nested, why = _ctl_typedef(f, self.chain)
+        disk, nested, why = _ctl_typedef(f, self.chain, self._substitutes if substitute else None)
         for k, v in nested.items():
             # a nested typedef the .ctl could not resolve leaves that part of the type unverified;
             # one it resolved is current here whatever the .ctl's own copy says
@@ -1512,7 +1528,7 @@ class Reader:
         # subVI calls whose callee's pane changed on disk since this file was saved (issue #136's
         # sibling): {call uid: (target, drift | unresolved, [details])}
         self.subvi_findings = {}
-        # per call node: (Call element, [(slot, name, output, coercion dot, into a variant)]) -
+        # per call node: (Call element, [(slot, name, output, coercion dot, into a variant, sink type)]) -
         # the file route of lvai_coercion_dots (--coercion-dots)
         self.call_terms = []
         if vi_path:
@@ -3111,7 +3127,7 @@ class Reader:
             # 1024/2048 on its dco) - the composer writes it as LabVIEW does (call_input_dot)
             inner = aixml2vi.typedef_inner(tree)
             terms.append((i, name, bool(out), bool(int(term.findtext("objFlags") or 0) & 0x40000),
-                          inner is not None and inner.get("Type") == "LVVariant"))
+                          inner is not None and inner.get("Type") == "LVVariant", tree.get("Type")))
             self.term_owner[term.get("uid")] = (el, name, not out)
         if disk is not None:
             add_gained(None)
@@ -5130,12 +5146,14 @@ def write_coercion_dots(reader, root, path):
     for el, terms in reader.call_terms:
         sources = {n: net.split(".")[0] for n, net in aixml2vi.pairs(el.get("inputs")) if net}
         entry = {"uid": el.get("uid"), "subVi": el.get("target") or "?", "terminals": []}
-        for slot, name, out, dot, variant in terms:
+        for slot, name, out, dot, variant, sink_type in terms:
             t = {"terminal": name, "paneSlot": slot, "output": out, "coercionDot": dot}
             if dot and variant:
                 t["intoVariant"] = True
             src = by_uid.get(sources.get(name)) if not out else None
             if dot and src is not None:
+                if sink_type:
+                    t["intoTypedef"] = sink_type == "TypeDef"
                 t["source"] = {"kind": src.tag, "name": src.get("_name") or src.get("target") or ""}
             entry["terminals"].append(t)
         finding = reader.subvi_findings.get(el.get("uid"))
@@ -5149,7 +5167,7 @@ def write_coercion_dots(reader, root, path):
 def main(argv):
     # --labview-root / --addon-locations (issue #99); the resolver of an earlier read in the same
     # worker may have been built for another LabVIEW
-    global _RESOLVER, FULL_LINK_CHECK
+    global _RESOLVER, FULL_LINK_CHECK, _TYPEDEF_CACHE, _CALLEE_PANES
     import resolve
     dots_json = None
     if "--coercion-dots" in argv:
@@ -5164,6 +5182,10 @@ def main(argv):
     FULL_LINK_CHECK = "--full-link-check" in argv or \
         os.environ.get("LABVIEWMCP_FULL_LINK_CHECK", "").strip().lower() in ("1", "true", "on", "yes")
     argv = [a for a in argv if a != "--full-link-check"]
+    # A restore can keep both size and write time, and an unchanged file can depend on a
+    # changed .ctl. A full check shares resolved links only within this read.
+    _TYPEDEF_CACHE = {} if FULL_LINK_CHECK else linkcache.TYPEDEFS
+    _CALLEE_PANES = {} if FULL_LINK_CHECK else linkcache.CALLEE_PANES
     LINK_STATS.update(read=set(), skippedByDate=set())
     src = argv[0]
     tmp = None

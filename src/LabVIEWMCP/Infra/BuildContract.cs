@@ -757,17 +757,20 @@ internal static class BuildContract
     }
 
     /// <summary>
-    /// The entries a call names: by qualified name first, then by bare file name. Null when it
+    /// The entries a call names: by literal path, qualified name or bare file name. Null when it
     /// names none of them. A bare name matching an owned VI AND a loose one is ambiguous.
     /// </summary>
     internal static IReadOnlyList<Vi>? Resolve(Document doc, ILookup<string, Vi> byQualified, string call)
     {
-        var name = call.Replace(@"\3A", ":", StringComparison.Ordinal).Trim();
+        // In a Windows path \3A can be a separator and the start of the filename (#229).
+        var name = call.Trim();
         if (name.Contains('\\') || name.Contains('/'))
         {
             var full = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(name) ? name : System.IO.Path.Combine(doc.Root, name));
             var byPath = doc.Vis.Where(v => string.Equals(v.FullPath, full, StringComparison.OrdinalIgnoreCase)).ToList();
-            return byPath.Count > 0 ? byPath : null;
+            if (byPath.Count > 0) return byPath;
+            name = name.Replace(@"\3A", ":", StringComparison.Ordinal);
+            if (name.Contains('\\') || name.Contains('/')) return null;
         }
         // EVERY entry of that name: two files under one qualified name are ambiguous, never the
         // first of them (issue #218; the plan refuses such a contract as duplicateQualifiedName)

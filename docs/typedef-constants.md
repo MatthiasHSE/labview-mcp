@@ -254,6 +254,18 @@ shows what the binding changed there.
 
 `{LV.Terminal}` carries `Name`, `Coercion Dot?`, `Connected Wire` and `Type Descriptor`.
 
+The live helper keeps the caller reference open through both read loops (#228). Closing it
+as soon as traversal finished sometimes left the subVI name intact but returned twelve blank
+slots for a call with six assigned terminals. The traversal error now passes through both
+loops before Close Reference, including when a loop runs zero times. A node with no named
+terminal or incomplete flags is retried and then reported as inconclusive. An unused pane
+also provides no evidence. A partial set of valid names still needs an independent pane check.
+
+For generated calls the composer compares a bound constant or control with each input
+separately (#230, #231). A matching binding previously produced an extra dot, hiding a
+missing one on a different input in the total. Compare the callee and pane slot as well as
+the count when checking a generated file against LabVIEW.
+
 Three things about addressing, all learned the expensive way:
 
 **A CALL NODE IS ADDRESSED BY ITS INDEX IN `All Objects[]`, NOT BY VI NAME.** A diagram may call one
@@ -298,8 +310,10 @@ other dots LabVIEW draws (`objFlags` 32768, no `dsw`, on both probe terminals).
 The reader reads them with `vi2aixml.py <vi> <out.xml> --coercion-dots <json>`: every call node by
 `uid`, its terminals in pane-slot order with the dot, `intoVariant`, and for a coerced input what feeds
 it (`source`: Constant, Control or another node). `lvai_coercion_dots` answers from that by default,
-`route: "file"`, with no LabVIEW, and names the `repair` per terminal - the choice LabVIEW's sweep
-leaves to the reader (§5, `Repairs()`).
+`route: "file"`, with no LabVIEW. It suggests a `repair` for a constant or control feeding a
+saved typedef input. Previously an I32 wired to a plain DBL input also got a binding suggestion
+(#232). That dot is a numeric conversion. Verify the destination `.ctl` and current source
+binding before changing anything, especially when the destination type is unknown.
 
 MEASURED on LabVIEW 2026: Caller2.vi (int32 constants into Sub2.vi's double `x` and variant `v`),
 as LabVIEW saved it and as the composer alone wrote it, Caller_plain.vi (a plain cluster constant

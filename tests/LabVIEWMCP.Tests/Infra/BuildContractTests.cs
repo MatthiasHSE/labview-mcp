@@ -276,6 +276,25 @@ public class BuildContractTests
         "{\"path\": \"A/Read.vi\", \"owner\": \"Device.lvlib\", \"kind\": \"existing\"}," +
         "{\"path\": \"B/Read.vi\", \"owner\": \"device.lvlib\", \"kind\": \"existing\"}";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LiteralPathWinsBeforeDecodingAnEscapedOwner(bool reverse)
+    {
+        const string literal = """{"path":"Meter.lvlib\\3ARead.vi","kind":"supplied"}""";
+        const string owner = """{"path":"A/Read.vi","owner":"Meter.lvlib","kind":"supplied"}""";
+        const string selector = @"Meter.lvlib\3ARead.vi";
+        var doc = Doc(reverse ? owner + "," + literal : literal + "," + owner);
+        var index = BuildContract.QualifiedIndex(doc);
+        Assert.Equal(selector, BuildContract.Resolve(doc, index, selector)!.Single().Path);
+        Assert.Equal(selector, BuildContract.Resolve(doc, index, "Meter.lvlib/3ARead.vi")!.Single().Path);
+        Assert.Equal("A/Read.vi", BuildContract.Resolve(doc, index, "Meter.lvlib:Read.vi")!.Single().Path);
+        var single = Doc(literal);
+        Assert.Equal(selector, BuildContract.Resolve(single, BuildContract.QualifiedIndex(single), selector)!.Single().Path);
+        single = Doc(owner);
+        Assert.Equal("A/Read.vi", BuildContract.Resolve(single, BuildContract.QualifiedIndex(single), selector)!.Single().Path);
+    }
+
     private const string TwoReadsSwapped =
         "{\"path\": \"B/Read.vi\", \"owner\": \"device.lvlib\", \"kind\": \"existing\"}," +
         "{\"path\": \"A/Read.vi\", \"owner\": \"Device.lvlib\", \"kind\": \"existing\"}";

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
@@ -717,7 +717,7 @@ internal sealed class TypedefTools(LvaiConnection connection)
             var coerced = new List<string>();
             foreach (var (name, index) in nodes)
             {
-                if (await Run(index) is not { } values) continue;
+                if (await Run(index) is not { } values || !SweepRunRead(values, index)) return null;
 
                 var names = StringArray(values, "terminal names");
                 var flags = BoolArray(values, "coercion dots");
@@ -854,10 +854,10 @@ internal sealed class TypedefTools(LvaiConnection connection)
         Typedef: report every terminal of every subVI call on a VI's diagram with its Coercion Dot?.
         Read-only. The only check that sees the dots a placeholder swap leaves where the real subVI
         carries a typedef - validation, the swap and a run all pass in that state.
-        `repairs` names the fix per source: a diagram CONSTANT -> lvai_bind_typedef_constants, a
+        `repairs` lists options for a typedef input by source: a diagram CONSTANT -> lvai_bind_typedef_constants, a
         front-panel CONTROL of the caller -> lvai_bind_pane_typedef.
         By default read from the FILE with no LabVIEW (`route: "file"` in the answer; a coerced input
-        names its `source` and `repair` there); LabVIEW's sweep where the file is unfit, see `route`.
+        names its `source` and, for typedefs, a possible `repair` there); LabVIEW's sweep where the file is unfit, see `route`.
         No active project needed; with one active, the VI is read in that project's instance.
         One entry per call NODE (`nodeIndex`, `uid` from the file), so a subVI called twice is reported twice. `clean` is
         true only when nodes were actually examined. A dot on a VARIANT input is not a finding:
@@ -1061,7 +1061,7 @@ internal sealed class TypedefTools(LvaiConnection connection)
 
     /// <summary>
     /// The file route's answer, in the fields of <see cref="DescribeDots"/>. Each call is one node
-    /// (`uid`), and a coerced input names its `source` and the `repair` that source needs - which
+    /// (`uid`), and a coerced input names its `source` and any candidate typedef `repair` - which
     /// LabVIEW's sweep cannot tell (<see cref="Repairs"/>).
     /// </summary>
     internal static string DescribeFileDots(JsonObject dots, string viPath, string? subViName)
@@ -1079,6 +1079,7 @@ internal sealed class TypedefTools(LvaiConnection connection)
 
         var calls = new JsonArray();
         int coerced = 0, intoVariant = 0, checkedTerminals = 0;
+        var hasRepair = false;
         foreach (var c in chosen)
         {
             var terminals = new JsonArray();
@@ -1100,12 +1101,21 @@ internal sealed class TypedefTools(LvaiConnection connection)
                 if (dot && !variant && t["source"] is JsonObject source)
                 {
                     terminal["source"] = source.DeepClone();
-                    terminal["repair"] = (string?)source["kind"] switch
+                    // A plain numeric conversion also has a dot but no destination .ctl (#232).
+                    if ((bool?)t["intoTypedef"] == true)
                     {
-                        "Constant" => "lvai_bind_typedef_constants",
-                        "Control" => "lvai_bind_pane_typedef",
-                        _ => null,
-                    };
+                        var repair = (string?)source["kind"] switch
+                        {
+                            "Constant" => "lvai_bind_typedef_constants",
+                            "Control" => "lvai_bind_pane_typedef",
+                            _ => null,
+                        };
+                        if (repair is not null)
+                        {
+                            terminal["repair"] = repair;
+                            hasRepair = true;
+                        }
+                    }
                 }
                 terminals.Add(terminal);
             }
@@ -1137,10 +1147,10 @@ internal sealed class TypedefTools(LvaiConnection connection)
                         ? $"Nothing to repair. The {intoVariant} dot(s) there are on VARIANT inputs (marked " +
                           "intoVariant) - an ordinary conversion into a Variant, which no typedef binding changes."
                         : "No coercion dot on any subVI call terminal. Nothing to repair."
-                    : $"{coerced} terminal(s) are coerced. Each names its `source` and the `repair` for it " +
-                      "(read from the file: what is wired into the terminal).",
+                    : $"{coerced} terminal(s) are coerced. Verify the destination typedef and source binding " +
+                      "before using a suggested repair. A plain numeric conversion needs no typedef binding.",
         };
-        if (coerced > 0) result["repairs"] = Repairs();
+        if (hasRepair) result["repairs"] = Repairs();
         return Json.Document(result);
     }
 
@@ -1156,12 +1166,19 @@ internal sealed class TypedefTools(LvaiConnection connection)
 
     /// <summary>
     /// Whether one sweep run read its VI: the enumerate-only run saw at least one call, and a
-    /// node run found its subVI. A diagram that genuinely has no calls costs two extra runs.
+    /// node run read at least one assigned terminal with a flag for every slot.
     /// </summary>
     internal static bool SweepRunRead(JsonObject? values, int nodeIndex) =>
         values is not null && (nodeIndex == EnumerateOnly
             ? Nodes(values, subViName: null).Count > 0
-            : (Value(values, "subvi found") ?? "").Length > 0);
+            : !string.IsNullOrEmpty(Value(values, "subvi found")) &&
+              HasSweepSlots(StringArray(values, "terminal names"), StringArray(values, "coercion dots")));
+
+    // A reference closed during the sweep can leave a valid VI name and a full array of
+    // empty slots. Even a genuinely unused pane provides no evidence of a clean terminal.
+    private static bool HasSweepSlots(IReadOnlyList<string> names, IReadOnlyList<string> flags) =>
+        names.Count == flags.Count && names.Any(name => name.Length > 0) &&
+        flags.All(flag => flag is "0" or "1");
 
     /// <summary>
     /// Turn the per-subVI helper runs into this tool's answer. Separated from the RPC work so the
@@ -1184,7 +1201,8 @@ internal sealed class TypedefTools(LvaiConnection connection)
             var found = Value(values, "subvi found") ?? "";
             var code = Value(values, "code");
             var names = StringArray(values, "terminal names");
-            var dots = BoolArray(values, "coercion dots");
+            var dots = StringArray(values, "coercion dots");
+            var read = found.Length > 0 && HasSweepSlots(names, dots);
             var codes = IntArray(values, "terminal type codes");
 
             var terminals = new JsonArray();
@@ -1193,10 +1211,10 @@ internal sealed class TypedefTools(LvaiConnection connection)
             // Terminals[] is indexed by connector pane SLOT, so on pattern 4833 it is 16 entries of
             // which most are unassigned and come back nameless. Those are not terminals and must
             // not be reported as clean ones.
-            for (var i = 0; i < names.Count; i++)
+            for (var i = 0; read && i < names.Count; i++)
             {
                 if (names[i].Length == 0) continue;
-                var dot = i < dots.Count && dots[i];
+                var dot = dots[i] == "1";
                 var variant = dot && IntoVariant(codes, i);
                 checkedTerminals++;
                 if (variant) intoVariant++;
@@ -1220,11 +1238,13 @@ internal sealed class TypedefTools(LvaiConnection connection)
                 ["terminals"] = terminals,
             };
 
-            if (values is null || found.Length == 0)
+            if (!read)
             {
                 failed++;
                 call["note"] = values is null
                     ? "The helper returned nothing this tool could read."
+                    : found.Length > 0
+                    ? "The helper returned no assigned terminal names or incomplete coercion flags."
                     : "The subVI was not found on the diagram. Error 1099 here means its file " +
                       "could not be resolved from the caller's folder, which is what a VI " +
                       "generated outside its subVI's directory looks like.";

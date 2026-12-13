@@ -1862,6 +1862,11 @@ def call_input_dot(wired, want):
         return None
     if (want.get("Type") == "TypeDef") != (wired.get("Type") == "TypeDef"):
         return 1024
+    if wired.get("Type") == "TypeDef":
+        # Compare the complete qualified typedef names, not the instance labels on the
+        # inner types. Two distinct DBL typedefs still coerce (#231).
+        if [x.get("Text") for x in wired.findall("Label")] != [x.get("Text") for x in want.findall("Label")]:
+            return 1024
     a, b = typedef_inner(wired), typedef_inner(want)
     if a is None or b is None:
         return None
@@ -1874,6 +1879,29 @@ def call_input_dot(wired, want):
     if a.get("Type") in NUM_RANK and b.get("Type") in NUM_RANK and a.get("Type") != b.get("Type"):
         return 2048
     return None
+
+
+def _matches_bound_source(callee, path, holder, want, bound, ctl):
+    """For a direct binding, require the callee holder to link to that very file.
+    A loose .ctl in another folder can have the same name and representation."""
+    if (holder is None or holder.get("class") != "typeDef" or not holder.get("uid", "").isdecimal()
+            or want.get("Flag1") != bound.get("Flag1")
+            or _type_shape(typedef_inner(want)) != _type_shape(typedef_inner(bound))):
+        return False
+    kind, parts = resolve.link_ref(path, ctl)
+    uid = int(holder.get("uid"))
+    links = []
+    for record in callee.main.findall("LIfp/Section/FPHP/TDCC"):
+        try:
+            if any(int(off.text, 16) == uid for off in record.findall("LinkOffsetList/Offset")):
+                links.append(record)
+        except (TypeError, ValueError):
+            return False
+    if len(links) != 1:
+        return False
+    ref = links[0].find("LinkSavePathRef")
+    return (ref is not None and ref.get("Ident") == "PTH0" and ref.get("TpVal") == kind
+            and [part.text or "" for part in ref.findall("String")] == parts)
 
 
 def class_text(c):
@@ -4510,6 +4538,8 @@ class Composer:
             for _, net in pairs(el.get("outputs")):
                 if net:
                     self.net_type[net] = type_tree(aixml_type)
+                    if bound is not None:
+                        self.bound_sources[net] = (bound, unescape(el.get("ctl")))
         self.report.append("%s %r <- %s" % (el.tag, name, src))
 
     def _callee_terminal(self, call_el, tname):
@@ -4755,6 +4785,8 @@ class Composer:
         for _, net in pairs(el.get("outputs")):
             if net:
                 self.net_type[net] = type_tree(aixml_type, constant=True)
+                if bound is not None:
+                    self.bound_sources[net] = (bound, unescape(el.get("ctl")))
         if _CLASS_CTX["names"]:
             self._class_const_links(term, ddo, _CLASS_CTX["names"])
         self.report.append("Constant %r <- %s" % (name, src))
@@ -8331,6 +8363,7 @@ class Composer:
         # reads it - an entry carries index= only where it jumps
         dcos = {e.get("uid"): e for e in callee.fp.iter("SL__arrayElement") if e.get("class") == "fPDCO"}
         cons = next(callee.fp.iter("cons"), None)
+        holder_at = {}
         cursor = 0
         for c in (cons if cons is not None else []):
             if c.get("index") is not None:
@@ -8339,6 +8372,7 @@ class Composer:
             f = dcos.get(cd.get("uid")) if cd is not None else None
             if f is not None and f.find("ddo") is not None:
                 name_at[cursor] = vi_label(f.find("ddo"))
+                holder_at[cursor] = f.find("ddo")
             cursor += 1
         got = self.instantiate("iuse/node", own_uid=el.get("uid"))
         if got is None:
@@ -8428,7 +8462,14 @@ class Composer:
             # came from - reported by the pump-station cold build, 2026-11-01
             wired = self.net_type.get(net) if net else None
             t, want = by_dir["in"][tname]
-            dot = call_input_dot(wired, want)
+            # Keep the plain wire type for primitives. A shared source must be checked
+            # independently against every call input, including plain sinks.
+            source = self.bound_sources.get(net)
+            dot = call_input_dot(source[0] if source else wired, want)
+            if source and dot is None and want.get("Type") == "TypeDef":
+                slot = int(t.findtext("dco/paramIdx") or 0)
+                if not _matches_bound_source(callee, path, holder_at.get(slot), want, *source):
+                    dot = 1024
             if dot is not None:
                 # a PLAIN value into a TYPEDEF terminal is a coercion: term objFlags 0x40000 (the
                 # dot) and dsw 1024, as NI's converter wrote a uint64 control into
@@ -15362,6 +15403,7 @@ class Composer:
                 self.class_member_of = None
         self.pane_terms = []
         self.typedef_binds = []
+        self.bound_sources = {}  # direct control/constant bindings for call inputs only (#230)
         self.bound_type_ids = set()    # flat ids of typedefs bound in the file (retarget_version)
         self.con_taken = {}
         self.term_label = {}

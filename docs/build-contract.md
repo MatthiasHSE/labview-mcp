@@ -148,6 +148,9 @@ result for the VIs that had none; the plan names the contract case as `duplicate
 **A qualified name two entries share is refused as a `vis` selector** (`badArguments`, "name it by
 its path", before any export); a path selects its own file. Until 2026-12-13 (issue #218) every
 qualified lookup took the FIRST entry, so the contract's order chose which file verify read.
+A literal path wins before decoding an escaped qualified name (#229). Previously
+`Meter.lvlib\3ARead.vi` could select `Meter.lvlib:Read.vi` even when the path appeared in the plan.
+Use the colon to select the owned VI in that case.
 
 A missing `connection` in the export counts as `required`, as LabVIEW reads it. A `supplied` VI,
 or one with no terminals in the contract, is only checked for existence. With `vis` given, a VI
