@@ -1,3 +1,4 @@
+using System.Globalization;
 using LabVIEWMcp.Infra;
 using Xunit;
 
@@ -128,6 +129,26 @@ public class AutoSaveRecoveryTests : IDisposable
         var described = AutoSaveRecovery.Clear(_root).Describe();
 
         Assert.Contains(expected, described, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("en-DE", 6272, "6.1 kB")]
+    [InlineData("en-US", 6272, "6.1 kB")]
+    [InlineData("en-DE", 1536 * 1024, "1.5 MB")]
+    [InlineData("en-US", 1536 * 1024, "1.5 MB")]
+    public void Fractional_sizes_use_a_decimal_point_in_every_culture(string culture, long bytes, string expected)
+    {
+        var result = new AutoSaveRecovery.Result(_root, true, 1, bytes, 0, []);
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            Assert.Contains(expected, result.Describe(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     /// <summary>

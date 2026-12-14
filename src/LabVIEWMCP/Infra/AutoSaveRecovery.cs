@@ -52,8 +52,8 @@ internal static class AutoSaveRecovery
         /// clear happened, so it should not contradict itself.
         /// </summary>
         private static string Size(long bytes) =>
-            bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):0.#} MB"
-            : bytes >= 1024 ? $"{bytes / 1024.0:0.#} kB"
+            bytes >= 1024 * 1024 ? FormattableString.Invariant($"{bytes / (1024.0 * 1024):0.#} MB")
+            : bytes >= 1024 ? FormattableString.Invariant($"{bytes / 1024.0:0.#} kB")
             : $"{bytes} bytes";
     }
 
