@@ -1,0 +1,108 @@
+{
+  "types": {
+    "Settings": "cluster{double.gain[-],double.offset[-],double.lower limit[-],double.upper limit[-]}",
+    "Error": "cluster{bool.status,int32.code,string.source}"
+  },
+  "vis": [
+    {
+      "outputs": [
+        {
+          "name": "scaled samples[-]",
+          "type": "array{double}",
+          "conIdx": 3,
+          "connection": "recommended"
+        },
+        {
+          "name": "out of range count[-]",
+          "type": "int32",
+          "conIdx": 2,
+          "connection": "recommended"
+        },
+        {
+          "name": "error out",
+          "type": "@Error",
+          "conIdx": 0,
+          "connection": "recommended"
+        }
+      ],
+      "purpose": "Call the public ordering VI through the required native settings typedef.",
+      "calls": [
+        "Sample Ordering.lvlib:Order Samples.vi"
+      ],
+      "path": "Source/Contract Driven Order.vi",
+      "inputs": [
+        {
+          "name": "samples[-]",
+          "type": "array{double}",
+          "conIdx": 11,
+          "connection": "required"
+        },
+        {
+          "name": "settings",
+          "type": "@Settings",
+          "conIdx": 10,
+          "connection": "required"
+        },
+        {
+          "name": "error in",
+          "type": "@Error",
+          "conIdx": 8,
+          "connection": "required"
+        }
+      ],
+      "builder": "contract-wiring",
+      "kind": "new"
+    },
+    {
+      "path": "Source/Processing/Order Samples.vi",
+      "owner": "Sample Ordering.lvlib",
+      "kind": "existing",
+      "builder": "contract-wiring",
+      "inputs": [
+        {
+          "name": "samples[-]",
+          "type": "array{double}",
+          "conIdx": 11,
+          "connection": "required"
+        },
+        {
+          "name": "settings",
+          "type": "@Settings",
+          "conIdx": 10,
+          "connection": "required"
+        },
+        {
+          "name": "error in",
+          "type": "@Error",
+          "conIdx": 8,
+          "connection": "required"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "scaled samples[-]",
+          "type": "array{double}",
+          "conIdx": 3,
+          "connection": "recommended"
+        },
+        {
+          "name": "out of range count[-]",
+          "type": "int32",
+          "conIdx": 2,
+          "connection": "recommended"
+        },
+        {
+          "name": "error out",
+          "type": "@Error",
+          "conIdx": 0,
+          "connection": "recommended"
+        }
+      ],
+      "calls": []
+    }
+  ],
+  "root": "seed",
+  "project": "Order Samples Fixture.lvproj",
+  "application": "Order Samples Fixture",
+  "panePattern": 4815
+}

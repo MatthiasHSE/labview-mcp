@@ -1,0 +1,18 @@
+<VI _name="Order Samples.vi" description="Add the settings offset to each sample, sort ascending, count the samples and propagate the error cluster verbatim.">
+  <Control _name="samples[-]" type="array{double}" uid="4200" uid_parent="root" value="[]" conIdx="11" connection="required" outputs="value:4200.value"/>
+  <Control _name="settings" type="cluster{double.gain[-],double.offset[-],double.lower limit[-],double.upper limit[-]}" uid="4210" uid_parent="root" value="[0,0,0,0]" conIdx="10" connection="required" outputs="value:4210.value"/>
+  <Control _name="error in" type="cluster{bool.status,int32.code,string.source}" uid="4220" uid_parent="root" value="[false,0,]" conIdx="8" connection="required" outputs="value:4220.value"/>
+  <Node _name="Unbundle By Name" uid="4230" uid_parent="root" fields="offset[-]" inputs="input cluster:4210.value" outputs="offset[-]:4230.offset[-]"/>
+  <Structure _name="For Loop" uid="4300" uid_parent="root" count="" maxin="" maxout="">
+    <Tunnel _id="In1" uid="4301" uid_parent="4300" mode="index" inputs="value:4200.value" outputs="value:4301.value"/>
+    <Tunnel _id="In2" uid="4302" uid_parent="4300" inputs="value:4230.offset[-]" outputs="value:4302.value"/>
+    <Node _name="Add" uid="4303" uid_parent="4300" inputs="x:4301.value,y:4302.value" outputs="x+y:4303.x+y"/>
+    <Tunnel _id="Out1" uid="4304" uid_parent="4300" mode="index" inputs="value:4303.x+y" outputs="value:4304.value"/>
+  </Structure>
+  <Node _name="Sort 1D Array" uid="4400" uid_parent="root" inputs="array:4304.value" outputs="sorted array:4400.sorted array"/>
+  <Node _name="Array Size" uid="4410" uid_parent="root" inputs="array:4400.sorted array" outputs="size(s):4410.size(s)"/>
+  <Indicator _name="scaled samples[-]" type="array{double}" uid="4600" uid_parent="root" value="[]" conIdx="3" connection="recommended" inputs="value:4400.sorted array"/>
+  <Indicator _name="out of range count[-]" type="int32" uid="4610" uid_parent="root" value="0" conIdx="2" connection="recommended" inputs="value:4410.size(s)"/>
+  <Indicator _name="error out" type="cluster{bool.status,int32.code,string.source}" uid="4620" uid_parent="root" value="[false,0,]" conIdx="0" connection="recommended" inputs="value:4220.value"/>
+</VI>
+<?lvmcp pane="4815"?>

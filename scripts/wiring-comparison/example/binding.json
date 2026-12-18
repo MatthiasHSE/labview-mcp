@@ -1,0 +1,14 @@
+{
+  "ownerPath": "Source/Sample Ordering.lvlib",
+  "defaults": {
+    "error out": "[false,0,]",
+    "out of range count[-]": "0",
+    "scaled samples[-]": "[]",
+    "samples[-]": "[]",
+    "error in": "[false,0,]",
+    "settings": "[0,0,0,0]"
+  },
+  "typedefPath": "Source/Types/Order Settings--cluster.ctl",
+  "typedefKind": 1,
+  "typedefTerminal": "settings"
+}
