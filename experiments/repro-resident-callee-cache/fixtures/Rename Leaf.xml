@@ -1,0 +1,9 @@
+<VI _name="Reading Core.vi" description="Compute reading core.">
+  <Control uid="4201" uid_parent="root" _name="error in" conIdx="11" connection="required" outputs="value:4201.value" type="cluster{bool.status,int32.code,string.source}" value="[false,0,]" />
+  <Control uid="4202" uid_parent="root" _name="Value" conIdx="0" connection="required" outputs="value:4202.value" type="double" value="0" />
+  <Constant uid="4203" uid_parent="root" _name="Operand" type="double" value="2" outputs="value:4203.value" />
+  <Node uid="4210" uid_parent="root" _name="Add" inputs="x:4202.value,y:4203.value" outputs="x+y:4210.value" />
+  <Indicator uid="4204" uid_parent="root" _name="Result" conIdx="4" connection="recommended" inputs="value:4210.value" type="double" value="0" />
+  <Indicator uid="4205" uid_parent="root" _name="error out" conIdx="15" connection="recommended" inputs="value:4201.value" type="cluster{bool.status,int32.code,string.source}" value="[false,0,]" />
+  <FreeLabel uid="4290" uid_parent="root" comment="Transform the incoming value" />
+</VI>

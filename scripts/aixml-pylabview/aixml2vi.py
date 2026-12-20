@@ -21,6 +21,7 @@ Structures, subVI calls, clusters and arrays are refused by name rather than hal
 import collections
 import copy
 import csv
+import hashlib
 import html
 import json
 import os
@@ -890,28 +891,37 @@ def _parent_from_link_info(cls_root):
 
 
 def _extract_callee(path):
-    """A callee's bundle, extracted once per process - a coverage run meets the same vi.lib VIs
-    hundreds of times. A callee pylabview cannot read in 30 s (several Wovalab VIs hang it) is
-    refused, and remembered as refused."""
-    # keyed on the file's size and time too: in the server's resident worker (worker.py) this
-    # cache outlives one compose, and a callee rebuilt since must be read again
-    key = os.path.normcase(os.path.abspath(path))
+    """Reuse a callee bundle only for the same bytes. Editors and checkouts can replace a VI
+    without changing its size or write time. Extract the same snapshot used for its digest so
+    a replacement between reading the cache key and parsing cannot poison that cache entry."""
     try:
-        st = os.stat(resolve.materialize(path) or path)
-        key = (key, st.st_size, st.st_mtime_ns)
-    except OSError:
-        pass
-    got = _CALLEES.get(key)
-    if got is None:
-        try:
-            # a member of an .llb CONTAINER has a virtual path through it; read its extracted file
-            real = resolve.materialize(path) or path
-            d = tempfile.mkdtemp(prefix="callee_")
-            _CALLEE_DIRS.append(d)
-            got = lvheap.extract(real, d, timeout=30)
-        except RuntimeError as ex:
-            got = ex
-        _CALLEES[key] = got
+        # A member of an .llb has a virtual path. Fingerprint its materialized file.
+        real = resolve.materialize(path) or path
+        fingerprint = hashlib.sha256()
+        with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as snapshot:
+            with open(real, "rb") as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    fingerprint.update(chunk)
+                    snapshot.write(chunk)
+            key = (os.path.normcase(os.path.abspath(path)), fingerprint.digest())
+            got = _CALLEES.get(key)
+            if got is None:
+                d = tempfile.mkdtemp(prefix="callee_")
+                _CALLEE_DIRS.append(d)
+                with tempfile.TemporaryDirectory(prefix="in_", dir=d, ignore_cleanup_errors=True) as input_dir:
+                    copied = os.path.join(input_dir, os.path.basename(real))
+                    snapshot.seek(0)
+                    with open(copied, "wb") as target:
+                        shutil.copyfileobj(snapshot, target)
+                    try:
+                        got = lvheap.extract(copied, d, timeout=30)
+                    except RuntimeError as ex:
+                        # Keep the diagnostic's callee path meaningful to the caller.
+                        got = RuntimeError(str(ex).replace(copied, str(real)))
+                _CALLEES[key] = got
+    except OSError as ex:
+        # Without a snapshot there is no content key. Try reading again on the next request.
+        got = ex
     if isinstance(got, Exception):
         raise Unsupported("callee %s cannot be read: %s" % (os.path.basename(path), str(got).splitlines()[0][:400]))
     return got

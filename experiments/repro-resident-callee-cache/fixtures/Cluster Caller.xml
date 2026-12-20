@@ -1,0 +1,13 @@
+<VI _name="Run Range Monitor Pair.vi" description="Processes two sample chunks in order with the same range configuration.">
+  <Control uid="4200" uid_parent="root" _name="First Samples" type="array{double}" value="[]" conIdx="11" connection="required" outputs="value:4200.value" />
+  <Control uid="4201" uid_parent="root" _name="Second Samples" type="array{double}" value="[]" conIdx="7" connection="required" outputs="value:4201.value" />
+  <Control uid="4202" uid_parent="root" _name="Low" type="double" value="0" conIdx="10" connection="required" outputs="value:4202.value" />
+  <Control uid="4203" uid_parent="root" _name="High" type="double" value="0" conIdx="9" connection="required" outputs="value:4203.value" />
+  <Control uid="4204" uid_parent="root" _name="State In" type="cluster{int32.Count,int32.Current,int32.Longest}" value="[0,0,0]" conIdx="6" connection="required" outputs="value:4204.value" />
+  <Control uid="4205" uid_parent="root" _name="error in" type="cluster{bool.status,int32.code,string.source}" value="[false,0,]" conIdx="8" connection="required" outputs="value:4205.value" />
+  <Call uid="4206" uid_parent="root" target="Update Range Monitor.vi" inputs="Samples:4200.value,Low:4202.value,High:4203.value,State In:4204.value,error in:4205.value" outputs="State Out:4206.State Out,error out:4206.error out" />
+  <Call uid="4207" uid_parent="root" target="Update Range Monitor.vi" inputs="Samples:4201.value,Low:4202.value,High:4203.value,State In:4206.State Out,error in:4206.error out" outputs="State Out:4207.State Out,error out:4207.error out" />
+  <Indicator uid="4208" uid_parent="root" _name="State Out" type="cluster{int32.Count,int32.Current,int32.Longest}" value="[0,0,0]" conIdx="3" connection="recommended" inputs="value:4207.State Out" />
+  <Indicator uid="4209" uid_parent="root" _name="error out" type="cluster{bool.status,int32.code,string.source}" value="[false,0,]" conIdx="0" connection="recommended" inputs="value:4207.error out" />
+</VI>
+<?lvmcp pane="4815"?>
