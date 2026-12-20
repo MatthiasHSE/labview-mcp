@@ -1,0 +1,6 @@
+{
+  "backend": "pylabview",
+  "timeoutSeconds": 60,
+  "viPath": "./Empty Record Arrays.vi",
+  "inputSetsJson": "[{\"error in\":\"[false,0,]\"}]"
+}

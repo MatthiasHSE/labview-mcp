@@ -1,0 +1,12 @@
+<VI _name="Empty Record Arrays.vi" description="Contrast empty numeric and record arrays and expose the record count.">
+  <Control _name="error in" type="cluster{bool.status,int32.code,string.source}" value="[false,0,]" uid="4200" uid_parent="root" conIdx="8" connection="required" outputs="value:4200.value"/>
+  <Constant _name="Empty Records" type="array{cluster{int32.ID,double.Reading}}" value="[]" uid="4201" uid_parent="root" outputs="value:4201.value"/>
+  <Constant _name="Empty Numbers" type="array{double}" value="[]" uid="4202" uid_parent="root" outputs="value:4202.value"/>
+  <Constant _name="One Record" type="array{cluster{int32.ID,double.Reading}}" value="[[17,2.5]]" uid="4203" uid_parent="root" outputs="value:4203.value"/>
+  <Node _name="Array Size" uid="4204" uid_parent="root" inputs="array:4201.value" outputs="size(s):4204.size(s)"/>
+  <Indicator _name="Records" type="array{cluster{int32.ID,double.Reading}}" value="[]" uid="4210" uid_parent="root" conIdx="3" connection="recommended" inputs="value:4201.value"/>
+  <Indicator _name="Numbers" type="array{double}" value="[]" uid="4211" uid_parent="root" conIdx="2" connection="recommended" inputs="value:4202.value"/>
+  <Indicator _name="One Record" type="array{cluster{int32.ID,double.Reading}}" value="[]" uid="4212" uid_parent="root" conIdx="1" connection="recommended" inputs="value:4203.value"/>
+  <Indicator _name="Record Count" type="int32" value="0" uid="4213" uid_parent="root" conIdx="5" connection="recommended" inputs="value:4204.size(s)"/>
+  <Indicator _name="error out" type="cluster{bool.status,int32.code,string.source}" value="[false,0,]" uid="4214" uid_parent="root" conIdx="0" connection="recommended" inputs="value:4200.value"/>
+</VI>

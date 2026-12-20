@@ -1,0 +1,8 @@
+{
+  "backend": "pylabview",
+  "timeoutSeconds": 60,
+  "viPath": "./Empty Record Arrays.vi",
+  "inputsJson": "{\"error in\":\"[false,0,]\"}",
+  "includeXml": true,
+  "closePanelAfterRun": true
+}
