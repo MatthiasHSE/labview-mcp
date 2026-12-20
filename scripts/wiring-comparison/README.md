@@ -14,7 +14,7 @@ Arbitrary profiles, multiple calls and diagram layout are outside this experimen
 ## Run
 
 Use Windows, Python 3.10 or later with the standard library, LabVIEW 2026 with
-ActiveX and VI Scripting, and LabVIEW MCP v3.9.6. Hold sole control of native
+ActiveX and VI Scripting, and LabVIEW MCP v4.0.0. Hold sole control of native
 LabVIEW operations during the run. Supply a disposable seed project with the
 public member and its bound .ctl. Keep the project's declared members and
 dependencies within the seed directory. Choose a new output directory outside
@@ -22,15 +22,14 @@ the seed, with an existing parent directory.
 
 ~~~powershell
 & $python -B scripts/wiring-comparison/run-codegen-delivery.py `
-  --mcp $mcpExe --version 3.9.6 --mode typed `
+  --mcp $mcpExe --version 4.0.0 --mode typed `
   --project $seedProject --contract $buildContract --binding $binding `
   --cases $caseFile --builder contract-wiring --output $newOutput
 ~~~
 
 The .lvproj, owner .lvlib, .ctl and declared existing VIs are copied. The build
-contract declares the fresh caller and the callee under the same builder. Leave
-out the optional branch-specific wiring stanza on MCP v3.9.6. The binding
-sidecar supplies the exact local typedef and one scaffold default per terminal.
+contract declares the fresh caller and the callee under the same builder.
+Use the fields in the supplied example contract. The binding sidecar supplies the exact local typedef and one scaffold default per terminal.
 
 ### Synthetic ordering fixture
 
@@ -69,6 +68,30 @@ python -B -m unittest -v test_native_wiring
 ~~~
 
 ## Native verification
+
+### MCP v4.0.0 on LabVIEW 2026 64-bit
+
+On 2026-12-20, both disposable projects passed on LabVIEW MCP v4.0.0
+(`c36088a6`), pylabview and LabVIEW 2026 64-bit (26.3.1f1) on Windows.
+
+| Synthetic project | Through generated caller | Direct library member |
+| --- | ---: | ---: |
+| Offset, sort and count | 5/5 | 5/5 |
+| Affine scaling and range count | 6/6 | 6/6 |
+
+Both callers reopened with six verified wires and the same kind-1 .ctl as
+their callee. The settings wire had no coercion dot. All four saved VIs were
+executable and had empty linker-error readbacks.
+
+On the ordering caller, LabVIEW's Get Errors still returned 1026.
+`lvai_exec_state` reported `execState: 1`, `errors: []` and
+`errorsRead: false`. Its `errorsDerivedBecause` field recorded 1026 and
+explained that the empty result was derived from the executable state.
+The other three VIs returned empty Error Lists with `errorsRead: true`.
+
+[Upstream follow-up for the 64-bit retest](https://github.com/Zuehlke/labview-mcp/issues/261#issuecomment-7887888665)
+
+### MCP v3.9.6 baseline
 
 Verified against upstream base `3cf96054` with LabVIEW MCP v3.9.6,
 the pylabview backend, and LabVIEW 2026 64-bit (26.3.1f1) on Windows.
