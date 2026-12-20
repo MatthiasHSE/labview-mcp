@@ -70,6 +70,38 @@ public sealed class PylabviewLiteralTests
     }
 
     [Theory]
+    [InlineData("[]", "[]")]
+    [InlineData("[\"\"]", "[\"\"]")]
+    [InlineData("[\"\",\"\"]", "[,]")]
+    [InlineData(@"[\5Bnorth,south]", @"[\5Bnorth,south]")]
+    [InlineData(@"[\7Bnorth,south]", @"[\7Bnorth,south]")]
+    [InlineData(@"[\22north\22]", @"[\22north\22]")]
+    public async Task A_string_array_panel_default_retains_its_elements(string value, string expected)
+    {
+        if (AixmlComposer.Locate(out _) is not { } setup) return;
+
+        await using var server = await LvaiTestServer.StartAsync();
+        var xml = server.TempPath("default.xml");
+        var vi = server.TempPath("default.vi");
+        var output = server.TempPath("read.xml");
+        await File.WriteAllTextAsync(xml, $$"""
+            <VI _name="default.vi" description="Saved string array default">
+              <Control _name="Tags" type="array{string}" value="{{SecurityElement.Escape(value)}}" outputs="value:4200.value" uid="4200" uid_parent="root"/>
+              <Indicator _name="Tags Out" type="array{string}" value="[]" inputs="value:4200.value" uid="4201" uid_parent="root"/>
+            </VI>
+            """);
+        var tools = new AixmlTools(server.Connection);
+        var composed = await tools.ConvertAixmlToViAsync(xml, vi, checkExecutable: false, backend: "pylabview");
+        Assert.True(Res.Int(composed, "errorCode") == 0, composed);
+
+        var read = await AixmlComposer.ReadAsync(setup, vi, output, 120, default);
+        Assert.True(read.Written, read.Message);
+        var control = XElement.Load(output).Descendants("Control")
+            .Single(c => (string?)c.Attribute("_name") == "Tags");
+        Assert.Equal(expected, (string?)control.Attribute("value"));
+    }
+
+    [Theory]
     [InlineData("array{bool}", "[[true,false,true]]", "nested deeper")]
     [InlineData("array{bool}", "[T,F,T]", "a boolean is true or false")]
     [InlineData("array{bool}", "{true,false}", "an array is written")]

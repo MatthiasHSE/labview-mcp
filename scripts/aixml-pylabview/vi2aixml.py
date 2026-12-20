@@ -401,6 +401,9 @@ def _flat_decode(tree, b, pos):
 
         def nest(items, ds):
             if len(ds) == 1:
+                # An empty item with no delimiters would be indistinguishable from an empty array.
+                if items == [""] and _unwrap(kids[0]).get("Type") == "String":
+                    return '[""]'
                 return "[%s]" % ",".join(items)
             step = len(items) // ds[0] if ds[0] else 0
             return "[%s]" % ",".join(nest(items[i * step:(i + 1) * step], ds[1:]) for i in range(ds[0]))
@@ -436,7 +439,11 @@ def _flat_decode(tree, b, pos):
         return str(struct.unpack(INT_FMT[t], b[pos:pos + n])[0]), pos + n
     if t == "String":
         n = struct.unpack(">I", b[pos:pos + 4])[0]
-        return escape_value(lvheap.value_text(b[pos + 4:pos + 4 + n])), pos + 4 + n
+        value = escape_value(lvheap.value_text(b[pos + 4:pos + 4 + n]))
+        # Quotes and opening delimiters must reach the compound parser as data.
+        for char, escaped in (('"', r"\22"), ("[", r"\5B"), ("{", r"\7B"), ("}", r"\7D")):
+            value = value.replace(char, escaped)
+        return value, pos + 4 + n
     if t == "Path":
         n = struct.unpack(">I", b[pos + 4:pos + 8])[0]
         return _decode_value(tree, b[pos:pos + 8 + n].hex()), pos + 8 + n
@@ -2302,7 +2309,7 @@ class Reader:
         if dd is None:
             return empty_value(tree)
         # pylabview renders DefaultData as MacRoman text with &#x..; escapes for unprintables
-        raw = dd.strip('"')
+        raw = dd.removeprefix('"').removesuffix('"')
         out = bytearray()
         i = 0
         while i < len(raw):
