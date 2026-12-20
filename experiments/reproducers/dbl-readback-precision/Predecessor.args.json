@@ -1,0 +1,7 @@
+{
+  "backend": "pylabview",
+  "inputsJson": "{\"Sample\":\"0.9999999999999999\",\"Limit\":\"1\"}",
+  "includeXml": true,
+  "closePanelAfterRun": true,
+  "viPath": "./Echo DBL at Limit.vi"
+}
