@@ -920,7 +920,9 @@ def _type_shape(tree, top=True):
     (a typedef'd control relabelled in its caller keeps the typedef), not to the typedef."""
     attrs = tuple(sorted((k, v) for k, v in tree.attrib.items()
                          if k not in ("Format", "Nested") and not (top and k in ("Label", "HasLabel"))))
-    kids = tuple(_type_shape(c, False) if c.tag == "TypeDesc" else (c.tag, tuple(sorted(c.attrib.items())))
+    # EnumLabel text supplies the ordered item names.
+    kids = tuple(_type_shape(c, False) if c.tag == "TypeDesc"
+                 else (c.tag, tuple(sorted(c.attrib.items())), (c.text or "") if c.tag == "EnumLabel" else None)
                  for c in tree)
     return (attrs, kids)
 
