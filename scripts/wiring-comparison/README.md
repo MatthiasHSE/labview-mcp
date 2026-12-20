@@ -91,6 +91,24 @@ The other three VIs returned empty Error Lists with `errorsRead: true`.
 
 [Upstream follow-up for the 64-bit retest](https://github.com/Zuehlke/labview-mcp/issues/261#issuecomment-7887888665)
 
+### Typedef default preservation on MCP v4.0.0
+
+Using the ordering fixture on the same 64-bit LabVIEW release, set
+`defaults.settings` in the binding sidecar to `[2.5,23.75,-19,101]`.
+The saved library member had `[0,0,0,0]` as its own settings default.
+
+| Caller stage | Saved settings value | Typedef link |
+| --- | --- | --- |
+| Before binding | `[2.5,23.75,-19,101]` | Plain cluster |
+| After binding and saving | `[2.5,23.75,-19,101]` | Linked |
+| After closing and reopening | `[2.5,23.75,-19,101]` | Same kind-1 .ctl |
+
+Read the control's `value` from a fresh `lvai_convert_vi_to_aixml` export
+at each stage. All three exports were uncached and preceded any test input
+writes. After reopening, the exact caller .ctl path and all six wires
+were verified. Five follow-up cases passed through the caller and five
+passed directly on the library member.
+
 ### MCP v3.9.6 baseline
 
 Verified against upstream base `3cf96054` with LabVIEW MCP v3.9.6,
