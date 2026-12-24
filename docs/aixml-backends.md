@@ -5339,3 +5339,5 @@ compose again.
 - **A reference to a listbox was typed as a numeric's** (`{LV.Digital}` in the next export, with `Item Names` on it).
   LabVIEW repaired it on load - the VI ran before the fix too - so this only corrects the file and its export. The
   multicolumn listbox's class id comes from the class table; its data type is assumed, not measured.
+- **A table's `Edit Position` was written as `Old Edit Position`**: the property catalogue gave both names the code
+  of the old one. The code of the new one is NI's own (`104038449`, FFT and Power Spectrum Units.vi).
