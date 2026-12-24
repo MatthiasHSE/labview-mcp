@@ -30,7 +30,9 @@ public class ComposerExpressInstanceTests
         var run = await Run("aixml2vi.py", inner, instance);
         Assert.True(run.ExitCode == 0, run.StdErr);
         var id = Convert.ToHexString(SHA1.HashData(File.ReadAllBytes(instance)))[..16].ToLowerInvariant();
-        var cached = Path.Combine(Path.GetTempPath(), "LabVIEWMCP", "expressinst", id + ".vi");
+        // Python looks at TMPDIR first, which .NET does not know: a shell that sets it splits the two
+        var temp = new[] { "TMPDIR", "TEMP", "TMP" }.Select(Environment.GetEnvironmentVariable).FirstOrDefault(Directory.Exists) ?? Path.GetTempPath();
+        var cached = Path.Combine(temp, "LabVIEWMCP", "expressinst", id + ".vi");
         Directory.CreateDirectory(Path.GetDirectoryName(cached)!);
 
         string Caller(string from) => $"""
