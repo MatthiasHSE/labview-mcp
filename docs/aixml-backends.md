@@ -5444,3 +5444,5 @@ compose again.
   names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
   165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
   a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+- **An unwired input that LabVIEW saved with terminal flag 0x4000** (`error in` of a Destroy User Event) was read as an
+  OUTPUT. A terminal of such a flag that nothing drives is an input now.
