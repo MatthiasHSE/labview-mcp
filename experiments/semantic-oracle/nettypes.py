@@ -5,7 +5,8 @@ written: a wrong one is what a later node, tunnel or constant is then built on.
 """
 import argparse, collections, glob, json, os, re, sys
 
-NAMES = {"NumFloat64": "double", "NumFloat32": "single", "Boolean": "bool", "String": "string",
+NAMES = {"NumFloat64": "double", "NumFloat32": "single", "NumFloatExt": "extended", "NumComplex64": "complexsingle",
+         "NumComplex128": "complexdouble", "NumComplexExt": "complexextended", "Boolean": "bool", "String": "string",
          **{"Num%sInt%d" % (u, b): "%sint%d" % (u.lower(), b) for u in ("", "U") for b in (8, 16, 32, 64)}}
 
 
@@ -16,6 +17,7 @@ def shape(tree, fields):
         return "array%s{%s}" % (".%d" % n if n > 1 else "", shape(fields(tree)[0], fields))
     if k == "Cluster": return "cluster{%s}" % ",".join(shape(f, fields) for f in fields(tree))
     if k == "TypeDef": return shape(fields(tree)[0], fields)
+    if k == "MeasureData": return {"TimeStamp": "timestamp", "Float64Waveform": "doublewaveform"}.get(tree.get("Flavor"), tree.get("Flavor"))
     return NAMES.get(k, k)
 
 
