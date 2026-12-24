@@ -5,6 +5,18 @@ import generate
 from generate import *
 from xml.sax.saxutils import quoteattr
 
+
+def op(*names):
+    """These work on the program's own panel, so they stay out of a callee."""
+    def deco(f):
+        def top_level_only(d, name):
+            if getattr(d.p, "level", 0): raise Skip()
+            return f(d, name)
+        generate.op(*names)(top_level_only)
+        return f
+    return deco
+
+
 ACTS = ["prop", "local", "reinit", "terminal", "generic"]
 generate.PARTS += ACTS
 NOERR = "error in (no error)"

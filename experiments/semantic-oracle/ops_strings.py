@@ -382,7 +382,7 @@ def pyfmt(spec, t, v):
             return (spec[:-1] + "s") % digits
         if k in "fe": v = float(v)
     s = spec % v
-    if k == "e": s = re.sub(r"e([+-])0*(\d)", r"e\1\2", s)
+    if k == "e": s = re.sub(r"e([+-])0*(\d)", r"E\1\2", s)    # a capital E, whatever the format says
     return s
 
 

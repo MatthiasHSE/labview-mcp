@@ -6,7 +6,7 @@ written: a wrong one is what a later node, tunnel or constant is then built on.
 import argparse, collections, glob, json, os, re, sys
 
 NAMES = {"NumFloat64": "double", "NumFloat32": "single", "NumFloatExt": "extended", "NumComplex64": "complexsingle",
-         "NumComplex128": "complexdouble", "NumComplexExt": "complexextended", "Boolean": "bool", "String": "string",
+         "NumComplex128": "complexdouble", "NumComplexExt": "complexextended", "Boolean": "bool", "String": "string", "Path": "path",
          **{"Num%sInt%d" % (u, b): "%sint%d" % (u.lower(), b) for u in ("", "U") for b in (8, 16, 32, 64)}}
 
 
@@ -39,7 +39,7 @@ def main():
         for net, want in exp[name]["types"].items():
             got = c.net_type.get(net)
             if got is None: continue
-            seen += 1; want = re.sub(r"\.[A-Za-z]\w*(?=[,}])", "", want); got = shape(got, A.fields)
+            seen += 1; want = re.sub(r"(int\d+\{[^}]*\})|\.[A-Za-z]\w*(?=[,}])", lambda m: m.group(1) or "", want); got = shape(got, A.fields)
             if got != want:
                 key = "%-28s %s, not %s" % (exp[name]["makers"].get(net, "tunnel, constant or control"), got, want)
                 wrong[key] += 1; first.setdefault(key, "%s net %s" % (name, net))
