@@ -5480,3 +5480,5 @@ compose again.
   (`kSLHDefaultValueMatchesCtlVI`). The composer wrote no stamp and always "matches", so LabVIEW updated the control on
   load and took the .ctl's value. The copy read back equal; only the value LabVIEW loads showed it. Constants kept
   theirs, and so did controls bound to a .ctl of the file route, whose `Flag1` is 0.
+- **`offset past token` of Scan String For Tokens** is one int32; its operator list, an array, made it an array of them
+  and broke NI's Parse Postfix (RPN) String.vi.
