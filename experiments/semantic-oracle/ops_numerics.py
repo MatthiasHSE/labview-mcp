@@ -239,7 +239,7 @@ def flat(t, v, top=True):
     if is_clu(t): return b"".join(flat(x, y, False) for (_, x), y in zip(t[1], v))
     if t == "bool": return b"\1" if v else b"\0"
     if t == "string": return struct.pack(">i", len(v)) + v.encode("latin-1")
-    return struct.pack(">" + FMT[t], v)
+    return struct.pack(">" + FMT[t], v if v == v else skip())      # the sign bit of a NaN is nobody's promise
 
 
 def sized(t):
@@ -271,9 +271,9 @@ def flatten(d, name):
 def typecast(d, name):
     r = d.p.r
     a, ta = d.pick(lambda t: sized(t) or t == "string" or (is_arr(t) and sized(t[1])))
-    if is_arr(ta): raw_ = lambda v: b"".join(struct.pack(">" + FMT[ta[1]], x) for x in v)
+    if is_arr(ta): raw_ = lambda v: b"".join(flat(ta[1], x) for x in v)
     elif ta == "string": raw_ = lambda v: v.encode("latin-1")
-    else: raw_ = lambda v: struct.pack(">" + FMT[ta], v)
+    else: raw_ = lambda v: flat(ta, v)
     to = r.choice(list(FMT) + [arr(x) for x in FMT])
     k = cst(d, spell(to), lit(to, default(to)), default(to))
 
