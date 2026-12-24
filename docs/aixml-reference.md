@@ -2818,7 +2818,8 @@ because its values need not be consecutive.
 
 An enum is a plain number to every maths, logic and conversion primitive (`Add` of two uint16 enums
 is a uint16, may leave the items, and `%s` on it breaks the VI); only `Increment` and `Decrement`
-stay the enum and WRAP at its ends. Measured 2026-12-24 (`experiments/semantic-oracle`).
+stay the enum and WRAP at its ends. A Case Structure frame for a value outside an enum's items ends
+LabVIEW on load (`Insane Case Structure`), so the composer refuses it by name. Measured 2026-12-24 (`experiments/semantic-oracle`).
 
 A comma INSIDE an item is `\2C` (`items="0504 0001h \2C comma"`) - never replace it with another
 character. The composer keeps the item text and `values` as written, any character of the

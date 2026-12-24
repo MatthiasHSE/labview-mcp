@@ -63,4 +63,23 @@ public sealed class ComposerEnumMathsTests
             """);
         if (r.Ran) Assert.True(r.Code == 0, r.Message);
     }
+
+    /// <summary>Compound Arithmetic's result stayed the enum: the frame for 4 then lay outside its items and
+    /// LabVIEW ENDED on loading the VI ("Insane Case Structure", a fatal abort). `4` on the enum itself is refused.</summary>
+    [Theory]
+    [InlineData("4210", true)]
+    [InlineData("4203", false)]
+    public async Task A_frame_outside_the_enums_items_is_for_a_number_only(string selector, bool composes)
+    {
+        var r = await RoundTripAsync(Constant(Mode, "2", 4203) + $"""
+            <Node _name="Compound Arithmetic" operation="Add" inputs="value:4203.v,value:4203.v" outputs="result:4210.v" uid="4210" uid_parent="root"/>
+            <Structure _name="Case Structure" selectin="{selector}.v" uid="4300" uid_parent="root">
+              <CaseFrame selector="4" selectout="" uid="4301" uid_parent="4300"/>
+              <CaseFrame selector="Default" selectout="" uid="4302" uid_parent="4300"/>
+            </Structure>
+            """);
+        if (!r.Ran) return;
+        if (composes) Assert.True(r.Code == 0, r.Message);
+        else Assert.Contains("outside the 3 items of the enum", r.Message);
+    }
 }

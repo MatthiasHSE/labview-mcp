@@ -8321,7 +8321,10 @@ class Composer:
         arr = types.get("array")
         if name == "Compound Arithmetic":
             for k in want_out:
-                types[k] = numeric_join(wired) if wired else types.get(k)
+                # an enum counts as its number (number_of_enum): left the enum, the case behind the
+                # result had a frame outside its items and LabVIEW ended on loading it (2026-12-24)
+                numbers = [number_of_enum(t) for t in wired]
+                types[k] = (elementwise_type(numbers) or numeric_join(numbers)) if wired else types.get(k)
         elif name == "Initialize Array" and types.get("element") is not None:
             a = ET.Element("TypeDesc", {"Type": "Array", "Format": "inline"})
             for _ in [k for k in by_key if k.startswith("dimension size")]:
@@ -12193,7 +12196,7 @@ class Composer:
                        "UnitUInt32": "NumUInt32"}.get(it.get("Type"), it.get("Type"))
                 if num in INT_RANGE and INT_MIN <= INT_RANGE[num][0] and INT_RANGE[num][1] <= INT_MAX:
                     lo, hi = INT_RANGE[num]
-                if kind == "enum":
+                if is_enum(it):
                     # an ENUM's open end is its LAST ITEM, not the type's maximum: NI's Interpolation
                     # Solver.vi, `"Rational"..` on a 4-item uint16 enum is (3, 3, 1, 3), IIR Filter
                     # Design.vi's `"Bessel"..` on 5 items (4, 4, 1, 3) - both crashed composed with 65535
@@ -12213,6 +12216,10 @@ class Composer:
                         else:
                             s = e = value(ends[0] if kind == "enum" else x)
                             st_t = et_t = 0
+                        if is_enum(it) and not (lo <= s <= hi and lo <= e <= hi):
+                            # LabVIEW ENDS on loading one: "Insane Case Structure", a fatal abort (2026-12-24)
+                            raise Unsupported("Case Structure %s: selector %s is outside the %d items of the enum"
+                                              % (el.get("uid"), s if not lo <= s <= hi else e, hi + 1))
                         r = ET.Element("SL__arrayElement", {"class": "SelectorRange"})
                         for tag, v in (("start", s), ("end", e), ("startRangeType", st_t),
                                        ("endRangeType", et_t), ("diagramIdx", i)):
