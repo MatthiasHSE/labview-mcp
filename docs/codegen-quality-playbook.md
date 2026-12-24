@@ -43,6 +43,9 @@ topic; plus NI's shipping examples read, composed again and run.
 | all topics mixed, before the fixes were joined | 5 of 88 documents refused, 66 of 1647 wires suspect |
 | all topics mixed, all fixes, seeds 174000+, direct route | 54 composed, 0 refused, 1071 values, 0 wrong |
 | the same programs exported and composed again | 1071 values, 0 wrong |
+| every operation fed with sub-arrays where it takes an array | 163 programs, 5982 values, 0 wrong |
+| NI's shipping examples (1607), read and composed again, before | 1289 composed, 729 of them unchanged in a second export |
+| the same, after | at least 1377 composed, at least 959 unchanged, none worse; 75 refused before were not tried again |
 
 What it found, by weight:
 

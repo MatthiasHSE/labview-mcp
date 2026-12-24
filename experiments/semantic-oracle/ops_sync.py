@@ -20,18 +20,20 @@ def queue(d, name):
                       lambda *_: ({"c": cap, "q": []}, True, 0))
     feeds = lambda y: y == t or (t in NUM and y in NUM)
 
-    def put(at):
+    def put(at, y):        # y is bound here: read at run time it was the LAST operation's type
         def f(Q, v, *_):
             if y != t: v = conv(t, v)
             if Q["c"] and len(Q["q"]) >= Q["c"]: return Q, True, 0
             Q["q"].insert(0 if at else len(Q["q"]), v); return Q, False, 0
         return f
 
-    def lossy(Q, v, *_):
-        if y != t: v = conv(t, v)
-        out, over = default(t), False
-        if Q["c"] and len(Q["q"]) >= Q["c"]: out, over = Q["q"].pop(0), True
-        Q["q"].append(v); return Q, over, out, 0
+    def lossy(y):
+        def f(Q, v, *_):
+            if y != t: v = conv(t, v)
+            out, over = default(t), False
+            if Q["c"] and len(Q["q"]) >= Q["c"]: out, over = Q["q"].pop(0), True
+            Q["q"].append(v); return Q, over, out, 0
+        return f
 
     def take(pop):
         def f(Q, *_):
@@ -46,11 +48,11 @@ def queue(d, name):
         if k.startswith("Enqueue"):
             v, y = d.pick(feeds)
             q, _, err = raw(d, k, [("queue", q), ("element", v), ("timeout in ms (-1)", zero_ms)] + E,
-                            [("queue out", None, "wire"), ("timed out?", "bool", "show"), X], put(k.endswith("End")))
+                            [("queue out", None, "wire"), ("timed out?", "bool", "show"), X], put(k.endswith("End"), y))
         elif k[0] == "L":
             v, y = d.pick(feeds)
             q, _, _, err = raw(d, k, [("queue", q), ("element", v)] + E,
-                               [("queue out", None, "wire"), ("overflow?", "bool", "show"), ("overflow element", t, "show"), X], lossy)
+                               [("queue out", None, "wire"), ("overflow?", "bool", "show"), ("overflow element", t, "show"), X], lossy(y))
         elif k[:3] in ("Deq", "Pre"):
             q, _, _, err = raw(d, k, [("queue", q), ("timeout in ms (-1)", zero_ms)] + E,
                                [("queue out", None, "wire"), ("element", t, "show"), ("timed out?", "bool", "show"), X], take(k[0] == "D"))
@@ -72,7 +74,7 @@ def queue(d, name):
             if k == "produce":
                 v = tun(b, src, 3, "index")
                 e1 = raw(b, "Enqueue Element", [("queue", qi), ("element", v), ("timeout in ms (-1)", zi), (NOERR, e0)],
-                         [("queue out", None, ""), ("timed out?", "bool", "show"), X], put(False))[2]
+                         [("queue out", None, ""), ("timed out?", "bool", "show"), X], put(False, t))[2]
                 seen = b.nets[-1:]
             else:
                 e1 = raw(b, "Dequeue Element", [("queue", qi), ("timeout in ms (-1)", zi), (NOERR, e0)],
