@@ -2947,8 +2947,7 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- (read and composed since 2026-12-24, with all clauses joined by `||` or all by `&&`; a mix is still
-  refused) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, a mix of `||` and `&&` included) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -5435,3 +5434,25 @@ compose again.
 - **A dynamic dispatch call** was written without the marks LabVIEW saves: 0x80 on the node and 0x1000 on each terminal
   the callee's pane has dynamic, in all 48 such calls read from NI's examples. The VI loaded executable, but LabVIEW
   logged `Did not find dynamic input terminal` and repaired it.
+- **`Index Array` on an array of three or more dimensions** was refused. The terminals run as on a 2D array; the index
+  flags are `0x200000` for the first dimension, `0x400000` for the last, neither between. Cell, line, column, depth and
+  page of a 3D and two cuts of a 4D array ran right. Two silent errors went with it: `index (col)` written before
+  `index (row)` read the transposed cell, and an index declared other than it is wired ran with another value - LabVIEW
+  enables an index by its WIRE, a group with none wired repeats the group before it. The second is refused by name.
+- **Sine and other maths on a WAVEFORM** composed a VI LabVIEW called broken: "Polymorphic terminal cannot accept this
+  data type". Trigonometric, hyperbolic and inverse functions, `Sinc`, `Power Of X`, `Logarithm Base X`, `Not`,
+  `Max & Min` and `Quotient & Remainder` take none; the orderings and `Compound Arithmetic` take one beside a number,
+  not two. They are refused by name now (`NO_WAVEFORM`, `ONE_WAVEFORM`). Exponential, the one-input logarithms, Square
+  Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
+- **A queue of ARRAYS** handed its elements out of `Flush Queue`, `Release Queue` and `Get Queue Status` as an array of
+  arrays, which LabVIEW does not have; they come in one-field clusters. Run in LabVIEW.
+- **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
+  refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
+  (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
+- **A `Call` of a polymorphic VI without `instance`** was refused as `has no input 'X' on its pane (has: )`. The refusal
+  names the attribute and lists the instances, spelled as `instance=` takes them.
+- **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
+  Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
+- **A Conditional Disable condition that mixes `||` and `&&`**, or has parentheses, was refused because the precedence
+  was not measured. LabVIEW parsed eight texts itself (the `Conditions` property): `&&` binds tighter, both join from
+  the left. The composer writes the same trees; the reader puts parentheses only where they are needed.
