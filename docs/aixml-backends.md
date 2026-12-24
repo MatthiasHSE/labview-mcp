@@ -5459,3 +5459,6 @@ compose again.
 - **An event registered from a cluster's field** is named by the FIELD (`Unbundle By Name` -> Register For Events), where
   the composer named it by its payload, `Calibrate DAQ Argument`, or `#5` where that is a typedef: "no registration
   carries the user event". Field and datatype label are found through tunnels too, also for Create User Event.
+- **An Event Data Node reading a field INSIDE a payload's cluster** was read as the bare field name and refused as "no
+  field". It is written by its path now, `Settings.Signal Type`, as on Unbundle By Name; a bare name still composes
+  where only one field has it.
