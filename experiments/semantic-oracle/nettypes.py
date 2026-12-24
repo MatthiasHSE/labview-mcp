@@ -33,7 +33,7 @@ def main():
         for net, want in exp[name]["types"].items():
             got = c.net_type.get(net)
             if got is None: continue
-            seen += 1; want = re.sub(r"\.([A-Z]|[me]\d)\b", "", want); got = shape(got, A.fields)
+            seen += 1; want = re.sub(r"\.[A-Za-z]\w*(?=[,}])", "", want); got = shape(got, A.fields)
             if got != want:
                 key = "%-28s %s, not %s" % (exp[name]["makers"].get(net, "tunnel, constant or control"), got, want)
                 wrong[key] += 1; first.setdefault(key, "%s net %s" % (name, net))

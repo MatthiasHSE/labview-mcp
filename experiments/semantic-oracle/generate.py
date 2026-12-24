@@ -536,7 +536,7 @@ def fill(body, n):
     done = tries = 0
     while done < n and tries < n * 8:
         tries += 1
-        pool = body.p.pool if body.depth < 2 else body.p.flat
+        pool = body.p.pool if body.depth < DEPTH and body.p.uid < SIZE else body.p.flat
         k = body.p.r.choice(pool)
         mark = (len(body.nets), len(body.ops), len(body.xml))
         try:
@@ -881,6 +881,7 @@ def tun(d, n, k, mode=""):
     return q
 
 
+DEPTH, SIZE = 2, 9000      # structures nest in structures below this depth (--depth), until a program has this many uids
 STRUCT = ["For Loop", "While Loop", "Case Structure", "Flat Sequence Frame"]   # weighted up; an ops file may append
 PARTS = []                                                                      # sub-choices an op offers to --only; likewise
 
@@ -888,7 +889,7 @@ PARTS = []                                                                      
 class Program:
     def __init__(self, seed, nodes, only=None):
         self.r, self.uid, self.used, self.maker = random.Random(seed), 5000, [], {}
-        self.types = {}; self.sync = [k for k in PARTS if only and k in only]
+        self.types = {}; self.trail = []; self.sync = [k for k in PARTS if only and k in only]
         names = [k for k in OPS if not only or k in only]
         self.flat = [k for k in names if k not in STRUCT] or ["Add"]
         self.pool = self.flat + [k for k in names if k in STRUCT for _ in range(5)]
@@ -936,15 +937,17 @@ def main():
     ap.add_argument("out"); ap.add_argument("--count", type=int, default=100); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--nodes", type=int, default=25); ap.add_argument("--only")
     ap.add_argument("--each", action="store_true", help="--count programs per operation, each using that one only")
-    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); exp = {}
+    ap.add_argument("--depth", type=int, default=2)
+    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); exp = {}; globals()["DEPTH"] = a.depth
     only = a.only.split("|") if a.only else None
     jobs = [(s, only) for s in range(a.seed, a.seed + a.count)]
     if a.each: jobs = [(a.seed + i * a.count + k, [n]) for i, n in enumerate(only or OPS) for k in range(a.count)]
     for s, names in jobs:
         try: p = Program(s, a.nodes, names)
         except (Skip, OverflowError): continue
+        body = "\n".join(p.top.xml)     # a trailer element whose structure was rolled back is dropped
         with open(os.path.join(a.out, "s%d.xml" % s), "w", encoding="utf-8") as f:
-            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="s%d.vi" description="Semantic oracle program %d.">\n%s\n</VI>\n' % (s, s, "\n".join(p.top.xml)))
+            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="s%d.vi" description="Semantic oracle program %d.">\n%s\n</VI>\n%s' % (s, s, body, "".join(t for u, t in p.trail if 'uid="%d"' % u in body)))
         exp["s%d" % s] = {"outputs": p.expected, "used": sorted(set(p.used)), "types": p.types, "makers": p.maker}
     with open(os.path.join(a.out, "expected.json"), "w") as f: json.dump(exp, f)
     print("%d programs, %d checked values" % (len(exp), sum(len(x["outputs"]) for x in exp.values())))
