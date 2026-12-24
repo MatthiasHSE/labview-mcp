@@ -367,4 +367,20 @@ public sealed class ComposerEditRouteTests
         Assert.DoesNotContain(vi.Elements("Tunnel").Concat(vi.Elements("Structure").Elements("Tunnel")),
             t => t.Attribute("_id")!.Value.StartsWith("In") && t.Attribute("inputs")?.Value is { } i && i != "value:");
     }
+
+    [Fact]
+    public async Task A_property_node_bound_to_a_cluster_element_keeps_its_link()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, $"""
+            <VI _name="Probe.vi" description="Element.">
+              <Control _name="Pen" type="{"cluster{double.Width,double.Style}"}" value="[1,2]" uid="4201" uid_parent="root" outputs="value:"/>
+              <Constant type="bool" value="true" uid="4202" uid_parent="root" outputs="value:4202.v"/>
+              <Node _name="Property Node" uid="4203" uid_parent="root" fields="write+Visible" link="Pen.Style" type="{"{LV.Digital}"}" inputs="Visible:4202.v"/>
+            </VI>
+            """);
+        var node = Assert.Single(vi.Elements("Node"));
+        Assert.Equal("Pen.Style", node.Attribute("link")?.Value);
+    }
 }

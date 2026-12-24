@@ -5360,3 +5360,6 @@ compose again.
 - **Unwired terminals of a VI's XNodes were wired to each other**: an absent net was written as the text `None`, one
   net for all of them, so an unwired input hung on an unwired output of another XNode. Silent until the check for a
   net with two sources (above) refused such a VI. An unwired input has no tunnel now, and its reader is unwired too.
+- **A property node bound to an element inside a cluster** lost its `link=` in the reader: it read as a node on a wired
+  reference, and the copy was broken (`Contains unwired or bad terminal`). It is `link="Cluster.Element"` now, the path
+  an event source has, and the composer binds it.
