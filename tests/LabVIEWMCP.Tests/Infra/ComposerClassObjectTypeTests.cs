@@ -147,4 +147,27 @@ public sealed class ComposerClassObjectTypeTests
             """);
         Assert.Matches("lvmcp srtype uid=\"[0-9]+\" type=\"int32\"", back);
     }
+
+    [Fact]
+    public async Task A_class_constant_with_a_shown_label_keeps_it_shown()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        await File.WriteAllTextAsync(tree.PathOf("Probe Object.lvclass"), """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <LVClass LVVersion="26008000">
+            	<Property Name="NI.Lib.Version" Type="Str">1.0.0.0</Property>
+            </LVClass>
+            """);
+        var back = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Class constant probe.">
+              <Constant _name="shown" type="ref{UDClassInst}" class="Probe Object.lvclass" value="" labelVisible="true" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Constant _name="hidden" type="ref{UDClassInst}" class="Probe Object.lvclass" value="" uid="4202" uid_parent="root" outputs="value:4202.v"/>
+            </VI>
+            """);
+        var constants = XDocument.Parse(back[..(back.IndexOf("</VI>", StringComparison.Ordinal) + 5)]).Descendants("Constant")
+            .ToDictionary(c => c.Attribute("_name")!.Value, c => c.Attribute("labelVisible")?.Value);
+        Assert.Equal("true", constants["shown"]);
+        Assert.Null(constants["hidden"]);
+    }
 }

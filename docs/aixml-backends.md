@@ -5298,3 +5298,5 @@ compose again.
 - **An uninitialized Feedback Node** whose next value is made from its previous one - a functional global - had
   no `srtype` from the reader, though the composer reads one. It is written now, and the node no longer waits for
   its next value when it has one.
+- **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
+  a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
