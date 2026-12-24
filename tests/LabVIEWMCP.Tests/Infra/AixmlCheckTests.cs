@@ -810,6 +810,26 @@ public sealed class AixmlCheckTests
     // had not: two implementations of one rule, drifted, which is the failure this repository
     // already paid for with `SafeUidBase`.
 
+    /// <summary>
+    /// Raising a low uid carries the `_id` of the In Place border node that names it as its
+    /// partner; it stayed at the old number and the composer refused the pair (issue #291).
+    /// </summary>
+    [Fact]
+    public void ARaisedUidIsCarriedIntoThePartnersId()
+    {
+        var root = System.Xml.Linq.XElement.Parse(AixmlCheck.Fix("""
+            <VI _name="Low.vi" description="d">
+              <Structure _name="In Place Element Structure" uid="5" uid_parent="root">
+                <Node _name="Data Value Reference Read / Write Element" inputs="value:" outputs="value:6.value,value:" uid="6" uid_parent="5"/>
+                <Node _id="6" _name="Data Value Reference Read / Write Element" inputs="value:6.value" outputs="value:,value:" uid="9" uid_parent="5"/>
+              </Structure>
+            </VI>
+            """).Xml);
+        var pair = root.Descendants("Node").ToList();
+        Assert.True(int.Parse((string)pair[0].Attribute("uid")!) >= AixmlCheck.SafeUidBase);
+        Assert.Equal((string?)pair[0].Attribute("uid"), (string?)pair[1].Attribute("_id"));
+    }
+
     private const string FlagsPresentButWrong = """
         <VI _name="Probe.vi" description="d">
           <Control _name="error in" conIdx="11" connection="optional" outputs="value:4400.value" type="cluster{bool.status,int32.code,string.source}" uid="4400" uid_parent="root" value="[false,0,]"/>

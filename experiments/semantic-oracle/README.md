@@ -25,6 +25,15 @@ unsaved in it. `last.txt` names the last program tried; the one that died is the
 **A difference is a suspect, not a verdict.** Of the first ones most were the model's: `exp(-1e6)` is
 0, a locale writes `0,5`, an array of 2D arrays is no LabVIEW type. Settle it in LabVIEW first.
 
-Not modelled: subVI calls, events, queues, files, references, typedefs, classes, disable and in-place
-structures, waveforms, variants, complex and extended numbers, NaN to integer, single with a
-32- or 64-bit integer.
+`ops_subvi.py`: programs of several VIs. A callee is `c<height>_s<seed>_<n>.xml` (random pane on 4833,
+callees calling callees, functional globals on uninitialised registers and Feedback Nodes), a typedef
+`t_s<seed>_<n>.xml`; `compose.py` builds typedefs, then callees from the leaves up, then the programs.
+Generate into a FRESH directory, a stale callee is a false refusal. Not modelled there: class or refnum
+arguments, reentrancy, an error other than none, strict, nested or library typedefs, a number into an
+enum terminal, malleable VIs. A callee's terminals all stand on its top-level diagram.
+
+`ops_files.py` (file I/O) runs only with `ORACLE_FILES_DIR` set to a scratch folder, which it writes into.
+
+Not modelled: classes and dynamic dispatch, DQMH, network streams, timed loops, XNodes, NaN to integer.
+The topic files model queues, notifiers, events, references, typedefs, disable, in-place and map/set
+structures, waveforms, variants, complex and extended numbers; each names its own gaps: waveform In Place pairs among them.

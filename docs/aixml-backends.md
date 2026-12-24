@@ -748,7 +748,9 @@ field they all have with different types becomes the common class's plain refnum
 Variant (OldVal, NewVal) or a plain u32 (Type), and a user-event reference with differing payloads
 disappears - checked against LabVIEW's own save of two probes, 18 frames, every one identical, and
 run: one frame took Value Change from two controls, another two user events. A static event's
-CtlRef is the control's STRICT refnum, a latched Boolean's plain. FINDINGS §7a, "Frames that
+CtlRef is the control's STRICT refnum, a latched Boolean's plain - an ARRAY's (`0x000E`) and a
+CLUSTER's (`0x001E`) too, with the data type inside; reading those two was refused until 2026-12-24,
+when 7 frames came out as LabVIEW saves them. FINDINGS §7a, "Frames that
 handle several events".
 
 **STATIC MOUSE EVENTS compose** - Mouse Down, Up, Move and Wheel on any control the composer builds -
@@ -1170,6 +1172,14 @@ the load-time repairs went **19 -> 0**, LabVIEW's save keeping all 9 changed tab
   by agents the same day (`C:\temp\UserHints1`, a producer/consumer with a user event and a
   timeout) then composed with no generic wire, and its five VIs loaded with **23 -> 0** repairs
   against the tables of the morning, LabVIEW's save keeping all 6 changed tables.
+- **Constants and nodes the tables did not know** (2026-12-24, mixed programs of
+  `experiments/semantic-oracle` composed, loaded and saved as copies by LabVIEW 2026, each repaired
+  fan-out read back). An array, enum, time stamp, map or set constant starts its wire at the middle
+  of its value part (107 wires, none elsewhere); sequence tunnels (`seqTun`), map and set nodes, the
+  In Place nodes, Interleave, Decimate and Insert Into Array sit on the base rule. The same 29
+  VIs, 3 072 wires, hold 153 three-ended placeholder tables composed before and 31 after. Still
+  generic: a fan-out with a sink left of its source, and `Scan From String`, whose terminals were
+  measured at two offsets. `ComposerFanoutHotpointTests`.
 - The layout step of `lvai_generate_vi` runs `CleanUpWire` on every wire and saves, so the tables
   in a DELIVERED VI are LabVIEW's; what the router changes there is what LabVIEW meets when it
   loads the composed file before the layout - repairs, and the risk that comes with them.
@@ -2937,7 +2947,7 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, a mix of `||` and `&&` included) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -4287,6 +4297,14 @@ means 0, the value is read as hex, and an unreadable value is a note.
 The composer was right throughout: it takes the enabled frame from the `" Enabled "` selector, so
 an export -> regenerate round trip only went wrong because the export did.
 
+**A Conditional Disable names its symbols (issue #288, 2026-12-24).** LabVIEW saves one `V2CC` in LIvi
+and one `H2CC` in LIbd per symbol a condition tests: its value at the save (empty: undefined) and the
+structures' uids - 65 of 65 VIs of NI's examples and vi.lib. It evaluates the conditions again when a
+value differs; without the records it never does, and a VI composed on Windows kept its Windows frame
+on an RT target. The composer writes both. Measured in LabVIEW 2026 with the WRONG frame stored as
+active: six structures (`==`, `!=`, `||`, `&&`, an undefined symbol, TARGET_BITNESS) ran the right
+frame with the records. A deploy to an RT target was not measured.
+
 **The Conditional Disable twin was checked the same day and is not affected.** The reader takes
 each frame's selector from its own condition (`commentSelInfoArray`), never from `activeDiag`.
 Four VIs composed, saved by LabVIEW and run - the Default frame first, last and in the middle, and
@@ -4989,11 +5007,58 @@ wire on load, so the VI ran; what the composer built NEXT was typed from it, or 
 one wins, any integer with a single is a single, and at EQUAL WIDTH the UNSIGNED type wins (int32 +
 uint32 is uint32). `NUM_RANK` had the signed one winning. `Divide` of any two integers is a double.
 
+**The numeric primitives followed the same day** (`ops_numerics.py`): a comparison of clusters
+answers a cluster of Booleans (it was ONE Boolean, and Cluster To Array behind it was refused);
+conversions go through clusters; Split Number is two unsigned halves and Join Numbers the unsigned
+double of the WIDER input; a time stamp stays one through Add/Subtract (time stamp minus time stamp
+is a double) and a waveform stays a waveform. A complex result's precision is the widest FLOAT:
+`complexsingle + double` is complexdouble, `complexsingle + int64` stays complexsingle, two integers
+make complexdouble; the magnitude and the parts of a complex number are real at its precision.
+
+The trigonometric, logarithm and power functions answer a double for an integer input, and the
+Round variants and Sign keep their input's representation.
+
+`... String To Number` answers its `default`'s type in the shape of the string; with `default` unwired
+that is uint32 for hexadecimal and octal, int32 for decimal (clipped) and double for the fractional
+ones. `offset past ...` is an int32, Number To ... String one string per number, and `queue out` the
+queue that went in, whatever element was wired beside it.
+
+`Initialize Array` grows to any number of dimension sizes (refused beyond two until 2026-12-24;
+`Index Array` still takes a 1D or 2D array only).
+
+**A conversion of an ENUM answers the plain number.** `To Long Integer` on an enum wire kept the
+donor's int32 array until later that day, and a case behind it was refused as `an integer case on a
+Array wire`.
+
 **A double may select an integer case.** LabVIEW coerces it to int32, rounding to the nearest even:
 1.5 and 2.5 take `2`, 0.5 takes `0`, 1e12 takes `2147483647`; the selector inside the frame is that
 int32. It was refused as `an integer case on a NumFloat64 wire`. **The caseSel TERMINAL must be
 typed int32**: with the double on it and a range among the frames (`1..3`, `8..`) LabVIEW dies on
 load - `Fatal insanities(0x00020000)`, DAbort 0x1A7102DF, `fpsane.cpp(560)`.
+
+## Structures, maps and variants the semantic oracle found refused or mistyped (fixed 2026-12-24)
+
+Measured with `experiments/semantic-oracle/ops_structures.py`: each document below was refused, or its wire
+carried a wrong type; composed with the fix, LabVIEW ran the programs and answered the expected values.
+
+- **`Not`, `And`, `Or` of an error cluster** answer its status, a boolean. The wire kept the cluster's type, so the
+  tunnel or register built behind it was typed as a cluster.
+- **`Build Map`** kept its donor's `map{string.name,double.amount}`: `no field 'key' (has name, amount)`. The type now
+  follows the wired pairs; the entry's fields are labelled after the constants or controls of the first pair (as in
+  NI's Map Collection - Comparing Test Results.vi), `key` and `value` where the wire comes from something else.
+- **`Look In Map`, `Remove From Map`, `Read Map Max & Min Keys`, `Read Set Max & Min`**: their value, key and element
+  outputs follow the wired collection. `value` was a variant or a double, and `Unbundle By Name` on it was refused.
+- **`Get Variant Attribute`** has two forms on one part: with `name` wired it answers `value` (the default's type, a
+  variant without one) and `found`, without it `values` and `names`. `value` was no known terminal.
+- **`cond=` on a loop's output tunnel** is composed on a concatenating (`mode="concat"`) and a last-value tunnel (no
+  `mode`) too, not only on an indexing one.
+- **A piece of an In Place array split is a sub-array**, and counts as an array in a nested `Array Index / Replace
+  Elements` pair and in a collecting or concatenating loop tunnel (refused, or an array of arrays until then).
+- **The right half of an In Place pair waits for its left half.** Fed from a constant it was ready first and refused as
+  `no left Variant To / From Element`.
+- **Reader: `Variant To / From Element` of an error cluster** was exported with `error out` for `type` and `data`: the
+  terminals were named by type. They are now named by the node's own pointers (`staticState` the variant, `mFilePath`
+  the type, `funcName` the data, `errOut` the error).
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
@@ -5369,6 +5434,28 @@ compose again.
 - **A dynamic dispatch call** was written without the marks LabVIEW saves: 0x80 on the node and 0x1000 on each terminal
   the callee's pane has dynamic, in all 48 such calls read from NI's examples. The VI loaded executable, but LabVIEW
   logged `Did not find dynamic input terminal` and repaired it.
+- **`Index Array` on an array of three or more dimensions** was refused. The terminals run as on a 2D array; the index
+  flags are `0x200000` for the first dimension, `0x400000` for the last, neither between. Cell, line, column, depth and
+  page of a 3D and two cuts of a 4D array ran right. Two silent errors went with it: `index (col)` written before
+  `index (row)` read the transposed cell, and an index declared other than it is wired ran with another value - LabVIEW
+  enables an index by its WIRE, a group with none wired repeats the group before it. The second is refused by name.
+- **Sine and other maths on a WAVEFORM** composed a VI LabVIEW called broken: "Polymorphic terminal cannot accept this
+  data type". Trigonometric, hyperbolic and inverse functions, `Sinc`, `Power Of X`, `Logarithm Base X`, `Not`,
+  `Max & Min` and `Quotient & Remainder` take none; the orderings and `Compound Arithmetic` take one beside a number,
+  not two. They are refused by name now (`NO_WAVEFORM`, `ONE_WAVEFORM`). Exponential, the one-input logarithms, Square
+  Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
+- **A queue of ARRAYS** handed its elements out of `Flush Queue`, `Release Queue` and `Get Queue Status` as an array of
+  arrays, which LabVIEW does not have; they come in one-field clusters. Run in LabVIEW.
+- **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
+  refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
+  (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
+- **A `Call` of a polymorphic VI without `instance`** was refused as `has no input 'X' on its pane (has: )`. The refusal
+  names the attribute and lists the instances, spelled as `instance=` takes them.
+- **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
+  Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
+- **A Conditional Disable condition that mixes `||` and `&&`**, or has parentheses, was refused because the precedence
+  was not measured. LabVIEW parsed eight texts itself (the `Conditions` property): `&&` binds tighter, both join from
+  the left. The composer writes the same trees; the reader puts parentheses only where they are needed.
 - **An error case whose Default is frame 0** read as `selector=""` there: LabVIEW never writes `SelectDefaultCase` 00, and
   the rule "absent means frame 0" left error clusters out. Single codes without a `No Error` frame are recognised as
   codes, too. NI's Simple TCP client and server came out broken by it.

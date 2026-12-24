@@ -1460,7 +1460,7 @@ NODE_READERS = {"nMux": "nmux", "mux": "mux", "demux": "demux", "aIndx": "aindx"
                 "decimate": "decimate", "xNode": "xnode", "extFunc": "extfunc", "Class0183": "pythonnode",
                 "Class0193": "matlabnode", "mergeSignal": "mergesignals",
                 "sharedVariable": "sharedvariable", "constructorNode": "constructornode",
-                "eventRegCallback": "eventregcallback", "Class018B": "buildmap",
+                "eventRegCallback": "eventregcallback", "Class018B": "buildmap", "Class0189": "buildset",
                 "xDataNode": "xdatanode"}
 CA_OPS ={0: "Add", 1: "Multiply", 2: "AND", 3: "OR", 4: "XOR"}
 # a bDFixed constant's `cnst` code -> its AIXML FixedConst name (the composer's own table, reversed)
@@ -1518,6 +1518,26 @@ def names_for(cls, n):
         m = _re.fullmatch(r"(.*?)(\d+)", t[-1])
         t.append("%s%d" % (m.group(1), int(m.group(2)) + 1) if m else t[-1])
     return t[:n]
+
+
+def condition_text(strings, tree):
+    """A Conditional Disable frame's condition as text, from its ExpressionInfo's strings and
+    (left child hex, right child decimal, operator) elements - the tree aixml2vi's _cond_expr
+    writes. None for one it does not know. && binds tighter than || and each joins from the left,
+    so an operand is put in parentheses where the text would be read as another tree."""
+    def text(i):
+        left, right, plot = tree[i]
+        code = int(plot or "0", 16)
+        if int(right or 0) < 0:
+            return strings[code], 4
+        op, rank = {0xFB: ("||", 1), 0xFC: ("&&", 2), 0xFD: ("==", 3), 0xFE: ("!=", 3)}[code]
+        (a, ra), (b, rb) = text(int(left or "0", 16)), text(int(right))
+        return ("(%s)" % a if ra < rank else a) + op + ("(%s)" % b if rb <= rank else b), rank
+
+    try:
+        return text(0)[0]
+    except (KeyError, IndexError, ValueError, RecursionError):
+        return None
 
 
 class _Owners(dict):
@@ -2583,6 +2603,15 @@ class Reader:
             else:
                 self.term_owner[t.get("uid")] = (el, "key" if k % 2 == 0 else "value", True)
                 k += 1
+        return el
+
+    def buildset(self, node, parent_uid):
+        """BUILD SET (Class0189): out `set`, one `element` per input (Remove Duplicates From 1D
+        Array.vim, 2026-12-24)."""
+        el = self._node_el(node, parent_uid, "Build Set")
+        for t in node.find("termList"):
+            out = self._is_out(t)
+            self.term_owner[t.get("uid")] = (el, "set" if out else "element", not out)
         return el
 
     def eventregcallback(self, node, parent_uid):
@@ -3720,7 +3749,10 @@ class Reader:
             sel_tree = sel_tree.find("TypeDesc")
         st = (sel_tree.get("Type") if sel_tree is not None else "") or ""
         labels = [e.text or "" for e in sel_tree.findall("EnumLabel")] if sel_tree is not None else []
-        ranges = node.findall("SelectRangeArray32/SL__arrayElement")
+        # a 64-bit selector keeps its ranges in a list of its own, and an unsigned one stores the
+        # signed number of the value's bits (LabVIEW's own save, 2026-12-24)
+        ranges = node.findall("SelectRangeArray32/SL__arrayElement") or node.findall("SelectRangeArray64/SL__arrayElement")
+        wrap = {"NumUInt32": 1 << 32, "UnitUInt32": 1 << 32, "NumUInt64": 1 << 64}.get(st, 0)
         # an ERROR case has two encodings (error_case_survey.py over 73 VIs, no exception): on the
         # STATUS - ranges 0 and 1, "No Error" / "Error" - and on the CODE, marked by INT_MIN or
         # INT_MAX somewhere: "No Error" is INT_MIN..INT_MIN, "Error .." INT_MIN..INT_MAX open at
@@ -3750,7 +3782,7 @@ class Reader:
                     if labels:
                         # QUOTED, as NI's exporter writes an enum item (`"State 1"`, t97)
                         return '"%s"' % esc_case_text(labels[v]) if 0 <= v < len(labels) else str(v)
-                    return str(v)
+                    return str(v + wrap if v < 0 else v)
                 if stt == 0 and ett == 0:
                     txt = val(s)
                 elif stt != 3 and ett != 3 and e == s + 1:
@@ -3996,8 +4028,10 @@ class Reader:
     def _inplace_named_pair(self, el, node, l, r, outer, poser_class):
         """One of INPLACE_NAMED: the left node (no _id) and the right naming it in _id, each term
         registered on the structure's OUTER terminal where its DCO reaches the edge, else on the
-        node's own. Variant To / From Element names by TYPE instead: the variant `Variant`, the error
-        cluster `error out`, the left's other outer input `type`, an inner end `data`."""
+        node's own. Variant To / From Element names by the half's own POINTERS to its DCOs, and by
+        type only where one is missing: by type alone an element that IS an error cluster (or a
+        variant) had its `type` and `data` read as `error out` (`Variant`), and the export did not
+        compose again (2026-12-24)."""
         name, lnames, rnames = self.INPLACE_NAMED[poser_class]
         left = ET.SubElement(el, "Node", {"_name": name, "uid": l.get("uid"), "uid_parent": node.get("uid")})
         right = ET.Element("Node", {"_id": l.get("uid"), "_name": name, "uid": r.get("uid"),
@@ -4005,12 +4039,17 @@ class Reader:
         split = poser_class == "arraySplitPoserInterface"
         for half, owner, names, sink_outer in ((l, left, lnames, True), (r, right, rnames, False)):
             ports = {"inputs": [], "outputs": []}
+            roles = {half.find(tag).get("uid"): role for tag, role in
+                     (("staticState", "Variant"), ("funcName", "data"), ("mFilePath", "type"), ("errOut", "error out"))
+                     if names is None and half.find(tag) is not None}
             for i, t in enumerate(half.find("termList")):
                 d = t.find("dco")
                 if d is None:
                     continue
                 o = outer.get(d.get("uid"))
-                if names is None:
+                if d.get("uid") in roles:
+                    nm = roles[d.get("uid")]
+                elif names is None:
                     tree = self.tid_tree(t)
                     typ = tree.get("Type") if tree is not None else None
                     nm = ("Variant" if typ == "LVVariant" else "error out" if typ == "Cluster"
@@ -4193,15 +4232,15 @@ class Reader:
             expr = info.find("activeDiag")
             strs = [bytes.fromhex(x.text).decode("mac_roman") if x.text else ""
                     for x in (expr.findall("Tag0000/SL__arrayElement") if expr is not None else [])]
-            root_plot = (expr.findtext("activeDiag/SL__arrayElement/activePlot") if expr is not None else None) or ""
-            op = "!=" if root_plot.upper() == "FE" else "=="
-            if len(strs) > 2:
-                # a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable Structure.vi: four
-                # clauses) - not decoded; written as Default it gave the structure two Default
-                # frames, `multiple cases with same expression` (2026-11-06). Said, so the
-                # composer refuses it as lost structure rather than build a different VI
+            tree = [[e.findtext(k) or "" for k in ("activeDiag", "activeMarker", "activePlot")]
+                    for e in (expr.findall("activeDiag/SL__arrayElement") if expr is not None else [])]
+            cond = condition_text(strs, tree) if strs else "Default"
+            if cond is None:
+                # written as Default it gave the structure two Default frames, `multiple cases with
+                # same expression` (2026-11-06). Said, so the composer refuses it as lost structure
+                # rather than build a different VI
                 self.notes.append("Conditional Disable %s frame %d: condition not read" % (node.get("uid"), len(conds)))
-            conds.append("%s%s%s" % (strs[0], op, strs[1]) if len(strs) == 2 else "Default")
+            conds.append(cond or "Default")
         d_els = []
         for i, fr in enumerate(frames):
             if diagram:

@@ -56,6 +56,7 @@ named = lambda t: is_clu(t) and t[1][0][0] == "A"      # Bundle takes its field 
 arr = lambda t: ("arr", t)
 is_a2 = lambda t: isinstance(t, tuple) and t[0] == "a2"
 arr2 = lambda t: ("a2", t)
+is_enum = lambda t: isinstance(t, tuple) and t[0] == "enum"      # ("enum", base, items); the value is the index
 
 
 def default(t):
@@ -68,6 +69,8 @@ def spell(t):
     if is_arr(t): return "array{%s}" % spell(t[1])
     if is_a2(t): return "array.2{%s}" % spell(t[1])
     if is_clu(t): return "cluster{%s}" % ",".join("%s.%s" % (spell(x), n) for n, x in t[1])
+    if is_enum(t) and len(t) == 2: return "uint16{%s}" % ",".join(t[1])      # ops_refs: never in Diagram.nets
+    if is_enum(t): return "%s{%s}" % (t[1], ",".join(map(esc, t[2])))
     return t
 
 
@@ -105,8 +108,8 @@ class Diagram:
         v = self.p.value(t) if v is None else v
         n, u = self.net(t), self.p.new()
         tag = "Control" if control else "Constant"
-        self.xml.append('<%s _name="k%d" type=%s uid="%d" uid_parent="%s" value=%s outputs="value:%s"/>'
-                        % (tag, u, quoteattr(spell(t)), u, self.uid, quoteattr(lit(t, v)), n))
+        self.xml.append('<%s _name="k%d" type=%s uid="%d" uid_parent="%s" value=%s outputs="value:%s"%s/>'
+                        % (tag, u, quoteattr(spell(t)), u, self.uid, quoteattr(lit(t, v)), n, self.p.decor(t, v)))
         self.ops.append(lambda e, n=n, v=v: e.__setitem__(n, v))
         return n, t
 
@@ -490,7 +493,7 @@ def ssub(d, name):
 @op("Reverse String", "To Upper Case", "To Lower Case")
 def smap(d, name):
     o, f = {"R": ("reversed", lambda s: s[::-1])}.get(name[0], ("all upper case string", str.upper) if "Upper" in name else ("all lower case string", str.lower))
-    d.node(name, [("string", d.pick(isstr)[0])], [(o, "string")], lambda s: (f(s),))
+    d.node(name, [("string", d.pick(isstr)[0])], [(o, "string")], lambda s: (f(s) if s.isascii() or name[0] == "R" else skip(),))      # Python maps the micro sign out of Latin-1
 
 
 @op("Number To Decimal String")
@@ -536,7 +539,7 @@ def fill(body, n):
     done = tries = 0
     while done < n and tries < n * 8:
         tries += 1
-        pool = body.p.pool if body.depth < 2 else body.p.flat
+        pool = body.p.pool if body.depth < DEPTH and body.p.uid < SIZE else body.p.flat
         k = body.p.r.choice(pool)
         mark = (len(body.nets), len(body.ops), len(body.xml))
         try:
@@ -623,11 +626,18 @@ def loop(d, name):
 @op("Case Structure")
 def case(d, name):
     r, u = d.p.r, d.p.new()
-    s, st = d.pick(lambda t: t in ("bool", "int32", "string", "uint8"))
+    s, st = d.pick(lambda t: t in ("bool", "int32", "string", "uint8") or is_enum(t))
     if st == "bool": frames = [("True", lambda v: v), ("False", lambda v: not v)]
     elif st == "string":
         w = r.sample(["", "a", "Ab", "x y", "42"], 2)
         frames = [('"%s"' % w[0], lambda v: v == w[0]), ('"%s"' % w[1], lambda v: v == w[1]), ("Default", lambda v: True)]
+    elif is_enum(st):
+        k = len(st[2]); q = ['"%s"' % esc(x) for x in st[2]]; a, b = sorted(r.sample(range(k + 1), 2)); how = r.choice(["range", "list", "all"])
+        if how == "all": frames = [(x, lambda v, i=i: v == i) for i, x in enumerate(q)]      # every item its own frame, no Default
+        else:
+            sel = "%s..%s" % (q[a], q[b - 1]) if how == "range" and b - a > 1 else ", ".join(q[a:b])
+            frames = [(sel, lambda v, a=a, b=b: a <= v < b), ("Default", lambda v: True)]
+        if r.random() < .5: frames.reverse()
     else:
         a = r.randint(0, 3)
         frames = [(str(a), lambda v: v == a), ("%d..%d" % (a + 1, a + 3), lambda v: a < v <= a + 3),
@@ -811,7 +821,8 @@ def fis(d, name):
     ini = d.pick(lambda t: t == "string")[0]
 
     def f(i, *v):
-        if any(isinstance(x, float) and not math.isfinite(x) for x in v): raise Skip()
+        if any(isinstance(x, float) and (not math.isfinite(x) or abs(x) > 1e15) for x in v): raise Skip()     # LabVIEW prints about 17 digits, then zeros
+        if sum(len(x) for x in v + (i,) if isinstance(x, str)) > 1e5: raise Skip()      # doubles per loop pass
         return (i + fmt[3:] % v,)
     d.node(name, [("format string", d.const("string", fmt)[0]), ("initial string", ini)] + [("input %d" % (i + 1), x) for i, (x, _) in enumerate(n)],
            [("resulting string", "string")], lambda m, i, *v: f(i, *v))
@@ -881,14 +892,17 @@ def tun(d, n, k, mode=""):
     return q
 
 
+DEPTH, SIZE = 2, 9000      # structures nest in structures below this depth (--depth), until a program has this many uids
 STRUCT = ["For Loop", "While Loop", "Case Structure", "Flat Sequence Frame"]   # weighted up; an ops file may append
+SETUP = []                                                                      # setup(program, top) an ops file runs after the first constants
 PARTS = []                                                                      # sub-choices an op offers to --only; likewise
 
 
 class Program:
     def __init__(self, seed, nodes, only=None):
         self.r, self.uid, self.used, self.maker = random.Random(seed), 5000, [], {}
-        self.types = {}; self.sync = [k for k in PARTS if only and k in only]
+        self.seed, self.files, self.decor, self.names = seed, {}, lambda t, v: "", []       # files: a callee or typedef the program needs, by name
+        self.types = {}; self.trail = []; self.sync = [k for k in PARTS if only and k in only]
         names = [k for k in OPS if not only or k in only]
         self.flat = [k for k in names if k not in STRUCT] or ["Add"]
         self.pool = self.flat + [k for k in names if k in STRUCT for _ in range(5)]
@@ -897,14 +911,15 @@ class Program:
         for t in ["double", "single", "int32", "int32", "bool", "bool", "string", "string", arr("int32"), arr("double"),
                   arr("string"), arr("bool"), self.clu, arr(self.clu)] + self.r.sample(list(INTS), 3):
             d.const(t, control=self.r.random() < .6)
-        base = len(d.nets)
+        self.names = names
+        for f in SETUP: f(self, d)
         fill(d, nodes)
         env = d.run({})
         self.expected = {}
         for k, (n, t) in enumerate(d.nets):
             u = self.new()
-            d.xml.append('<Indicator _name="o%d" type=%s uid="%d" uid_parent="root" value=%s inputs="value:%s"/>' % (
-                k, quoteattr(spell(t)), u, quoteattr(lit(t, default(t))), n))
+            d.xml.append('<Indicator _name="o%d" type=%s uid="%d" uid_parent="root" value=%s inputs="value:%s"%s/>' % (
+                k, quoteattr(spell(t)), u, quoteattr(lit(t, default(t))), n, self.decor(t, default(t))))
             self.expected["o%d" % k] = {"type": spell(t), "value": jsonable(env[n]), "from": self.maker.get(n, "literal"), "net": n}
 
     def new(self):
@@ -916,10 +931,12 @@ class Program:
         if is_arr(t): return [self.value(t[1]) for _ in range(r.randint(0, 5))]
         if is_a2(t): return [[self.value(t[1]) for _ in range(2)] for _ in range(2)]
         if is_clu(t): return tuple(self.value(x) for _, x in t[1])
+        if is_enum(t): return r.randrange(len(t[2]))
         if t == "bool": return r.random() < .5
         if t == "string": return r.choice(["", "a", "Ab", "x y", "42", "Zebra", "apple", "q_1"])
         if t == "double": return r.choice([0.0, 1.0, -1.0, 0.5, 2.5, -3.5, 1e6, round(r.uniform(-100, 100), 3)])
         if t == "single": return r.choice([0.0, 1.0, 0.5, -2.25, 1024.0])
+        if t not in INTS: raise Skip()      # a topic file's own type (path, time stamp, variant ...): not across a subVI's pane
         bits, sg = INTS[t]
         lo, hi = (-(1 << bits - 1), (1 << bits - 1) - 1) if sg else (0, (1 << bits) - 1)
         return r.choice([0, 1, 2, 3, 5, 7, 9, lo, hi, r.randint(max(lo, -50), min(hi, 50))])
@@ -936,15 +953,20 @@ def main():
     ap.add_argument("out"); ap.add_argument("--count", type=int, default=100); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--nodes", type=int, default=25); ap.add_argument("--only")
     ap.add_argument("--each", action="store_true", help="--count programs per operation, each using that one only")
-    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); exp = {}
+    ap.add_argument("--depth", type=int, default=2)
+    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); exp = {}; globals()["DEPTH"] = a.depth
     only = a.only.split("|") if a.only else None
     jobs = [(s, only) for s in range(a.seed, a.seed + a.count)]
     if a.each: jobs = [(a.seed + i * a.count + k, [n]) for i, n in enumerate(only or OPS) for k in range(a.count)]
     for s, names in jobs:
         try: p = Program(s, a.nodes, names)
         except (Skip, OverflowError): continue
+        at_dir = lambda x: x.replace("@DIR@", os.path.abspath(a.out).replace("\\", "\\5C"))
+        body = "\n".join(p.top.xml)     # a trailer element whose structure was rolled back is dropped
         with open(os.path.join(a.out, "s%d.xml" % s), "w", encoding="utf-8") as f:
-            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="s%d.vi" description="Semantic oracle program %d.">\n%s\n</VI>\n' % (s, s, "\n".join(p.top.xml)))
+            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="s%d.vi" description="Semantic oracle program %d.">\n%s\n</VI>\n%s' % (s, s, at_dir(body), "".join(t for u, t in p.trail if 'uid="%d"' % u in body)))
+        for n, text in p.files.items():     # "@DIR@" is this folder, as an AIXML path
+            with open(os.path.join(a.out, n + ".xml"), "w", encoding="utf-8") as f: f.write(at_dir(text))
         exp["s%d" % s] = {"outputs": p.expected, "used": sorted(set(p.used)), "types": p.types, "makers": p.maker}
     with open(os.path.join(a.out, "expected.json"), "w") as f: json.dump(exp, f)
     print("%d programs, %d checked values" % (len(exp), sum(len(x["outputs"]) for x in exp.values())))

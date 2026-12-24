@@ -162,6 +162,25 @@ public sealed class ComposerSilentLossTests
                                                && line.Contains("Unflattened Data", StringComparison.Ordinal));
     }
 
+    /// <summary>The two former cases, run in LabVIEW 2026 on 2026-12-24: both keep their graph.</summary>
+    [Theory]
+    [InlineData("array{int16}", "graph21703", "[]", "WaveformGraph")]
+    [InlineData("cluster{double.initial PV,double.setpoint}", "graph21717", "[0,0]", "WaveformChart")]
+    public async Task A_graph_of_a_type_without_a_part_keeps_its_class_for_a_property_node(string type, string style, string value, string cls)
+    {
+        var doc = $$"""
+            <VI _name="Probe.vi" description="x">
+              <Indicator _name="Chart" type="{{type}}" style="{{style}}" uid="4300" uid_parent="root" value="{{value}}" inputs="value:" />
+              <Constant _name="k" type="double" uid="4301" uid_parent="root" value="15" outputs="value:4301.value" />
+              <Node _name="Property Node" uid="4310" uid_parent="root" fields="write+X Scale.Range\3AMaximum" link="Chart" type="{LV.{{cls}}}" inputs="X Scale.Range\3AMaximum:4301.value" />
+            </VI>
+            """;
+        if (await ComposeAsync(doc) is not { } result) return;
+
+        Assert.True(result.Written, result.Message);
+        Assert.DoesNotContain(result.Report, line => line.Contains("not composed", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// A static reference to a graph composed as its plain type is a reference of the plain class:
     /// NI's fuzzy greenhouse example hands its XY graph's reference to FL Plot Variable's `graph

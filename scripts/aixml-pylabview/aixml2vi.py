@@ -1994,8 +1994,12 @@ def class_text(c):
 
 
 def unlabel(tree):
-    """The type a WIRE carries: the outer label goes, field labels stay (they are the type)."""
-    return lvheap.strip_label(tree)
+    """The type a WIRE carries: the outer label goes, field labels stay (they are the type). So does
+    `Nested`, the mark of the type INSIDE a typedef: a maths result typed from a typedef'd input
+    kept it, and pylabview refused the type table ("could not prepare binary data", 2026-12-24)."""
+    t = lvheap.strip_label(tree)
+    t.attrib.pop("Nested", None)
+    return t
 
 
 def set_label(tree, name):
@@ -2122,7 +2126,97 @@ def numeric_join(types):
     ranked = [t for t in types if t.get("Type") in NUM_RANK]
     if len(ranked) != len(types):
         return types[0]
+    if any(t.get("Type") in REAL_PART for t in ranked):
+        return type_tree(SPELLED[COMPLEX_OF[widest_real(ranked)]])
     return max(ranked, key=lambda t: NUM_RANK.index(t.get("Type")))
+
+
+# a complex number's precision is the widest REAL precision of the inputs, and only a float counts:
+# complexsingle + double is complexdouble, complexsingle + int64 stays complexsingle (measured by
+# value, 2026-12-24) - NUM_RANK alone had every complex above every float
+REAL_PART = {"NumComplex64": "NumFloat32", "NumComplex128": "NumFloat64", "NumComplexExt": "NumFloatExt"}
+COMPLEX_OF = {v: k for k, v in REAL_PART.items()}
+# the AIXML spelling of each, which type_tree takes
+SPELLED = {"NumFloat32": "single", "NumFloat64": "double", "NumFloatExt": "extended",
+           "NumComplex64": "complexsingle", "NumComplex128": "complexdouble", "NumComplexExt": "complexextended"}
+
+
+def widest_real(types):
+    floats = [REAL_PART.get(t.get("Type"), t.get("Type")) for t in types]
+    return max((f for f in floats if f in COMPLEX_OF), key=NUM_RANK.index, default="NumFloat32")
+
+
+def map_leaves(tree, leaf):
+    """`tree` with every scalar replaced by leaf(scalar), through arrays and clusters; None as soon
+    as leaf() answers None."""
+    t = _as_array(typedef_inner(tree))
+    if t.get("Type") == "Array":
+        e = map_leaves(elem_of(t), leaf)
+        return None if e is None else array_type(e, len(t.findall("Dimension")))
+    if t.get("Type") == "Cluster":
+        out = copy.deepcopy(t)
+        for f in fields(out):
+            e = map_leaves(f, leaf)
+            if e is None:
+                return None
+            e = copy.deepcopy(e)
+            if f.get("Label") is not None:
+                e.set("Label", f.get("Label"))
+            out[list(out).index(f)] = e
+        return out
+    return leaf(t)
+
+
+def comparison_type(types):
+    """What a comparison of ELEMENTS answers: the structure of the cluster or array wired, with a
+    Boolean at every leaf. None where the inputs do not say (two array ranks, a waveform)."""
+    ts = [_as_array(typedef_inner(t)) for t in types]
+    arrays = [t for t in ts if t.get("Type") == "Array"]
+    if arrays:
+        dims = {len(t.findall("Dimension")) for t in arrays}
+        if len(dims) != 1:
+            return None
+        e = comparison_type([elem_of(t) if t.get("Type") == "Array" else t for t in ts])
+        return None if e is None else array_type(e, dims.pop())
+    cluster = next((t for t in ts if t.get("Type") == "Cluster"), None)
+    if cluster is None:
+        if any(t.get("Type") in ("Void", None) for t in ts):
+            return None
+        # a waveform is compared sample by sample; a time stamp is one value
+        if any(waveform_paths(t) for t in ts):
+            return array_type(type_tree("bool"))
+        return type_tree("bool")
+    out = copy.deepcopy(cluster)
+    for i, f in enumerate(fields(out)):
+        pair = [fields(t)[i] if t.get("Type") == "Cluster" and i < len(fields(t)) else t for t in ts]
+        e = comparison_type(pair)
+        if e is None:
+            return None
+        e = copy.deepcopy(e)
+        if f.get("Label") is not None:
+            e.set("Label", f.get("Label"))
+        out[list(out).index(f)] = e
+    return out
+
+
+def measure_type(name, types):
+    """Arithmetic on a time stamp or a waveform, alone or in an array: a waveform stays a waveform,
+    a time stamp stays one, and time stamp minus time stamp is the double between them (measured
+    2026-12-24). None for anything else."""
+    shape, leaves = None, []
+    for t in types:
+        t = _as_array(typedef_inner(t))
+        if t.get("Type") == "Array":
+            shape, t = t, typedef_inner(elem_of(t))
+        leaves.append(t)
+    measured = [t for t in leaves if t.get("Type") == "MeasureData"]
+    if not measured or measured[0].get("Flavor") == "Dynamicdata":
+        return None
+    leaf = measured[0]
+    if name == "Subtract" and leaf.get("Flavor") == "TimeStamp" and len(measured) == 2:
+        leaf = type_tree("double")
+    leaf = unlabel(leaf)
+    return leaf if shape is None else array_type(leaf, len(shape.findall("Dimension")))
 
 
 def elementwise_type(types, leaf=None):
@@ -2152,6 +2246,13 @@ def elementwise_type(types, leaf=None):
     return leaf if shape is None else array_type(leaf, len(shape.findall("Dimension")))
 
 
+def cluster_of(types):
+    c = ET.Element("TypeDesc", {"Type": "Cluster", "Format": "inline"})
+    for t in types:
+        c.append(unlabel(t))
+    return c
+
+
 def array_type(element, dims=1):
     a = ET.Element("TypeDesc", {"Type": "Array", "Format": "inline"})
     for _ in range(dims):
@@ -2162,12 +2263,65 @@ def array_type(element, dims=1):
 
 # Primitives whose result type follows from the WIRED inputs alone, so no donor has a say in it.
 SAME_AS_INPUTS = {"Add", "Subtract", "Multiply", "Increment", "Decrement", "Negate", "Absolute Value",
-                  "Square", "Quotient & Remainder", "Max & Min", "And", "Or", "Exclusive Or", "Not"}
+                  "Square", "Quotient & Remainder", "Max & Min", "And", "Or", "Exclusive Or", "Not",
+                  "Round To Nearest", "Round Toward -Infinity", "Round Toward +Infinity", "Sign"}
 FLOAT_OF_INPUTS = {"Divide", "Reciprocal", "Square Root", "Sine", "Cosine", "Exponential",
-                   "Natural Logarithm", "Logarithm Base 10"}    # integers answer a double
+                   "Natural Logarithm", "Logarithm Base 10", "Sine & Cosine",   # integers answer a double
+                   "Tangent", "Secant", "Cosecant", "Cotangent", "Inverse Sine", "Inverse Cosine",
+                   "Inverse Tangent", "Inverse Tangent (2 Input)", "Hyperbolic Sine", "Hyperbolic Cosine",
+                   "Hyperbolic Tangent", "Inverse Hyperbolic Sine", "Inverse Hyperbolic Cosine",
+                   "Inverse Hyperbolic Tangent", "Natural Logarithm (Arg +1)", "Exponential (Arg) -1",
+                   "Logarithm Base 2", "Logarithm Base X", "Power Of 2", "Power Of 10", "Power Of X", "Sinc"}
+TO_COMPLEX = {"Re/Im To Complex", "Polar To Complex"}
+FROM_COMPLEX = {"Complex To Re/Im", "Complex To Polar"}
 COMPARISONS = {"Equal?", "Not Equal?", "Greater?", "Less?", "Greater Or Equal?", "Less Or Equal?"}
 SAME_ARRAY = {"Split 1D Array", "Interleave 1D Arrays", "Rotate 1D Array", "Sort 1D Array", "Reverse 1D Array"}
 ARRAY_ELEMENT = {"Add Array Elements", "Multiply Array Elements"}
+NUMBER_TO_STRING = {"Number To Decimal String", "Number To Hexadecimal String", "Number To Octal String",
+                    "Number To Engineering String", "Number To Exponential String", "Number To Fractional String"}
+
+
+def number_of_enum(tree):
+    """An enum - or an array of one - as the plain integer it is stored in; any other type itself.
+    MEASURED 2026-12-24 with `%s` on the result: every maths, logic and conversion primitive answers
+    the plain number for an enum (Add, Divide, Max & Min, And, Not ...); only Increment and Decrement
+    stay the enum. Left out, To Long Integer on an enum kept the donor's int32 ARRAY and the case
+    structure behind it was refused."""
+    t = _as_array(typedef_inner(tree))
+    e = typedef_inner(elem_of(t)) if t.get("Type") == "Array" else t
+    if e.get("Type") not in ENUM_BASE.values():
+        return tree
+    e = plain(unlabel(e))
+    return e if t.get("Type") != "Array" else array_type(e, len(t.findall("Dimension")))
+
+
+# What LabVIEW's Error List refuses on an ANALOG WAVEFORM (or an array of them), MEASURED 2026-12-24
+# on LabVIEW 2026 with each of them wired: "Polymorphic terminal cannot accept this data type". The
+# other maths take one - Exponential, the logarithms of one input, Square Root, Reciprocal, Power Of 2
+# and Of 10, Add to Divide, rounding, conversions - and answer a waveform.
+NO_WAVEFORM = {"Sine", "Cosine", "Tangent", "Secant", "Cosecant", "Cotangent", "Sine & Cosine", "Sinc",
+               "Inverse Sine", "Inverse Cosine", "Inverse Tangent", "Inverse Tangent (2 Input)",
+               "Hyperbolic Sine", "Hyperbolic Cosine", "Hyperbolic Tangent", "Inverse Hyperbolic Sine",
+               "Inverse Hyperbolic Cosine", "Inverse Hyperbolic Tangent", "Power Of X", "Logarithm Base X",
+               "Not", "Max & Min", "Quotient & Remainder"}
+# these take a waveform and a number, but not two waveforms
+ONE_WAVEFORM = {"Greater?", "Less?", "Greater Or Equal?", "Less Or Equal?", "Compound Arithmetic"}
+
+
+def refuse_waveform(name, types, uid):
+    """A maths node on a waveform input LabVIEW does not accept, refused by name: composed, the VI
+    loaded broken."""
+    if name not in NO_WAVEFORM and name not in ONE_WAVEFORM:
+        return
+    n = 0
+    for t in types:
+        t = _as_array(typedef_inner(t))
+        t = typedef_inner(elem_of(t)) if t.get("Type") == "Array" else t
+        n += t.get("Type") == "MeasureData" and t.get("Flavor") in WAVEFORM_Y
+    if n > (name in ONE_WAVEFORM):
+        raise Unsupported("Node %r %s: LabVIEW does not take %s here - read Y with Get Waveform Components, "
+                          "compute on that array and put it back with Build Waveform"
+                          % (name, uid, "two waveforms" if name in ONE_WAVEFORM else "a waveform"))
 
 
 def result_type(name, types, aggregate=False, terminal=None):
@@ -2178,25 +2332,76 @@ def result_type(name, types, aggregate=False, terminal=None):
     tunnel, Index Array or case the composer built NEXT was typed from it or refused (2026-12-24)."""
     if not types:
         return None
+    if name in NUMBER_TO_STRING or (terminal or "").startswith("offset past "):
+        # one string per number, and an `offset past ...` an int32 per string: neither follows the
+        # `default` or the `precision` beside it, whose type the donor's happened to share (2026-12-24)
+        leaf = type_tree("string" if name in NUMBER_TO_STRING else "int32")
+        shape = next((a for a in map(lambda t: _as_array(typedef_inner(t)), types) if a.get("Type") == "Array"), None)
+        if shape is None:
+            return leaf
+        return array_type(leaf, len(shape.findall("Dimension")))
     if name in COMPARISONS:
-        return type_tree("bool") if aggregate else elementwise_type(types, type_tree("bool"))
-    if name in SAME_AS_INPUTS:
+        return type_tree("bool") if aggregate else comparison_type(types)
+    if name in ("And", "Or", "Exclusive Or", "Not"):
+        # an ERROR CLUSTER on a logic function is its status: Not of one answered the wire a
+        # cluster, and the tunnel or shift register behind it was built as one (2026-12-24)
+        types = [type_tree("bool") if [f.get("Type") for f in fields(typedef_inner(t))] == ["Boolean", "NumInt32", "String"]
+                 and typedef_inner(t).get("Type") == "Cluster" else t for t in types]
+    if name in SAME_AS_INPUTS or name in FLOAT_OF_INPUTS or name in Composer.CONVERT_TO:
+        numbers = [number_of_enum(t) for t in types]
+        if name in ("Increment", "Decrement") and numbers[0] is not types[0]:
+            return unlabel(types[0])    # the enum itself: the next item, the last one wraps to the first
+        types = numbers
+    if name in SAME_AS_INPUTS or name == "Divide":
+        t = measure_type(name, types)
+        if t is not None:
+            return t
+    if name == "Absolute Value":
+        # the magnitude of a complex number is real
+        t = elementwise_type(types)
+        return None if t is None else map_leaves(t, lambda x: type_tree(SPELLED[REAL_PART[x.get("Type")]])
+                                                 if x.get("Type") in REAL_PART else unlabel(x))
+    if name in SAME_AS_INPUTS or name == "Complex Conjugate":
         return elementwise_type(types)
-    if name in FLOAT_OF_INPUTS:
+    if name in TO_COMPLEX:
+        t = elementwise_type(types)
+        return None if t is None else map_leaves(t, lambda x: type_tree(SPELLED[COMPLEX_OF[
+            "NumFloat64" if x.get("Type") in INT_RANGE else REAL_PART.get(x.get("Type"), x.get("Type"))]]))
+    if name in FROM_COMPLEX:
+        return map_leaves(types[0], lambda x: type_tree(SPELLED[
+            "NumFloat64" if x.get("Type") in INT_RANGE else REAL_PART.get(x.get("Type"), x.get("Type"))]))
+    if name == "Split Number":
+        half = {16: "uint8", 32: "uint16", 64: "uint32"}
+        return map_leaves(types[0], lambda x: type_tree(half[INT_BITS[x.get("Type")]])
+                          if INT_BITS.get(x.get("Type"), 0) in half else None)
+    if name == "Join Numbers":
         t = elementwise_type(types)
         if t is None:
             return None
-        leaf = elem_of(t) if t.get("Type") == "Array" else t
-        if leaf.get("Type") in INT_RANGE:
-            leaf = type_tree("double")
-        return array_type(leaf, len(t.findall("Dimension"))) if t.get("Type") == "Array" else unlabel(leaf)
-    if name in Composer.CONVERT_TO:
-        t = elementwise_type(types)
-        if t is None or (elem_of(t) if t.get("Type") == "Array" else t).get("Type") not in NUM_RANK:
-            return None
-        t = copy.deepcopy(t)
-        (elem_of(t) if t.get("Type") == "Array" else t).set("Type", Composer.CONVERT_TO[name])
-        return t
+        twice = {8: "uint16", 16: "uint32", 32: "uint64"}
+        return map_leaves(t, lambda x: type_tree(twice[INT_BITS[x.get("Type")]])
+                          if INT_BITS.get(x.get("Type"), 0) in twice else None)
+    if name in FLOAT_OF_INPUTS:
+        # one input is taken element by element, through clusters too; two join first
+        t = types[0] if len(types) == 1 else elementwise_type(types)
+        return None if t is None else map_leaves(t, lambda x: type_tree("double") if x.get("Type") in INT_RANGE
+                                                 else unlabel(x) if x.get("Type") in NUM_RANK else None)
+    if name in Composer.CONVERT_TO or name == "To Time Stamp":
+        # element by element, through arrays and clusters; a time stamp converts to a number and back
+        def leaf(x):
+            if (x.get("Type") or "").startswith("Unit") and name in Composer.CONVERT_TO:
+                # an ENUM or ring converts to the plain number; it is no member of NUM_RANK, so the
+                # output kept the donor's int32 ARRAY (semantic oracle seed 143008, 2026-12-24)
+                return ET.Element("TypeDesc", {"Type": Composer.CONVERT_TO[name], "Prop1": "0", "Format": "inline"})
+            if x.get("Type") not in NUM_RANK and not (x.get("Type") == "MeasureData"
+                                                      and x.get("Flavor") == "TimeStamp"):
+                return None
+            if name == "To Time Stamp":
+                return type_tree("timestamp")
+            new = copy.deepcopy(x) if x.get("Type") in NUM_RANK else type_tree("double")
+            new.set("Type", Composer.CONVERT_TO[name])
+            return unlabel(new)
+        return map_leaves(types[0], leaf)
     if name == "Array Max & Min":
         a = _as_array(typedef_inner(types[0]))
         if a.get("Type") != "Array" or terminal is None:
@@ -2208,6 +2413,24 @@ def result_type(name, types, aggregate=False, terminal=None):
         # one dimension per `dimension size` wired beside the array
         a = _as_array(typedef_inner(types[0]))
         return array_type(elem_of(a), len(types) - 1) if a.get("Type") == "Array" and len(types) > 1 else None
+    if name == "Build Map":
+        # key, value, key, value ...: the part's donor is a map of string to double, and every
+        # other map left the node with that type and the donor's field names (2026-12-24)
+        if len(types) < 2 or len(types) % 2:
+            return None
+        m = ET.Element("TypeDesc", {"Type": "Map", "Format": "inline"})
+        for label, group in (("key", types[::2]), ("value", types[1::2])):
+            t = unlabel(group[0] if len({type_sig(g) for g in group}) == 1 else elementwise_type(group) or group[0])
+            set_label(t, label)
+            m.append(t)
+        return m
+    if name == "Build Set":
+        # as Build Map: the part's donor is a set of one type, and the wires settle it
+        if not types:
+            return None
+        s = ET.Element("TypeDesc", {"Type": "Set", "Format": "inline"})
+        s.append(unlabel(types[0] if len({type_sig(t) for t in types}) == 1 else elementwise_type(types) or types[0]))
+        return s
     if name == "Index & Bundle Cluster Array":
         arrays = [_as_array(typedef_inner(t)) for t in types]
         if any(a.get("Type") != "Array" or len(a.findall("Dimension")) != 1 for a in arrays):
@@ -2230,6 +2453,9 @@ INT_RANGE = {"NumInt8": (-2 ** 7, 2 ** 7 - 1), "NumInt16": (-2 ** 15, 2 ** 15 - 
              "NumUInt32": (0, 2 ** 32 - 1), "NumUInt64": (0, 2 ** 64 - 1)}
 FLOAT_RANGE = {"NumFloat64": ("-inf (0xFFF0000000000000)", "inf (0x7FF0000000000000)", "0 (0x0000000000000000)"),
                "NumFloat32": ("-inf (0xFF800000)", "inf (0x7F800000)", "0 (0x00000000)")}
+
+
+INT_BITS = {"Num%sInt%d" % (u, b): b for u in ("", "U") for b in (8, 16, 32, 64)}
 
 
 def adapt_numeric(ddo, t):
@@ -2798,12 +3024,81 @@ def split_items(s):
         i = j + 1
 
 
-def parse_literal(s):
+class Leaf(str):
+    """A literal item at a SCALAR position of its type: still escaped, and never a list."""
+
+
+def _shape(tree):
+    """The nesting a type's literal has: a list of shapes (a cluster), ("arr", shape), or None."""
+    if tree is None:
+        return None
+    tree = typedef_inner(tree)
+    if tree.get("Type") == "Cluster":
+        return [_shape(f) for f in fields(tree)]
+    if tree.get("Type") == "Array":
+        inner = _shape(elem_of(tree))
+        for _ in tree.findall("Dimension"):
+            inner = ("arr", inner)
+        return inner
+    return None
+
+
+def _typed_item(s, i, shape):
+    """(value, end) of the item starting at s[i], or ValueError. A bracket is structure only
+    where the TYPE has a list: in a string, `[x`, `{` and `}` are text - NI's exporter escapes
+    `,` and `]` and leaves those raw (vi2aixml.escape_value)."""
+    k = i
+    while k < len(s) and s[k] == " ":
+        k += 1
+    if shape is not None and k < len(s) and s[k] == "[":
+        items, k = [], k + 1
+        if s.startswith("]", k):
+            k += 1
+        else:
+            while True:
+                if isinstance(shape, list) and len(items) >= len(shape):
+                    raise ValueError
+                item, k = _typed_item(s, k, shape[len(items)] if isinstance(shape, list) else shape[1])
+                items.append(item)
+                if s.startswith(",", k):
+                    k += 1
+                    continue
+                if s.startswith("]", k):
+                    k += 1
+                    break
+                raise ValueError
+        while k < len(s) and s[k] == " ":
+            k += 1
+        return items, k
+    close = _quote_end(s, k, True) if s.startswith('"', k) else None
+    if close is not None:
+        a = close + 1
+        while a < len(s) and s[a] == " ":
+            a += 1
+        return Verbatim(s[k + 1:close]), a
+    j = i
+    while j < len(s) and s[j] not in ",]":
+        j += 1
+    return Leaf(s[i:j]), j
+
+
+def parse_literal(s, tree=None):
     """An AIXML compound value - '[7,true]', '[1,2,3]', '[[1,2],[3,4]]', '[false,0,]' - into
     nested lists of still-escaped scalar strings. Commas inside a string arrive as \\2C, or the
     item is written in double quotes and taken verbatim (`["a,b",c]` is two strings)."""
-    if isinstance(s, Verbatim):
+    if isinstance(s, (Verbatim, Leaf)):
         return s
+    # by the TYPE first: split by brackets alone, `["{","}"]` was ONE string `{,}` and an element
+    # starting with `[` was refused (2026-12-24). A literal the type does not explain - a `]`
+    # written raw inside a string - is split by its brackets as before
+    shape = _shape(tree)
+    if shape is not None and (s or "").strip().startswith("["):
+        try:
+            value, end = _typed_item(s.strip(), 0, shape)
+            if end == len(s.strip()):
+                return value
+        except ValueError:
+            pass
     # a SCALAR keeps its spaces - `[ Close? ,1]` composed "Close?" until 2026-11-29 while the run
     # tool (ComValues.Literal) kept " Close? "; numbers, booleans and enums strip for themselves
     if not (s or "").strip().startswith("["):
@@ -2837,7 +3132,7 @@ def _flat(tree, value):
         raise Unsupported("a %s value with entries is not composable yet - leave it empty and "
                           "fill it on the diagram (Insert Into Map, Insert Into Set)" % t.lower())
     if t == "Cluster":
-        vals = parse_literal(value) if isinstance(value, str) else value
+        vals = parse_literal(value, tree) if isinstance(value, str) else value
         if not isinstance(vals, list):
             if vals.strip() not in ("", "0"):   # `0`: the reader's default for a cluster until 2026-10
                 raise _bad_literal(tree, value, "a cluster is written [field,field,...]")
@@ -2847,7 +3142,7 @@ def _flat(tree, value):
             raise _bad_literal(tree, value, "%d items for %d fields" % (len(vals), len(fs)))
         return "".join(_flat(f, vals[i] if i < len(vals) else "") for i, f in enumerate(fs))
     if t == "Array":
-        vals = parse_literal(value) if isinstance(value, str) else value
+        vals = parse_literal(value, tree) if isinstance(value, str) else value
         if not isinstance(vals, list):
             if vals.strip() not in ("", "0"):   # `0`: as for a cluster, the reader's old default
                 raise _bad_literal(tree, value, "an array is written [item,item,...]")
@@ -2998,7 +3293,9 @@ def _complex(value):
     split point (`1e-05+2i` was refused until 2026-11-08), and `nannani` - what the reader wrote
     for a NaN imaginary part until then - is read as NaN + NaN i."""
     v = unescape(value or "0").replace(" ", "").lower()
-    m = (re.fullmatch(r"([+-]?%s)(?:([+-]?%s)i)?" % (_REAL, _REAL), v)
+    # the imaginary part of a sum carries its SIGN: with it optional, `10i` was read as 1 + 0i and
+    # `2.5i` as 2 + 0.5i (2026-12-24)
+    m = (re.fullmatch(r"([+-]?%s)(?:([+-]%s|nan)i)?" % (_REAL, _REAL), v)
          or re.fullmatch(r"()([+-]?%s)i" % _REAL, v))
     if not m:
         raise Unsupported("complex literal %r is not readable" % value)
@@ -3160,11 +3457,18 @@ def _tsv(path):
                 if r and r[0] != "primResID"]
 
 
+# a map or set node's terminals by slot -> which of the collection's types each has (0 the key or
+# element, 1 the value)
+COLLECTION_TERMINALS = {"Look In Map": {"1": 1, "9": 1}, "Remove From Map": {"1": 1},
+                        "Read Map Max & Min Keys": {"1": 0, "3": 0}, "Read Set Max & Min": {"1": 0, "3": 0}}
 # A terminal whose NI name depends on the instance: Get Waveform Attribute's slot 1 is `values`
 # with `name` unwired (every attribute) and `value` with it wired - NI's converter wrote `value`
 # for the Read CSV cold build's Summarize Waveforms.vi, slots 4/5/6/out read off that VI's heap
 # (2026-10-27).
-TERM_ALIASES = {("8208", "1"): ("value",)}
+# Search and Replace String's slot 2 is `case sensitive?` in LabVIEW's own table and IGNORES case when
+# TRUE (run 2026-12-24): the second name says what it does.
+TERM_ALIASES = {("3914", "2"): ("ignore case?",), ("8208", "1"): ("value",),
+                ("8205", "1"): ("value",), ("8205", "2"): ("found", "found?")}
 
 
 def load_names():
@@ -4554,6 +4858,10 @@ class Composer:
                 if rs is None:
                     rs = ET.SubElement(annex, "rsrcID")
                 rs.text = "3403" if fp else "3411"
+                # annexDDOFlag (LabVIEW's dragDropFlags, 2 on a string or path) is the BODY's alone: on
+                # the holder LabVIEW logged `Insane Annex {flags} (0x1000)` at every load (2026-12-24)
+                for x in annex.findall("annexDDOFlag"):
+                    annex.remove(x)
             parts.set("elements", str(len(parts)))
             ddo.find("typeDesc").text = "TypeID(%d)" % self.heap_tid(inner)
             # savedSize on a body that has one, or is a cluster: LabVIEW's Replace of a SCALAR
@@ -5229,7 +5537,7 @@ class Composer:
         self.used_uids.discard(old)
         dco.find("ConstValue").text = const_value(tree, el.get("value"))
         if ddo.get("class") == "stdClust":
-            vals = parse_literal(el.get("value"))
+            vals = parse_literal(el.get("value"), tree)
             self._fit_cluster(ddo, name, tree, vals if isinstance(vals, list) else [])
             if (aixml_type or "").replace(" ", "") == self.ERROR_CLUSTER_TYPE:
                 self._error_constant_look(ddo)
@@ -5246,7 +5554,7 @@ class Composer:
         diag.placed.append((ddo, el))
         count = None
         if ddo.get("class") == "indArr" and (aixml_type or "").replace(" ", "").startswith("array{"):
-            vals = parse_literal(el.get("value") or "[]")
+            vals = parse_literal(el.get("value") or "[]", tree)
             count = len(vals) if isinstance(vals, list) else 0
         self.tidy_consts.append((ddo, count, label_shown(el)))
         for _, net in pairs(el.get("outputs")):
@@ -5970,6 +6278,7 @@ class Composer:
         if not 1 <= n <= 256:
             raise Unsupported("Array To Cluster %s: elements=%d is outside 1..256" % (el.get("uid"), n))
         arr = self.net_type.get(net) if net else None
+        arr = _as_array(typedef_inner(arr)) if arr is not None else None    # a sub-array (Array Subset ...) is an array
         if arr is None or arr.get("Type") != "Array" or len(arr.findall("Dimension")) != 1:
             raise Unsupported("Array To Cluster %s: needs a wired 1D array to type its cluster" % el.get("uid"))
         item = elem_of(arr)
@@ -6005,6 +6314,11 @@ class Composer:
         ET.SubElement(out, "Dimension", {"Flags": "0x00FF", "FixedSize": "0xFFFFFF"})
         out.append(items[0])
         return out
+
+    # The map or set a collection primitive works on, by its primResID: a REQUIRED input in LabVIEW,
+    # and the only terminal that says what the collection holds (add_node refuses it unwired).
+    COLLECTION_INPUT = {"2452": "set in", "2453": "set in", "2454": "set", "2455": "set",
+                        "2456": "map in", "2457": "map in", "2458": "map", "2459": "map"}
 
     def add_node(self, el):
         name = unescape(el.get("_name"))
@@ -6077,6 +6391,18 @@ class Composer:
                     continue
                 raise Unsupported("Node %r has no terminal %r (known: %s)"
                                   % (name, tname, ", ".join(sorted(by_name))))
+        need = self.COLLECTION_INPUT.get(rid)
+        given = next((net for t, net in ins if net and by_name.get(t) is by_name.get(need)), None) if need else None
+        if given and given not in self.net_type and \
+                not any(n == given for e in self._by_uid.values() for n, _ in self.endpoints(e)[0]):
+            raise Unsupported("net %r has no source" % given)
+        if need and not given:
+            # unwired, the terminal kept the DONOR's map: a raw type code 0x74 whose key and value
+            # types are not in this file. The VI was written, and LabVIEW died opening it (issue #289)
+            what = need.split()[0]
+            raise Unsupported("Node %r %s: required input %r is not wired - wire a %s, e.g. an empty "
+                              "<Constant type=\"%s\" value=\"\">"
+                              % (name, el.get("uid"), need, what, "map{key,value}" if what == "map" else "set{element}"))
         # One typeDesc per term, in term order - checked rather than assumed, because the
         # whole type assignment below is indexed by it.
         tel = lvheap.typeid_elements(prim)
@@ -6126,7 +6452,12 @@ class Composer:
                     and fields(d) and fields(w)):
                 de, we = ET.tostring(plain(lvheap.strip_label(fields(d)[0]))), unlabel(fields(w)[0])
                 for j in range(len(terms)):
-                    if (j != i and j not in wired_in and ET.tostring(donor[j]) == de
+                    if j not in wired_in and ET.tostring(donor[j]) == ET.tostring(d):
+                        # the SAME queue comes out: Enqueue Element of an int32 into a uint64 queue
+                        # answered an int32 queue, and the next Dequeue its element (2026-12-24)
+                        new_types[j] = unlabel(w)
+                        canon[j] = b"queue out %d" % j
+                    elif (j != i and j not in wired_in and ET.tostring(donor[j]) == de
                             and not canon[j].startswith(b"error terminal")):
                         new_types[j] = we
                         canon[j] = b"queue element %d" % j
@@ -6137,7 +6468,10 @@ class Composer:
                         # cluster where its queue carries the control references
                         arr = copy.deepcopy(donor[j])
                         arr.remove(fields(arr)[0])
-                        arr.append(copy.deepcopy(we))
+                        # LabVIEW has no array of arrays: the elements of a queue of ARRAYS come out
+                        # in one-field clusters (measured 2026-12-24)
+                        arr.append(copy.deepcopy(we) if _as_array(typedef_inner(we)).get("Type") != "Array"
+                                   else cluster_of([we]))
                         new_types[j] = arr
                         canon[j] = b"queue elements %d" % j
         # A SUB-ARRAY output (Reverse 1D Array, Array Subset: Type SubArray in VCTP) is not in
@@ -6170,6 +6504,32 @@ class Composer:
                         if j not in wired_in and donor[j].get("Type") == "NumInt32":
                             new_types[j] = type_tree("array{int32}")
                             canon[j] = b"array size %d" % j
+        # A MAP or SET node's key, value and element terminals follow the wired collection: Look In
+        # Map's `value` left the node as its donor's variant and Remove From Map's as a double, and
+        # an Unbundle By Name on it was refused (2026-12-24)
+        if name in COLLECTION_TERMINALS:
+            for i, net in list(wired_in.items()):
+                w = typedef_inner(self.net_type[net])
+                if w.get("Type") in ("Map", "Set"):
+                    slots = COLLECTION_TERMINALS[name]
+                    for j in range(len(terms)):
+                        k = slots.get(term_slot(terms[j].find("dco"), prim.get("class")))
+                        if k is not None and k < len(fields(w)) and j not in wired_in:
+                            new_types[j] = unlabel(fields(w)[k])
+                            canon[j] = b"collection terminal %d" % j
+        # GET VARIANT ATTRIBUTE has two forms on one part, told apart by `name`: wired it answers
+        # `value` (the default's type, a variant without one) and `found`; unwired, `values` (an
+        # array of variants) and `names` (an array of strings). The part is the first form with a
+        # PATH default, whose types an unwired default or name left on the wires (2026-12-24)
+        if name == "Get Variant Attribute":
+            at = {term_slot(t.find("dco"), prim.get("class")): i for i, t in enumerate(terms)}
+            named, dflt = at["6"] in wired_in, at["5"] in wired_in
+            if not dflt:
+                for s in ("1", "5"):
+                    new_types[at[s]] = type_tree("variant" if named or s == "5" else "array{variant}")
+                    canon[at[s]] = b"attribute %s" % s.encode()
+            new_types[at["2"]] = type_tree("bool" if named else "array{string}")
+            canon[at["2"]] = b"attribute 2"
         # SPREADSHEET STRING TO ARRAY with `array type (2D Dbl)` UNWIRED returns LabVIEW's default,
         # a 2D double array - the terminal's own name says so. The donor (GPIB with VISA
         # functions.vi) wired a 1D double array, so its `array` came out 1D and a Build Array
@@ -6198,7 +6558,8 @@ class Composer:
             di = type_sig(donor[i])
             for j in range(len(terms)):
                 d = donor[j]
-                if (j == i or j in wired_in or canon[i].startswith(b"error terminal") or d.get("Type") != "Refnum"
+                if (j == i or j in wired_in or canon[j].startswith(b"queue out ")
+                        or canon[i].startswith(b"error terminal") or d.get("Type") != "Refnum"
                         or d.get("RefType") not in REFNUM_CONTAINERS.values() or not fields(d)):
                     continue
                 if type_sig(fields(d)[0]) == di:
@@ -6378,11 +6739,22 @@ class Composer:
         # the ARRAY comes first for the array primitives: Split 1D Array has an index beside it
         first = sorted(wired_in, key=lambda i: typedef_inner(new_types[i]).get("Type") not in ("Array", "SubArray"))
         in_types = [self.net_type[wired_in[i]] for i in first]
+        refuse_waveform(name, in_types, el.get("uid"))
         tname_of = {id(t): n for n, t in by_name.items() if not n.startswith("?parm")}
         for j, t in enumerate(terms):
             if j not in wired_in and int(t.find("dco").findtext("objFlags") or 0) & 1 \
                     and not canon[j].startswith(b"error terminal"):
                 answer = result_type(name, in_types, el.get("aggregate") == "true", tname_of.get(id(t)))
+                if name in self.STRING_TO_NUMBER and tname_of.get(id(t)) == "number":
+                    # the `default`'s type, in the shape of the string; an int32 `offset` beside it
+                    # joined in. Unwired, the primitive's own, MEASURED 2026-12-24: `FFFFFFFF` in hex
+                    # is 4294967295, decimal 4294967295 is clipped to 2147483647
+                    at = next((i for i in wired_in if tname_of.get(id(terms[i]), "").startswith("default")), None)
+                    leaf = _as_array(typedef_inner(type_tree(self.STRING_TO_NUMBER[name]) if at is None else new_types[at]))
+                    leaf = unlabel(elem_of(leaf) if leaf.get("Type") == "Array" else leaf)
+                    at = idx_of[id(by_name["string"])] if "string" in by_name else None
+                    text = _as_array(typedef_inner(new_types[at])) if at in wired_in else leaf
+                    answer = array_type(leaf, len(text.findall("Dimension"))) if text.get("Type") == "Array" else leaf
                 if answer is not None:
                     new_types[j] = answer
         if name == "Create User Event" and "user event" in by_name:
@@ -6566,8 +6938,10 @@ class Composer:
     # it writes out. Flatten To XML is the measured one; the other two flatten the same way.
     WHOLE_VALUE = {"Flatten To XML", "Flatten To String", "To Variant"}
     # string-to-number conversions: element-wise over an array of strings
-    STRING_TO_NUMBER = {"Decimal String To Number", "Hexadecimal String To Number",
-                        "Octal String To Number", "Fract/Exp String To Number", "Engineering String To Number"}
+    # ...and the type of `number` with `default` unwired
+    STRING_TO_NUMBER = {"Decimal String To Number": "int32", "Hexadecimal String To Number": "uint32",
+                        "Octal String To Number": "uint32", "Fract/Exp String To Number": "double",
+                        "Engineering String To Number": "double"}
     # arithmetic that works element-wise on a cluster of numbers
     ELEMENTWISE = {"Add", "Subtract", "Multiply", "Divide", "Increment", "Decrement", "Negate",
                    "Absolute Value", "Square Root", "Square", "Reciprocal", "Round To Nearest"}
@@ -7592,6 +7966,31 @@ class Composer:
         self._set_term(agg, agg_box(h))
         return h
 
+    @staticmethod
+    def _check_index_wiring(el, n, names, nets):
+        """LabVIEW enables an index by its WIRE, whatever the saved flags say: a group with any index
+        wired indexes exactly those dimensions, one with none repeats the group before it, and a
+        first group with none takes the first element of the first dimension. A document that
+        declares anything else loaded broken where the output's type no longer fitted, and RAN WITH
+        ANOTHER VALUE where it did - `disabled index (row)` beside an unwired `index (col)` answered
+        the first row (2026-12-24). All 92 groups of NI's examples declare what LabVIEW does."""
+        before = [d > 0 for d in range(n)]
+        for g in range(0, len(names), n):
+            declared = [t.startswith("disabled") for t in names[g:g + n]]
+            wired = [bool(net) for net in nets[g:g + n]]
+            for name, off, on in zip(names[g:g + n], declared, wired):
+                if off and on:
+                    raise Unsupported("Index Array %s: %r is wired, and a wired index is enabled in LabVIEW - "
+                                      "name it %r or leave it unwired" % (el.get("uid"), name, name[len("disabled "):]))
+            does = [not w for w in wired] if any(wired) else before
+            if declared != does:
+                name = next(t for t, a, b in zip(names[g:g + n], declared, does) if a != b)
+                raise Unsupported("Index Array %s: %r of output %d is not wired, and LabVIEW indexes only by the "
+                                  "WIRED indices of a group - wire every enabled index (a 0 constant for the "
+                                  "first element), and name a dimension to keep whole `disabled index ...`"
+                                  % (el.get("uid"), name, g // n + 1))
+            before = declared
+
     def _index_array_geometry(self, node, tl, dims, groups):
         """Index Array grows 8 px a dimension and group. The harvested part carries one index,
         and every further index and output was cloned onto it: the three columns of the ATM's
@@ -7814,7 +8213,9 @@ class Composer:
         elif name == "Index Array":
             # Measured on an AIXML-generated VI with four shapes: the terminals run
             # [array, out, its indices..., out, its indices...]; an index DCO carries 0x200000
-            # for the FIRST dimension and 0x400000 for the LAST (both on a 1D array), plus
+            # for the FIRST dimension and 0x400000 for the LAST (both on a 1D array; those between
+            # carry neither - the row of a 3D array in NI's PDE Thermal Distribution_Gen Boundary
+            # Plot.vi, 2026-12-24), plus
             # 0x10000 when disabled - a disabled index turns the output into a subarray; every
             # output after the first is DCO 0x40001, and the node 0x80000 once there are two.
             src_t, out_t, idx_t = terms[0], terms[1], terms[2]
@@ -7832,15 +8233,24 @@ class Composer:
                 wrapped.set("Type", "Array")
                 atype = wrapped
             n = len(wrapped.findall("Dimension")) if wrapped.get("Type") == "Array" else 0
-            if n not in (1, 2):
-                raise Unsupported("Index Array %s: a %s input is not composable yet"
-                                  % (el.get("uid"), "%dD array" % n if n else atype.get("Type")))
+            if not n:
+                raise Unsupported("Index Array %s: a %s input is not composable yet" % (el.get("uid"), atype.get("Type")))
             idx_ins = [(k, net) for (k, net), (t, _) in zip(keyed(ins), ins) if t != "array"]
             raw = [t for t, _ in ins if t != "array"]
             if not idx_ins:
                 idx_ins, raw = [("index", None)], ["index"]
             if len(idx_ins) % n:
                 raise Unsupported("Index Array %s: %d indices for a %dD array" % (el.get("uid"), len(idx_ins), n))
+            # the names say which dimension an index is for, whatever order they are written in;
+            # taken by position, `index (col)` before `index (row)` read the transposed cell
+            axes = {2: ["index (row)", "index (col)"], 3: ["index (page)", "index (row)", "index (col)"]}.get(n)
+            for g in range(0, len(raw), n):
+                plain_names = [t.replace("disabled ", "", 1) for t in raw[g:g + n]]
+                if axes and sorted(plain_names) == sorted(axes):
+                    order = sorted(range(n), key=lambda d: axes.index(plain_names[d]))
+                    raw[g:g + n], idx_ins[g:g + n] = [raw[g + d] for d in order], [idx_ins[g + d] for d in order]
+            if n > 1:
+                self._check_index_wiring(el, n, raw, [net for _, net in idx_ins])
             for c in terms[1:]:
                 tl.remove(c)
             src_t.find("dco/typeDesc").text = "TypeID(%d)" % self.heap_tid(atype)
@@ -8269,7 +8679,8 @@ class Composer:
     # 2026-12-10. Build Map on its three-pair template with the third pair unwired loaded BROKEN,
     # all three wired executable - the Concatenate Strings case below, so they grow and shrink too
     GROWABLE = {"Merge Errors", "Concatenate Strings", "Compound Arithmetic", "Format Into String",
-                "Build Map", "Build Cluster Array", "Merge Signals", "Index & Bundle Cluster Array"}
+                "Build Map", "Build Set", "Build Cluster Array", "Merge Signals", "Index & Bundle Cluster Array",
+                "Initialize Array"}
     # inputs that grow in PAIRS (key, value, key, value): restacked one kind at a time they overlap
     PAIRED_GROWABLE = {"Build Map"}
 
@@ -8410,6 +8821,34 @@ class Composer:
         del el.attrib["dimensions"]
         return el
 
+    def _grow_scan_args(self, node, tl, by_key, count):
+        """Scan From String's arguments 2..count, each a copy of the template's first: the input
+        term carries the dco and lists both terminals, the output term refers to it. Each one row
+        lower, the node as much taller."""
+        first_in, first_out = by_key["default value 1"], by_key["output 1"]
+        dl = node.find("dcoList")
+        top, left, bottom, right = lvheap.parse_bounds(first_in.find("dco/termBounds").text)
+        pitch = bottom - top
+        after = first_out
+        for k in range(2, count + 1):
+            pair = ET.Element("pair")
+            pair.extend([copy.deepcopy(first_in), copy.deepcopy(first_out)])
+            lvheap.renumber(pair, self.alloc)
+            t_in, t_out = list(pair)
+            t_in.set("aixml", "default value %d" % k)
+            t_out.set("aixml", "output %d" % k)
+            dco = t_in.find("dco")
+            dco.find("termBounds").text = lvheap.fmt_bounds((top + (k - 1) * pitch, left, bottom + (k - 1) * pitch, right))
+            at = list(tl).index(after)
+            tl.insert(at + 1, t_in)
+            tl.insert(at + 2, t_out)
+            after = t_out
+            ET.SubElement(dl, "SL__arrayElement", {"uid": dco.get("uid")})
+            by_key["default value %d" % k], by_key["output %d" % k] = t_in, t_out
+        dl.set("elements", str(len(dl)))
+        b = lvheap.parse_bounds(node.find("bounds").text)
+        node.find("bounds").text = lvheap.fmt_bounds((b[0], b[1], b[2] + (count - 1) * pitch, b[3]))
+
     def add_template_node(self, el):
         """A node rebuilt from a harvested template whose terminals carry their AIXML names.
         The template must have the element's terminals; a growable node (Merge Errors,
@@ -8442,6 +8881,15 @@ class Composer:
             if len(chunks) > 1:
                 later = {key for c in chunks[1:] for key, _ in c.values()}
                 want_in = [k for k in want_in if k not in later]
+        # Scan From String grows by ARGUMENTS: `default value k` and `output k` are one heap
+        # dco with two terminals, and the harvested template has one. The others are cloned
+        # from it below (a node with two or more outputs was refused until 2026-12-24)
+        args, match_out = 0, want_out
+        if name == "Scan From String":
+            later = {k for k in want_in + want_out if re.match(r"(default value|output) ([2-9]|\d\d+)$", k)}
+            args = max([int(k.rsplit(" ", 1)[1]) for k in later] or [1])
+            want_in = [k for k in want_in if k not in later]
+            match_out = [k for k in want_out if k not in later]
         best = None
         for key, t_in, t_out in self._templates(name):
             if dims_node and el.get("dimensions"):
@@ -8449,7 +8897,7 @@ class Composer:
                 # index (col)); NI's export says how many in `dimensions`
                 if sum(1 for k in t_in if "index" in k) != int(el.get("dimensions")):
                     continue
-            if not set(want_out) <= set(t_out):
+            if not set(match_out) <= set(t_out):
                 continue
             if set(want_in) <= set(t_in):
                 score = len(t_in) - len(want_in)
@@ -8479,6 +8927,8 @@ class Composer:
         by_key = {t.get("aixml"): t for t in tl if t.get("aixml")}
         if len(chunks) > 1:
             self._clone_replace_chunks(node, tl, by_key, chunks)
+        if args > 1:
+            self._grow_scan_args(node, tl, by_key, args)
         # the template's repeated inputs, per kind, before any is cloned or removed: their
         # stacking is re-laid below (_restack_growable)
         grown = {}
@@ -8536,6 +8986,7 @@ class Composer:
         for k, net in ins:
             types[k] = self.net_type.get(net) if net else None
         wired = [types[k] for k, _ in ins if types.get(k) is not None]
+        refuse_waveform(name, wired, el.get("uid"))
         for k, t in by_key.items():
             if types.get(k) is None:
                 types[k] = donor(t)
@@ -8543,7 +8994,10 @@ class Composer:
         arr = types.get("array")
         if name == "Compound Arithmetic":
             for k in want_out:
-                types[k] = numeric_join(wired) if wired else types.get(k)
+                # an enum counts as its number (number_of_enum): left the enum, the case behind the
+                # result had a frame outside its items and LabVIEW ended on loading it (2026-12-24)
+                numbers = [number_of_enum(t) for t in wired]
+                types[k] = (elementwise_type(numbers) or numeric_join(numbers)) if wired else types.get(k)
         elif name == "Initialize Array" and types.get("element") is not None:
             a = ET.Element("TypeDesc", {"Type": "Array", "Format": "inline"})
             for _ in [k for k in by_key if k.startswith("dimension size")]:
@@ -8557,6 +9011,7 @@ class Composer:
                 lw = dict(ins).get("length")
                 types["deleted portion"] = arr if lw else unlabel(elem_of(arr)) if arr.get("Type") == "Array" else arr
         elif name == "Scan From String":
+            types["offset past scan"] = type_tree("int32")      # not the first default's type
             for k in list(by_key):
                 if k.startswith("output "):
                     dv = types.get("default value " + k.split(" ", 1)[1])
@@ -8565,6 +9020,15 @@ class Composer:
         else:
             # the ARRAY first, as add_node orders them: Reshape Array's sizes are wired beside it
             answer = result_type(name, wired if arr is None else [arr] + [t for t in wired if t is not arr])
+            if name == "Build Map" and answer is not None:
+                # the entry's fields are named after what is wired into the first pair, as LabVIEW
+                # wrote them for the constants `name` and `amount` (Map Collection - Comparing
+                # Test Results.vi); a wire from anything else leaves key and value
+                named = {n: unescape(e.get("_name") or "") for e in self._elements if e.tag in ("Constant", "Control")
+                         for _, n in pairs(e.get("outputs"))}
+                for t, (_, net) in zip(fields(answer), ins):
+                    if named.get(net):
+                        set_label(t, named[net])
             for k in want_out if answer is not None else ():
                 types[k] = answer
         for k, t in by_key.items():
@@ -8899,6 +9363,23 @@ class Composer:
             if t is not None and typedef_inner(t).get("RefType") == "UDClassInst":
                 self.net_type[net] = own
 
+    def _refuse_polymorphic(self, el, target, callee):
+        """A POLYMORPHIC VI has no pane of its own; what is called is one of its instances. Without
+        `instance` the call was refused as having `no input 'X' on its pane (has: )`."""
+        kind = callee.main.find("LVSR/Section/Instrument")
+        if kind is None or kind.get("Type") != "Polymorph":
+            return
+        owner, names = target.rpartition(":")[0], []
+        for v in callee.main.iterfind("LIvi/Section/LVIN/VIVI"):
+            qual = [s.text or "" for s in v.iterfind("LinkSaveQualName/String")]
+            if len(qual) == 1 and owner:        # a member names its fellow members without the library
+                if "error" not in self.resolver.resolve("%s:%s" % (owner, qual[0]), self.search_dirs,
+                                                        getattr(self, "caller_file", None)):
+                    qual.insert(0, owner)
+            names.append(":".join(qual))
+        raise Unsupported("Call %s: %s is a polymorphic VI - say which instance to call with the attribute "
+                          "instance=\"...\" beside target=, one of: %s" % (el.get("uid"), target, ", ".join(names)))
+
     def add_call(self, el):
         """A subVI call, composed from the CALLEE'S OWN FILE - no LabVIEW, no gRPC.
 
@@ -8996,6 +9477,7 @@ class Composer:
                                                               NEWER_THAN_TARGET["malleable VI"], self.target_major))
         diag = self.diag_of(el)
         callee = lvheap.Bundle(_extract_callee(path))
+        self._refuse_polymorphic(el, target, callee)
         res = self._library_qualified(res, callee)
         res = self._class_in_library(res)
         conp = int(callee.main.find("CONP/Section/TypeDesc").get("TypeID"))
@@ -9658,7 +10140,7 @@ class Composer:
         input (0, 0, 25, 16), outputs (8k, 16, 8k + 8, 32), the node 25 x 32)."""
         ins, outs = pairs(el.get("inputs")), pairs(el.get("outputs"))
         net = dict(ins).get("array")
-        tree = self.net_type.get(net) if net else None
+        tree = _as_array(self.net_type.get(net)) if net else None
         if tree is None or typedef_inner(tree).get("Type") != "Array":
             raise Unsupported("Decimate 1D Array %s: needs an array wired into `array`" % el.get("uid"))
         n = max(1, len(outs))
@@ -11096,6 +11578,7 @@ class Composer:
         self.write_dotnet_links(lvin)
         self.write_clfn_links(bdhp, path_ref)
         self.write_script_links(bdhp)
+        self.write_symbol_links(lvin, bdhp)
         for rec in getattr(self, "xnode_vi", []):
             lvin.append(rec)
         for rec in getattr(self, "xnode_bd", []):
@@ -12274,6 +12757,17 @@ class Composer:
         items.append("".join(cur).strip())
         return [x for x in items if x]
 
+    @staticmethod
+    def _case_item(x):
+        """One selector item as its ends, without their quotes: ("A",) for a value, ("A", "C") for a
+        range; "Default" for the default frame. The dots of a range and the word Default stand OUTSIDE
+        the quotes: an enum item `x..y` was read as a range and refused, and the frame of an item
+        named `Default` became the default frame in silence (2026-12-24)."""
+        if x == "Default":
+            return x
+        m = re.fullmatch(r'("[^"]*"|[^"]*?)[.][.]("[^"]*"|[^"]*)', x)
+        return tuple(e.replace('"', "") for e in (m.groups() if m else (x,)))
+
     def add_case_n(self, el):
         """A Case Structure on an integer, an enum, a string or an error cluster, with any
         number of frames. Measured on AIXML-generated VIs: every frame is a diagram whose sRN
@@ -12370,6 +12864,38 @@ class Composer:
         self.pending_cases.append((case, el, kind, items, donor_ranges, frames_el))
         self.report.append("Structure 'Case Structure' (%s, %d frames) <- %s" % (kind, len(frames_el), src))
 
+    @staticmethod
+    def _enum_case_item(el, tree, item):
+        """A NUMERIC case item on an enum wire, `2`, `1..2` or `1..`, as the enum's labels, one per end
+        (the form `_case_item` answers)."""
+        labels = [e.text or "" for e in tree.findall("EnumLabel")]
+
+        def label(x):
+            if x.strip() == "" and ".." in item:
+                return ""
+            k = int(x, 0)
+            if not 0 <= k < len(labels):
+                raise Unsupported("Case Structure %s: the selector wire is an ENUM of %d items (%s), so a frame for "
+                                  "%s is outside the %d items of the enum - LabVIEW aborts on it" % (
+                                      el.get("uid"), len(labels), ", ".join("%d %s" % x for x in enumerate(labels)),
+                                      item, len(labels)))
+            return labels[k]
+        return tuple(label(x) for x in item.split("..", 1))
+
+    @staticmethod
+    def _merged_spans(own):
+        """One frame's ranges with the overlapping ones joined, as LabVIEW joins `5, 4..6` into 4..6;
+        neighbours (`1, 2`) stay two."""
+        out = []
+        for s, e, a, b, i in sorted(own):
+            if out and s <= out[-1][1]:
+                p = out[-1]
+                end, kind = max((p[1], p[3]), (e, b))
+                out[-1] = (p[0], end, p[2] or (1 if end > p[0] else 0), kind or (1 if end > p[0] else 0), i)
+            else:
+                out.append((s, e, a, b, i))
+        return out
+
     def finish_cases(self):
         """Selector type and value-to-frame ranges, once every wire is typed."""
         INT_MIN, INT_MAX = -2 ** 31, 2 ** 31 - 1
@@ -12433,11 +12959,18 @@ class Composer:
                     # NI's export QUOTES an enum case's items ("Off", "Auto".."Manual") - the
                     # wire, not the quotes, says it is an enum (11 NI VIs refused as a string case)
                     kind = "enum"
-                    items = [[x.replace('"', "") for x in its] for its in items]
+                    items = [[self._case_item(x) for x in its] for its in items]
+                elif is_enum(it):
+                    # NUMBERS on an enum wire - `Disabled` of a Property Node is one, though it reads as
+                    # a uint8: they are item INDEXES. A value past the last item, or an open end written
+                    # as the type's 255, is a "Fatal insanity" that ends LabVIEW on load (DAbort
+                    # 0x1A7102DF, fpsane.cpp 560; semantic oracle seed 140145, 2026-12-24)
+                    kind = "enum"
+                    items = [[x if x == "Default" else self._enum_case_item(el, it, x) for x in its] for its in items]
                 if kind == "string":
                     if it.get("Type") != "String":
                         raise Unsupported("Case Structure %s: string selectors on a %s wire" % (el.get("uid"), it.get("Type")))
-                    strs = sorted({x[1:-1] for its in items for x in its if x.startswith('"') and ".." not in x},
+                    strs = sorted({x[1:-1] for its in items for x in its if x.startswith('"') and len(self._case_item(x)) == 1},
                                   key=lvheap.value_bytes)
                     strings = strs
                     value = lambda x: strs.index(x[1:-1])
@@ -12463,37 +12996,66 @@ class Composer:
                 # Finding.vi, a uint16 ring: `..0` is (0, 0, 3, 1), `1..` is (1, 65535, 1, 3).
                 # Written as INT_MIN/INT_MAX into that table, the VI KILLED LabVIEW on load -
                 # 5 of the 9 composed examples that crashed, 2026-11-06 (crash_ddmin.py shrank one
-                # to this Case Structure). Types wider than int32 keep INT_MIN/INT_MAX: not measured.
+                # to this Case Structure). uint32 and the 64-bit types the same, read off LabVIEW's
+                # own ranges after {LV.CaseStructure} Frame Names was written, 2026-12-24.
                 lo, hi = INT_MIN, INT_MAX
                 num = {"UnitUInt8": "NumUInt8", "UnitUInt16": "NumUInt16",
                        "UnitUInt32": "NumUInt32"}.get(it.get("Type"), it.get("Type"))
-                if num in INT_RANGE and INT_MIN <= INT_RANGE[num][0] and INT_RANGE[num][1] <= INT_MAX:
+                if num in INT_RANGE:
                     lo, hi = INT_RANGE[num]
-                if kind == "enum":
+                if is_enum(it):
                     # an ENUM's open end is its LAST ITEM, not the type's maximum: NI's Interpolation
                     # Solver.vi, `"Rational"..` on a 4-item uint16 enum is (3, 3, 1, 3), IIR Filter
                     # Design.vi's `"Bessel"..` on 5 items (4, 4, 1, 3) - both crashed composed with 65535
                     lo, hi = 0, len([e for e in it.findall("EnumLabel")]) - 1
+                spans = []
                 for i, its in enumerate(items):
+                    own = []
                     for x in its:
                         if x == "Default":
+                            if default != 0xFF and default != i:
+                                raise Unsupported("Case Structure %s: two frames are Default" % el.get("uid"))
                             default = i
                             continue
-                        if ".." in x and kind != "string":
-                            a, b = x.split("..", 1)
+                        ends = x if isinstance(x, tuple) else self._case_item(x)
+                        if len(ends) == 2 and kind != "string":
+                            a, b = ends
                             s, st_t = (value(a), 1) if a else (lo, 3)
                             e, et_t = (value(b), 1) if b else (hi, 3)
-                        elif ".." in x:
+                            if s > e and st_t == et_t == 1:
+                                s, e = e, s         # `6..4` is 4..6, as LabVIEW takes it
+                        elif len(ends) == 2:
                             raise Unsupported("Case Structure %s: string ranges are not composable yet" % el.get("uid"))
                         else:
-                            s = e = value(x)
+                            s = e = value(ends[0] if kind == "enum" else x)
                             st_t = et_t = 0
-                        r = ET.Element("SL__arrayElement", {"class": "SelectorRange"})
-                        for tag, v in (("start", s), ("end", e), ("startRangeType", st_t),
-                                       ("endRangeType", et_t), ("diagramIdx", i)):
-                            ET.SubElement(r, tag).text = str(v)
-                        ranges.append((s, r))
-            ra = case.find("SelectRangeArray32")
+                        if kind != "string" and not lo <= s <= e <= hi:
+                            raise Unsupported("Case Structure %s: the frame for %s is outside the selector's type %s, "
+                                              "%d..%d" % (el.get("uid"), x, num, lo, hi))
+                        own.append((s, e, st_t, et_t, i))
+                    spans += self._merged_spans(own)
+                spans.sort()
+                for a, b in zip(spans, spans[1:]):
+                    if b[0] <= a[1]:
+                        name = strings[b[0]] if kind == "string" else labels[b[0]] if kind == "enum" else b[0]
+                        raise Unsupported("Case Structure %s: two frames handle %s - selector values must be unique"
+                                          % (el.get("uid"), name))
+                # the 64-bit types keep their ranges in a list of its own; an unsigned value is stored
+                # as the signed number of its bits, the list sorted by the value it stands for
+                wide = kind == "int" and num in ("NumInt64", "NumUInt64")
+                if wide:
+                    case.find("SelectRangeArray32").tag = "SelectRangeArray64"
+                bits = 64 if wide else 32
+                store = lambda v: v - (1 << bits) if v >> (bits - 1) == 1 else v
+                for s, e, st_t, et_t, i in spans:
+                    r = ET.Element("SL__arrayElement", {"class": "SelectorRange"})
+                    for tag, v in (("start", store(s)), ("end", store(e)), ("startRangeType", st_t),
+                                   ("endRangeType", et_t), ("diagramIdx", i)):
+                        ET.SubElement(r, tag).text = str(v)
+                    ranges.append((s, r))
+            if kind == "error" and len({x[0] for x in ranges}) != len(ranges):
+                raise Unsupported("Case Structure %s: two frames handle the same error state" % el.get("uid"))
+            ra = next(case.find(x) for x in ("SelectRangeArray32", "SelectRangeArray64") if case.find(x) is not None)
             for c in list(ra):
                 ra.remove(c)
             for _, r in sorted(ranges, key=lambda x: x[0]):
@@ -12583,11 +13145,7 @@ class Composer:
         out = []
         for x in its:
             if kind == "enum" and x != "Default":
-                if ".." in x:
-                    a, b = x.split("..", 1)
-                    x = ('"%s"' % a if a else "") + ".." + ('"%s"' % b if b else "")
-                else:
-                    x = '"%s"' % x
+                x = "..".join('"%s"' % e if e else "" for e in x)
             elif kind == "error" and x == "Error":
                 x = "Error .."
             elif kind == "error" and x.startswith("Error ") and any(o.startswith("Error ") for o in out):
@@ -13833,13 +14391,14 @@ class Composer:
         asked = [unescape(x) for x in split_top(el.get("fields") or "") if x] or [k for k, _ in pairs(el.get("outputs"))]
         if "CtlRef" in asked:
             # the reference LabVIEW writes was measured for these control types only (probes of
-            # 2026-10-10) - reading it off another is refused rather than guessed
+            # 2026-10-10; Array and Cluster 2026-12-24, 7 frames alone, in pairs and mixed) -
+            # reading it off another is refused rather than guessed
             for it in sel_items:
                 c, k = self._event_of(it)
                 c_el = next((e for e in self._by_uid.values() if e.tag in ("Control", "Indicator")
                              and unescape(e.get("_name") or "") == c), None) if self._dyn_source(it) is None else None
                 t = type_tree(c_el.get("type")).get("Type", "") if c_el is not None else ""
-                if c_el is not None and not (t in ("Boolean", "String", "Path", "Refnum") or t.startswith("Unit")
+                if c_el is not None and not (t in ("Boolean", "String", "Path", "Refnum", "Array", "Cluster") or t.startswith("Unit")
                                              or (t.startswith("Num") and not is_enum(type_tree(c_el.get("type"))))):
                     raise Unsupported("Event Data Node %s: CtlRef of a %s control is not measured yet" % (el.get("uid"), t))
         cl = ET.Element("TypeDesc", dict(donor.attrib))
@@ -14028,46 +14587,131 @@ class Composer:
     TARGET_SYMBOLS = {"RUN_TIME_ENGINE": "False", "TARGET_TYPE": "Windows",
                       "TARGET_BITNESS": os.environ.get("LABVIEWMCP_TARGET_BITNESS", "32")}
 
-    def _cond_true(self, sel):
-        """Whether a Conditional Disable frame's condition holds on that target: `A==B`,
-        `A!=B`, joined by || and &&."""
-        def atom(a):
-            m = re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*(\S+?)\s*", a)
-            if not m:
-                return False
-            have = self.TARGET_SYMBOLS.get(m.group(1))
-            eq = have is not None and have.lower() == m.group(3).lower()
-            return eq if m.group(2) == "==" else not eq
-        return any(all(atom(a) for a in part.split("&&")) for part in sel.split("||"))
-
-    def _cond_expr(self, sel, el):
-        """' RUN_TIME_ENGINE==True ' -> an ExpressionInfo as LabVIEW writes it: the strings in
-        Tag0000, a prefix tree in activeDiag - an operator TreeElt (Tag0000 FF, two children,
-        activePlot FD for ==) then one leaf per string (activePlot = its index). Measured on an
-        AIXML-generated Conditional Disable Structure; other operators are refused."""
-        info = ET.Element("activeDiag", {"class": "ExpressionInfo"})
+    @staticmethod
+    def _cond_parse(sel):
+        """A Conditional Disable frame's condition as a tree: (`==`|`!=`, symbol, value) or
+        (`||`|`&&`, left, right). () for the Default frame, None for what is no condition. As
+        LabVIEW reads its own text (Conditions property, eight texts, 2026-12-24): && binds
+        tighter than ||, each joins from the left, and parentheses group."""
         s = sel.strip()
         if s in ("Default", ""):
-            ET.SubElement(info, "Tag0000", {"elements": "0"})
-            ET.SubElement(info, "activeDiag", {"elements": "0"})
-            return info
-        # the operator is the root TreeElt's activePlot: FD for ==, FE for != (read off NI's
-        # Scale TDMS Data.vi, " TARGET_TYPE!=RT ")
-        m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*(\S+)", s)
-        if not m:
-            raise Unsupported("Conditional Disable %s: condition %r is not composable yet" % (el.get("uid"), s))
-        strs = ET.SubElement(info, "Tag0000", {"elements": "2"})
-        for x in (m.group(1), m.group(3)):
+            return ()
+        toks, pos = [], 0
+        for m in re.finditer(r"\s*(\|\||&&|[()]|([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*([^\s|&()]+))\s*", s):
+            if m.start() != pos:
+                return None
+            pos = m.end()
+            toks.append((m.group(3), m.group(2), m.group(4)) if m.group(2) else m.group(1))
+        if pos != len(s):
+            return None
+
+        def joined(op, operand):
+            left = operand()
+            while left is not None and toks and toks[0] == op:
+                toks.pop(0)
+                right = operand()
+                left = None if right is None else (op, left, right)
+            return left
+
+        def primary():
+            tok = toks.pop(0) if toks else None
+            if tok != "(":
+                return tok if isinstance(tok, tuple) else None
+            got = either()
+            return got if toks and toks.pop(0) == ")" else None
+
+        def either():
+            return joined("||", lambda: joined("&&", primary))
+        got = either()
+        return None if toks else got
+
+    @classmethod
+    def _cond_symbols(cls, tree):
+        """The symbols a parsed condition tests, in its order."""
+        if not tree:
+            return []
+        return cls._cond_symbols(tree[1]) + cls._cond_symbols(tree[2]) if tree[0] in ("||", "&&") else [tree[1]]
+
+    def _cond_true(self, sel):
+        """Whether a Conditional Disable frame's condition holds on that target."""
+        def holds(t):
+            if t[0] in ("||", "&&"):
+                return (any if t[0] == "||" else all)([holds(t[1]), holds(t[2])])
+            # an undefined symbol equals nothing
+            return (self.TARGET_SYMBOLS.get(t[1], "").lower() == t[2].lower()) == (t[0] == "==")
+        tree = self._cond_parse(sel)
+        return bool(tree) and holds(tree)
+
+    def _cond_expr(self, sel, el):
+        """' RUN_TIME_ENGINE==True ' -> an ExpressionInfo as LabVIEW writes it: the strings, each
+        once, in Tag0000 and a binary tree in activeDiag. An element is (Tag0000 = its parent,
+        activeDiag = its left child, both hex, activeMarker = its right child, decimal, activePlot
+        = the operator, or a leaf's string): FD ==, FE !=, FB ||, FC &&. An operand is written at
+        its slot; an operator after it moves it to the end, takes the slot, and the right operand
+        follows - read off NI's Conditional Disable Structure.vi (four clauses), Caraya's Runner
+        Tests.vi and the mixed conditions LabVIEW parsed itself, 2026-12-24."""
+        info = ET.Element("activeDiag", {"class": "ExpressionInfo"})
+        parsed = self._cond_parse(sel)
+        if parsed is None:
+            raise Unsupported("Conditional Disable %s: condition %r is not composable - clauses "
+                              "SYMBOL==value or SYMBOL!=value, joined by || and &&, grouped by ( )"
+                              % (el.get("uid"), sel.strip()))
+        strings, tree = [], []
+        codes = {"||": 0xFB, "&&": 0xFC, "==": 0xFD, "!=": 0xFE}
+
+        def put(t, slot, parent):
+            if t[0] in ("||", "&&"):
+                put(t[1], slot, parent)
+                n, moved = len(tree), [slot] + tree[slot][1:]
+                for child in moved[1:3]:
+                    tree[child][0] = n
+                tree.extend([moved, None])
+                put(t[2], n + 1, slot)
+                tree[slot] = [parent, n, n + 1, codes[t[0]]]
+                return
+            tree[slot] = [parent, len(tree), len(tree) + 1, codes[t[0]]]
+            for text in t[1:]:
+                if text not in strings:
+                    strings.append(text)
+                tree.append([slot, 0xFF, -1, strings.index(text)])
+
+        if parsed:
+            tree.append(None)
+            put(parsed, 0, 0xFF)
+        strs = ET.SubElement(info, "Tag0000", {"elements": str(len(strings))})
+        for x in strings:
             ET.SubElement(strs, "SL__arrayElement").text = x.encode("mac_roman").hex().upper()
-        tree = ET.SubElement(info, "activeDiag", {"elements": "3"})
-        op_plot = "FE" if m.group(2) == "!=" else "FD"
-        for tag0, ad, mk, plot in (("FF", "01", "2", op_plot), ("00", "FF", "-1", "00"), ("00", "FF", "-1", "01")):
-            t = ET.SubElement(tree, "SL__arrayElement", {"class": "TreeElt"})
-            ET.SubElement(t, "Tag0000").text = tag0
-            ET.SubElement(t, "activeDiag").text = ad
-            ET.SubElement(t, "activeMarker").text = mk
-            ET.SubElement(t, "activePlot").text = plot
+        elts = ET.SubElement(info, "activeDiag", {"elements": str(len(tree))})
+        for parent, left, right, plot in tree:
+            t = ET.SubElement(elts, "SL__arrayElement", {"class": "TreeElt"})
+            ET.SubElement(t, "Tag0000").text = "%02X" % parent
+            ET.SubElement(t, "activeDiag").text = "%02X" % left
+            ET.SubElement(t, "activeMarker").text = str(right)
+            ET.SubElement(t, "activePlot").text = "%02X" % plot
         return info
+
+    def write_symbol_links(self, lvin, bdhp):
+        """One V2CC in LIvi and one H2CC in LIbd per SYMBOL the Conditional Disable structures test:
+        the value activeDiag was chosen for (empty: undefined) and the structures' uids. LabVIEW
+        compares that value with the target's and evaluates the conditions again where it differs;
+        without the records it never does, and a VI composed for the desktop ran its Windows frame
+        on an RT target (issue #288). Read off 65 VIs of NI's examples and vi.lib, 2026-12-24."""
+        for symbol, nodes in getattr(self, "cond_symbols", {}).items():
+            for tag, holder, attrs in (
+                    ("V2CC", lvin, {}),
+                    ("H2CC", bdhp, {"VILinkLibVersion": "1", "VILinkFieldA": "0", "VILinkField4": "2",
+                                    "VILinkFieldB": "", "VILinkFieldC": "", "VILinkFieldD": "0",
+                                    "TypedLinkFlags": "0"})):
+                rec = ET.SubElement(holder, tag, {"LinkSaveFlag": "0", **attrs, "CCSymbolLinkBool": "1"})
+                ET.SubElement(ET.SubElement(rec, "LinkSaveQualName"), "String").text = symbol
+                ET.SubElement(rec, "LinkSavePathRef", {"Ident": "PTH0", "TpVal": "0", "ZeroFill": "True"})
+                if tag == "H2CC":
+                    ET.SubElement(rec, "TypeDesc", {"TypeID": "0"})
+                    ol = ET.SubElement(rec, "LinkOffsetList")
+                    for uid in sorted({int(n.get("uid")) for n in nodes}):
+                        ET.SubElement(ol, "Offset").text = "0x%04X" % uid
+                ET.SubElement(rec, "String").text = self.TARGET_SYMBOLS.get(symbol)
+                ET.SubElement(rec, "CCSymbolStr").text = symbol
 
     def add_disable(self, el):
         """Diagram Disable and Conditional Disable structures: a commentNode, built like a case
@@ -14115,6 +14759,9 @@ class Composer:
             if kind == "conditional":
                 e.remove(e.find("activeDiag"))
                 e.append(self._cond_expr(sel, el))
+                self.cond_symbols = getattr(self, "cond_symbols", {})
+                for symbol in self._cond_symbols(self._cond_parse(sel)):
+                    self.cond_symbols.setdefault(symbol, []).append(node)
             elif sel.strip() == "Enabled":
                 enabled = i
             info.append(e)
@@ -14129,8 +14776,9 @@ class Composer:
             # Default frame elsewhere is then "an empty condition" (NI's ex_InitTabControl.vi:
             # TARGET_TYPE==Windows first, Default second, defaultDiag 01)
             dflt = next((i for i, s in enumerate(sels) if s in ("Default", "")), 0)
-            # activeDiag is the frame that RUNS: LabVIEW does not evaluate the conditions on
-            # load, it takes this index (absent: 0). Measured: Default first and
+            # activeDiag is the frame that RUNS as long as the symbols keep the values recorded in
+            # write_symbol_links; LabVIEW evaluates the conditions again only where one differs
+            # (absent: 0). Measured before those records were written: Default first and
             # RUN_TIME_ENGINE==False second ran the Default frame until it was set; NI's Scale
             # TDMS Data.vi carries activeDiag 01 for its TARGET_TYPE!=RT frame. So the composer
             # evaluates them for the desktop target it writes for.
@@ -14441,6 +15089,8 @@ class Composer:
             tree = self.net_type.get(src)
             if tree is None:
                 raise Unsupported("Node %s: the type of %r is not known" % (el.get("uid"), src))
+            if cls == "arrayPoserInterface":
+                tree = _as_array(tree)      # a sub-array (Reverse 1D Array ...) is indexed as the array it views
             got = self.instantiate("inplacepair/%s" % cls)
             if got is None:
                 raise Unsupported("Node %s: no %s part harvested" % (el.get("uid"), name))
@@ -15246,10 +15896,10 @@ class Composer:
         if mode not in (None, "", "index", "concat") or (mode == "concat" and d != "out"):
             raise Unsupported("Tunnel %s: mode=%r is not composable yet" % (el.get("uid"), mode))
         cond_net = el.get("cond")
-        if cond_net and (d != "out" or mode != "index"):
-            # only a collecting OUTPUT tunnel filters - never silently dropped otherwise
-            raise Unsupported("Tunnel %s: cond=%r on a %s%s tunnel is not composable yet"
-                              % (el.get("uid"), cond_net, d, " indexing" if mode else ""))
+        if cond_net and d != "out":
+            # only an OUTPUT tunnel filters - never silently dropped otherwise
+            raise Unsupported("Tunnel %s: cond=%r on an input tunnel - LabVIEW has no such tunnel"
+                              % (el.get("uid"), cond_net))
         if mode == "index" and d == "in":
             src = pairs(el.get("inputs"))[0][1] if pairs(el.get("inputs")) else None
             st = self.net_type.get(src)
@@ -15310,6 +15960,8 @@ class Composer:
         tree = self.net_type.get(src_net)
         if tree is None:
             raise Unsupported("Tunnel %s: the type of %r is not known" % (el.get("uid"), src_net))
+        if mode == "concat":
+            tree = _as_array(tree)
         if mode == "concat" and typedef_inner(tree).get("Type") != "Array":
             raise Unsupported("Tunnel %s: a concatenating output needs an array inside" % el.get("uid"))
         if mode == "index":
@@ -15345,7 +15997,7 @@ class Composer:
                         ET.SubElement(elem, "Dimension", {"Flags": "0x00FF", "FixedSize": "0xFFFFFF"})
                     elem.append(copy.deepcopy(unlabel(elem_of(base))))
             else:
-                elem = tree
+                elem = _as_array(tree)      # a sub-array collects as the array it is a view of
                 # collecting arrays builds ONE array of one more dimension, never an array of
                 # arrays (LabVIEW has none)
                 base = elem_of(elem) if elem.get("Type") == "Array" else elem
@@ -15388,7 +16040,7 @@ class Composer:
         condition is a terminal of its own - an lpTunConditionDCO on the loop border (termList
         [inner, outer], back-reference lpTunDCO, NOT in the tunnelList) with its boolean input
         inside, in the inner sRN. Read off NI's Separate Array Values.vi."""
-        for d_ in (dco, dco.find("innerLpTunDCO")):
+        for d_ in [x for x in (dco, dco.find("innerLpTunDCO")) if x is not None]:   # concat and last value have no inner one
             f = d_.find("objFlags")
             if f is None:
                 f = ET.Element("objFlags")
@@ -15421,7 +16073,7 @@ class Composer:
         Left takes the initializer OUTSIDE and supplies the previous value INSIDE; Right
         collects the next value INSIDE and delivers the final one OUTSIDE. An UNINITIALIZED
         register (the functional-global pattern) is composed too: typed by an `srtype` hint
-        after </VI>, or - a single one - by the net wired into its Right side. A field report of
+        after </VI>, or by the net wired into its Right side. A field report of
         2026-11-28 still read this docstring's old "only an initialized register" as the rule."""
         left = next((c for c in el if isinstance(c.tag, str) and c.tag == "Left"), None)
         right = next((c for c in el if isinstance(c.tag, str) and c.tag == "Right"), None)
@@ -15439,17 +16091,18 @@ class Composer:
             _CLASS_CTX["names"] = getattr(self, "sr_classes", {}).get(el.get("uid"), [])
             tree = type_tree(given)
             _CLASS_CTX["names"] = []
-        elif (not init or init[0] is None) and stack == 1 and right is not None and \
+        elif (not init or all(n is None for n in init)) and right is not None and \
                 any(n in self.net_type for _, n in pairs(right.get("inputs")) if n):
             # an UNINITIALIZED register with no hint - NI's export writes none - takes the type of
             # the value it is GIVEN each iteration, as a Feedback Node with no initializer takes
             # its next value's (the scheduler waits for that net); measured on niRFSA's
-            # Synchronization examples, which keep a property read in one (2026-10-30)
+            # Synchronization examples, which keep a property read in one (2026-10-30). A STACKED one
+            # too: every element holds that type, and it was refused until 2026-12-24
             tree = unlabel(next(self.net_type[n] for _, n in pairs(right.get("inputs")) if n in self.net_type))
         elif not init or init[0] is None or init[0] not in self.net_type:
             raise Unsupported("ShiftReg %s: an uninitialized register needs a type - wire the value it "
-                              "is given each iteration into its Right side (one register), or write "
-                              "<?lvmcp srtype uid=\"%s\" type=\"...\"?> after </VI> (a stacked one)"
+                              "is given each iteration into its Right side, or write "
+                              "<?lvmcp srtype uid=\"%s\" type=\"...\"?> after </VI>"
                               % (el.get("uid"), el.get("uid")))
         else:
             tree = self.net_type[init[0]]
@@ -15660,6 +16313,9 @@ class Composer:
                 had["src"] = (el, key)
             for net, key in sinks:
                 nets.setdefault(net, {"src": None, "sinks": []})["sinks"].append((el, key))
+        is_output = {t.get("uid"): int(t.findtext("dco/objFlags") or 0) & 1 for t in self.bd.iter("SL__arrayElement")
+                     if t.get("class") == "term"}
+        joined = {}             # terminal uid -> the net on it
         for net, ends in nets.items():
             if ends["src"] is None:
                 raise Unsupported("net %r has no source" % net)
@@ -15694,6 +16350,22 @@ class Composer:
                 raise Unsupported("net %r crosses a diagram boundary without a tunnel" % net)
             diag = resolved[0][1]
             uids = [u for u, _ in resolved]
+            # A TERMINAL HAS ONE WIRE. Build Array's output is `appended array`; written as an INPUT
+            # name too it was found, and the wire in and the wire out met on the output: "Insane
+            # Wire {sub}", a fatal abort of LabVIEW on load (2026-12-24)
+            for i, ((e, key), u) in enumerate(zip([ends["src"]] + ends["sinks"], uids)):
+                # only a name the document lists as an OUTPUT too: a Feedback Node's `next value` is an
+                # input that carries the output bit
+                onto_output = (i and e.tag == "Node" and is_output.get(u)
+                               and key[1] in {t for t, _ in pairs(e.get("outputs"))})
+                if u in joined or onto_output:
+                    what = unescape(e.get("_name") or e.tag)
+                    raise Unsupported("%s %r %s: %s - LabVIEW ends on loading it. Look the terminal names up with "
+                                      "lvai_aixml_reference node=%s" % (
+                                          e.tag, what, e.get("uid"),
+                                          "net %r is an input on %r, which is an output" % (net, key[1]) if onto_output
+                                          else "nets %r and %r meet on one terminal, %r" % (joined[u], net, key[1].split("\0")[0]), what))
+                joined[u] = net
             sig = ET.SubElement(diag.signals, "SL__arrayElement", {"class": "signal", "uid": str(self.alloc())})
             tl = ET.SubElement(sig, "termList", {"elements": str(len(uids))})
             for u in uids:
@@ -15772,12 +16444,28 @@ class Composer:
                     src_of.setdefault(sink_rep, []).append(src_rep)
         level = {}
 
-        def dep_lv(uid, stack=()):
-            if uid in level:
-                return level[uid]
-            if uid in stack:
-                return 0
-            level[uid] = 1 + max([dep_lv(s, stack + (uid,)) for s in src_of.get(uid, [])] or [-1])
+        def dep_lv(uid):
+            # on a list, not by recursion: a chain of 1200 nodes ended in Python's RecursionError
+            path, on = [], set()
+
+            def enter(u):
+                path.append((u, iter(src_of.get(u, [])), [-1]))
+                on.add(u)
+            if uid not in level:
+                enter(uid)
+            while path:
+                u, sources, seen = path[-1]
+                for s in sources:
+                    if s not in level and s not in on:
+                        enter(s)
+                        break
+                    seen.append(level.get(s, 0))      # 0: a cycle, closed through a register
+                else:
+                    level[u] = 1 + max(seen)
+                    path.pop()
+                    on.discard(u)
+                    if path:
+                        path[-1][2].append(level[u])
             return level[uid]
 
         # A CONSTANT goes one column before its earliest consumer, not into column 0 with every
@@ -15793,7 +16481,7 @@ class Composer:
         def place_lv(uid, stack=()):
             if uid in constants and consumers.get(uid):
                 return max(dep_lv(uid), min(dep_lv(k) for k in consumers[uid]) - 1)
-            return dep_lv(uid, stack)
+            return dep_lv(uid)
         lv = place_lv
         sizes = {}
         frame_dims = {}       # (an Element takes no Python attributes)
@@ -16787,7 +17475,10 @@ class Composer:
                 ins = pairs(e.get("inputs"))
                 init = [(k, n) for k, n in ins if k == "initializer"]
                 if not any(n for _, n in init) and e.get("uid") in getattr(self, "sr_given", {}):
-                    return []      # typed after </VI>: what reads it may be what makes its next value
+                    # typed by its `srtype` hint: it waits for nothing. Waiting for the next value it
+                    # left a case tunnel between the two "no typed wire reaches it" - a functional
+                    # global built from a Feedback Node and a case was refused (2026-12-24)
+                    return []
                 return init if any(n for _, n in init) else [(k, n) for k, n in ins if k == "next value"]
             if e.tag == "Node" and unescape(e.get("_name") or "") == "Event Data Node":
                 # a USER EVENT's data cluster is read off the registration wired into the
@@ -16823,8 +17514,12 @@ class Composer:
             for o, r in getattr(self, "dyn_out_alias", {}).items():
                 if r in self.net_type and o not in self.net_type:
                     self.net_type[o] = self.net_type[r]
+            # the RIGHT half of an In Place pair (_id names the left one) also waits for its left
+            # half: fed from a constant or a tunnel it was ready first, and refused as "no left ..."
+            waiting = {e.get("uid") for e in pending if e.tag == "Node"}
             ready = [e for e in pending if all(net in self.net_type or net is None
-                                               for _, net in inputs_of(e))]
+                                               for _, net in inputs_of(e))
+                     and not (e.tag == "Node" and e.get("_id") in waiting)]
             if not ready:
                 ready = pending[:1]
             for e in ready:
@@ -17381,7 +18076,26 @@ class Composer:
                     pid = annex.find("partID")
                     annex.insert(list(annex).index(pid) + 1 if pid is not None else 0, h)
 
+    MAX_COORD = 32767       # LabVIEW's heap holds a coordinate in 16 signed bits
+
+    def check_size(self):
+        """A panel or diagram larger than a coordinate can say, refused with its size: pylabview's
+        rebuild ended in a raw `OverflowError: int too big to convert` (2026-12-24)."""
+        for what, tree in (("block diagram", self.bd), ("front panel", self.fp)):
+            low = high = wide = 0
+            for e in tree.iter():
+                m = re.fullmatch(r"\((-?\d+), (-?\d+), (-?\d+), (-?\d+)\)", e.text or "") \
+                    if e.tag.lower().endswith(("bounds", "rect")) else None
+                if m:
+                    t, l, b, r = map(int, m.groups())
+                    low, high, wide = min(low, t, l), max(high, t, b), max(wide, l, r)
+            if max(high, wide) > self.MAX_COORD or low < -self.MAX_COORD - 1:
+                raise Unsupported("the %s is %d px wide and %d px high, and LabVIEW holds coordinates up to %d - "
+                                  "fold part of it into subVIs (a sequential stretch where it is too wide, "
+                                  "parallel or nested code where it is too high)" % (what, wide, high, self.MAX_COORD))
+
     def write(self, out_dir, base):
+        self.check_size()
         os.makedirs(out_dir, exist_ok=True)
         for f in os.listdir(self.skel):
             if f.endswith(".bin") or f.endswith(".png"):
@@ -17805,7 +18519,11 @@ def main(argv):
     # behind in %TEMP% (50 MB) before this was cleaned up, 2026-10-10
     bdir = keep or tempfile.mkdtemp(prefix="aixml2vi_")
     try:
-        main_xml = c.write(bdir, base)
+        try:
+            main_xml = c.write(bdir, base)
+        except Unsupported as ex:
+            print("UNSUPPORTED: %s" % ex, file=sys.stderr)
+            return 2
         if target is not None:
             retarget_version(bdir, base, target, bound_types=c.bound_type_ids)
         # ATOMIC: rebuilt beside the target, then renamed over it. Written in place, a parallel

@@ -593,7 +593,10 @@ indicator or EMPTY constant (`value=""`), a map inside a cluster, map wires, `In
 `Look In Map`, and a subVI whose pane carries a map. A map literal WITH entries is refused - fill
 it on the diagram. Sets compose the same way since the same day: a set control, indicator or EMPTY
 constant, a set in a cluster, set wires, `Insert Into Set` / `Element of Set?`, a subVI whose pane
-carries a set (before, every one of them was refused). VCTP holds both raw (0x74, 0x73); the
+carries a set (before, every one of them was refused). The map or set input of the eight nodes that
+work on one (`map in`, `map`, `set in`, `set`) must be WIRED - to an empty constant to start from
+nothing: unwired it is refused by name, where the VI used to be written with a map type that had no
+key and value, and LabVIEW died opening it (issue #289). VCTP holds both raw (0x74, 0x73); the
 composer writes the descriptor itself - docs/aixml-backends.md, "Maps and sets". Measured:
 t215-t222.
 
@@ -777,6 +780,8 @@ delimiter is **silent** — the file parses into one column of zeros with no err
 
 So a library-qualified call target is written `MyLib.lvlib\3AHelper.vi`, and a nested
 property is `Front Panel Window\3ACloseable`.
+
+Inside a string element of an array or cluster, `[`, `{` and `}` are text: the pylabview composer splits a literal by its TYPE, so only a list the type has opens with a bracket (until 2026-12-24 `[{,}]` composed as one string `{,}`, and an element starting with `[` was refused). Write `]` as `\5D` there.
 
 ### Write AIXML with a file tool, never through a shell
 
@@ -1123,6 +1128,15 @@ spurious differences on every shift register.
   `selector="True"` and `selector="False"`** - capital first letter, as the shipped skeletons and
   `scripts/lvai_add_class_method.xml` write them. A lookup for `Case Structure` did not return this
   until 2026-10-02, and the third Web Browser acceptance build had to grep the skeletons for it.
+- NUMBERS on an ENUM wire are item indexes, and `1..` ends at the last item. **`Disabled` of a
+  Property Node is such a wire** although it reads as a uint8 (Enabled, Disabled, Disabled and Grayed
+  Out): a frame for `3` there is refused. Until 2026-12-24 it was written, and LabVIEW ABORTED on load
+  ("Fatal insanities", fpsane.cpp 560).
+- NUMERIC frames are checked against the selector's type since 2026-12-24: a value outside it (300 on a
+  uint8), a value two frames claim and a second Default are refused by name. `6..4` is stored as 4..6 and
+  overlaps inside ONE frame are joined, as LabVIEW does. uint32 and the 64-bit types take their whole
+  range (a 64-bit selector stores it in `SelectRangeArray64`); before, a large value was written raw into
+  the 32-bit list. A case without Default that does not cover every value is composed and not reported.
 - `selectout` optionally exposes the selector value inside the frame; `""` when unused. The net is
   named after the frame's **own** `uid` — `selectout="400.value"` on `uid="400"`, and a node inside
   reads `400.value`. That is how the offending value reaches an error message in a `Default` frame.
@@ -1166,6 +1180,10 @@ with `value="[0,0,[],[],[],[0,0,0,0]]"` generated an empty Image Data constant f
 frame. And a terminal whose **name embeds its default value** must be spelled out in full inside
 `inputs`: `Error Cluster From Error Code.vi` takes `error code (0)` and
 `error message (&quot;&quot;)`, quotes included.
+
+A range's `..` and the word `Default` count only OUTSIDE the quotes: `"x..y"` is an item, `"A".."C"`
+a range, `"Default"` an enum item of that name and `Default` the default frame. Until 2026-12-24 the
+composer refused `"x..y"` and made the frame of an item named Default the default frame in silence.
 
 #### Case selector label
 
@@ -1865,7 +1883,7 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Swap Values` | `y`, `?(T)`, `x` | `y'`, `x'` |
 | `Cluster To Array` | `cluster` | `array` |
 | `Split 1D Array` | `array`, `index` | `first subarray`, `second subarray` |
-| `Scan From String` | `input string`, `initial scan location`, `error in`, `default value 1`, `format string` (4/5) | `remaining string`, `offset past scan`, `error out`, `output 1` (4/5) |
+| `Scan From String` | `input string`, `initial scan location`, `error in`, `default value 1`, `format string` (4/5) | `remaining string`, `offset past scan`, `error out`, `output 1` (4/5); further arguments are `default value N` / `output N` pairs, any number (refused on pylabview until 2026-12-24) |
 | `Flatten To JSON` | `anything`, `error in (no error)`, `enable LabVIEW extensions? (T)` | `JSON string`, `error out` |
 | `DataSocket Open` | `URL`, `mode`, `ms timeout (10000)`, `error in (no error)` | `connection id`, `error out` |
 | `DataSocket Read` | `connection in`, `type (Variant)`, `ms timeout (10000)`, `error in (no error)`, `wait for updated value (T)` | `status`, `quality`, `timestamp`, `connection out`, `data`, `timed out`, `error out` |
@@ -1960,6 +1978,8 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Multiply Array Elements` | `numeric array` | `product` |
 | `Script Node` | `error in` (1/2) | `2-D Array of Real`, `error out` (1/2) |
 <!-- END generated: node terminals -->
+
+On `Search and Replace String`, `TRUE` on `case sensitive?` IGNORES case and unwired or `FALSE` is case sensitive (run on LabVIEW 2026, 2026-12-24); the name is the one the export uses. Write it as `ignore case?`, which the composer takes for the same terminal.
 
 ### `New VI Object` needs `style` or `path` wired (issue #203)
 
@@ -2609,7 +2629,7 @@ only on what cannot be repaired. The line between the two is *do we know what th
 
 | fault | repaired? | why |
 |---|---|---|
-| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along | the number is ours to choose and no wire refers to it |
+| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along, as is the `_id` of an In Place border node's right half (issue #291) | the number is ours to choose and no wire refers to it |
 | a duplicate `uid` **nothing is nested inside** | **yes** - one gets a free number | with no `uid_parent` pointing at it there is nothing to disambiguate |
 | a duplicate `uid` something IS nested inside | no | two candidates carry the same number, so which one the child belongs to is unknowable; renumbering either would silently move it |
 | a **dangling `uid_parent`** | **never** | we do not know which structure was meant, and putting the element on `root` is EXACTLY what LabVIEW already does silently. Repairing it that way would convert a reported fault into a hidden one |
@@ -2812,6 +2832,11 @@ Note the difference from an enum, which encodes its labels inside the *type*
 (`uint8{Label A,Label B}`, §5): a Ring keeps `type` plain and lists the labels separately,
 because its values need not be consecutive.
 
+An enum is a plain number to every maths, logic and conversion primitive (`Add` of two uint16 enums
+is a uint16, may leave the items, and `%s` on it breaks the VI); only `Increment` and `Decrement`
+stay the enum and WRAP at its ends. A Case Structure frame for a value outside an enum's items ends
+LabVIEW on load (`Insane Case Structure`), so the composer refuses it by name. Measured 2026-12-24 (`experiments/semantic-oracle`).
+
 A comma INSIDE an item is `\2C` (`items="0504 0001h \2C comma"`) - never replace it with another
 character. The composer keeps the item text and `values` as written, any character of the
 station's code page included (since 2026-11-19; `docs/aixml-backends.md`, "Text in the
@@ -2873,6 +2898,11 @@ and built initialised ones with an extra `Reset?` input instead. **Measured** 20
 uninitialized feedback node in a loop of three iterations (its previous value plus one) in a subVI
 called twice in a row, the second call fed by the first: 3, then 6 - it keeps its value between
 calls. Without the hint the composer refuses by name and says to write it.
+
+Since 2026-12-24 a hinted Feedback Node waits for nothing: until then one whose previous value
+entered a Case Structure that computed its next value - the usual functional global - was refused
+as `case tunnel In1: no typed wire reaches it`, depending on the order of the elements. The reader
+writes the hint for a Feedback Node too (it did for shift registers only).
 
 ### Timestamp literals (pylabview, 2026-11-29)
 
@@ -3068,7 +3098,9 @@ LabVIEW bound itself (Use Config.vi, Replace'd from Config.ctl and saved):
   labelled as the instance, Nested>}` + `Label "Config.ctl"`;
 - its record becomes a HOLDER, `ddo class="typeDef"`, typed the same way. Its parts are the old
   label (masterPart 8010), on the diagram a glyph cosm (partID 120), the BODY, and the old annex
-  (rsrcID 3403 on the panel, 3411 on the diagram);
+  (rsrcID 3403 on the panel, 3411 on the diagram). A string's or path's `annexDDOFlag` stays on the
+  body's annex only: until 2026-12-24 the holder's kept a copy, and LabVIEW logged `Insane Annex
+  {flags} (0x1000): owner=Type Definition` for each at every load (none of NI's own has it there);
 - the BODY is the old record. It gets partID 8010, the inner type WITHOUT its label, a blank label
   of its own, and `savedSize` = minus the holder's top-left. On the panel its parts sit below the
   holder's label. Since 2026-12-06 `savedSize` is written only where the body had one or is a
@@ -3240,6 +3272,12 @@ modifies a cluster or array element without a copy, and its border node is
 
 The left half's second output is its error, INSIDE the structure; the right half's outputs are
 the reference and its error, outside. Composed and run on pylabview (2026-12-02).
+
+**Do not use the `value` of a `Map Get / Replace Value` pair whose right half says `Delete Entry`.** The value
+is a view into the map's own entry. Wired into a second pair's right half while its own pair deleted the
+entry, it came out as 559533057 and 559516161 where 4 and 77 stood, with no error and another number each run;
+with `Add or Modify Entry` instead it was right (2026-12-24, composed VIs; not repeated with a VI drawn in the
+IDE). `Look In Map` before the structure gives a copy.
 
 ### The original 13-VI corpus
 

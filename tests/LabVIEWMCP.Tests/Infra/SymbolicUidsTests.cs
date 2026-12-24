@@ -31,6 +31,28 @@ public sealed class SymbolicUidsTests : IDisposable
     private static XElement ByName(XDocument document, string name) =>
         document.Descendants().Single(e => (string?)e.Attribute("_name") == name);
 
+    /// <summary>The right half of an In Place border pair names the left one in `_id` (issue #291);
+    /// a Tunnel's `_id` is its direction, never a uid.</summary>
+    [Fact]
+    public void Numbers_the_partner_an_in_place_border_node_names()
+    {
+        var path = Write("pair.xml", """
+            <VI _name="X.vi">
+              <Structure _name="In Place Element Structure" uid="ipe" uid_parent="root">
+                <Node _name="Data Value Reference Read / Write Element" inputs="value:" outputs="value:In1.value" uid="In1" uid_parent="ipe"/>
+                <Node _id="In1" _name="Data Value Reference Read / Write Element" inputs="value:In1.value" outputs="value:" uid="right" uid_parent="ipe"/>
+                <Tunnel _id="In1" inputs="value:" outputs="value:" uid="t" uid_parent="ipe"/>
+              </Structure>
+            </VI>
+            """);
+
+        var result = SymbolicUids.Prepare(path);
+
+        var pair = Load(result.PathForLabview).Descendants("Node").ToList();
+        Assert.Equal((string?)pair[0].Attribute("uid"), (string?)pair[1].Attribute("_id"));
+        Assert.Equal("In1", (string?)Load(result.PathForLabview).Descendants("Tunnel").Single().Attribute("_id"));
+    }
+
     // ---- passthrough ----
 
     [Fact]
