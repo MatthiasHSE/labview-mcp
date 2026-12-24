@@ -1894,3 +1894,25 @@ load still ends LabVIEW, the edit tool answers `errorKind: labviewVanished`.
 a fresh LabVIEW over ActiveX (`experiments/diagram-edit-sweep/load.ps1` with a one-line list):
 this reproduced the panel case within 2 s.
 
+## `0xC0000005` in `dfir_26_3.dll+0x168EC`: LabVIEW's optimiser on a class object in nested For Loops (2026-12-25)
+
+**Symptom:** a VI with class wires ends LabVIEW 2026 (26.3.1f1, 64-bit) while it LOADS, RPC error `0x800706BE`,
+or loads broken with the single error `VI failed to compile.` Nothing has run.
+
+**Where:** a read of address 0 in `DFIR::BorderNode::GetOuterTerminal`, called by
+`DFIR::Terminal::_WireIntoDiagram` from the code of `FindForLoopInplaceTunnelPairsTransform`, the compiler pass
+that pairs a For Loop's input and output tunnels. The exception and the frames were the same in each of the 5
+dumps read. `%LOCALAPPDATA%\CrashDumps` was empty; the dumps lie in
+`Documents\LabVIEW Data\LVInternalReports\LabVIEW\<version>\reports`, newest per crash.
+
+**It is random, so ONE clean load proves nothing.** The same program lived, lived and died in three loads. Copies
+of one file loaded in a row died after 0 to 18 of them. Unused constants beside the loop change the outcome.
+A first reduction by single loads "cured" the crash with four unrelated cuts; the two of them loaded
+repeatedly died as well.
+
+**Not our heap:** a copy that LabVIEW had loaded broken and SAVED itself, from which only the node that broke it
+was then deleted in the file, died at the same address.
+
+**The program:** an object enters a For Loop, and through two tunnels a nested one that passes it on unchanged as
+its last value and through a conditional tunnel, whose array the outer loop concatenates. With a string or an
+array of doubles in place of the object, 60 of 60 variants loaded (0 to 59 unused constants).
