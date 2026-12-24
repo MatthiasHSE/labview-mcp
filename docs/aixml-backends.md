@@ -4970,6 +4970,14 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Classes in uninitialized registers and Feedback Nodes (fixed 2026-12-24)
+
+The reader's own export of an unedited NI example did not compose again until this was fixed.
+
+- **A class in an uninitialized shift register.** The `srtype` trailer named the type and not the class; it has
+  `classes="A.lvclass|B.lvclass"` now, one name per `ref{UDClassInst}` in the type.
+- **A class inside a strict VI reference** (`ref{LV.VI}{function{...}}`) was not named by the reader at all.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
