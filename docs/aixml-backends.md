@@ -2935,7 +2935,8 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, with all clauses joined by `||` or all by `&&`; a mix is still
+  refused) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -4284,6 +4285,14 @@ means 0, the value is read as hex, and an unreadable value is a note.
 
 The composer was right throughout: it takes the enabled frame from the `" Enabled "` selector, so
 an export -> regenerate round trip only went wrong because the export did.
+
+**A Conditional Disable names its symbols (issue #288, 2026-12-24).** LabVIEW saves one `V2CC` in LIvi
+and one `H2CC` in LIbd per symbol a condition tests: its value at the save (empty: undefined) and the
+structures' uids - 65 of 65 VIs of NI's examples and vi.lib. It evaluates the conditions again when a
+value differs; without the records it never does, and a VI composed on Windows kept its Windows frame
+on an RT target. The composer writes both. Measured in LabVIEW 2026 with the WRONG frame stored as
+active: six structures (`==`, `!=`, `||`, `&&`, an undefined symbol, TARGET_BITNESS) ran the right
+frame with the records. A deploy to an RT target was not measured.
 
 **The Conditional Disable twin was checked the same day and is not affected.** The reader takes
 each frame's selector from its own condition (`commentSelInfoArray`), never from `activeDiag`.

@@ -10835,6 +10835,7 @@ class Composer:
         self.write_dotnet_links(lvin)
         self.write_clfn_links(bdhp, path_ref)
         self.write_script_links(bdhp)
+        self.write_symbol_links(lvin, bdhp)
         for rec in getattr(self, "xnode_vi", []):
             lvin.append(rec)
         for rec in getattr(self, "xnode_bd", []):
@@ -13734,46 +13735,95 @@ class Composer:
     TARGET_SYMBOLS = {"RUN_TIME_ENGINE": "False", "TARGET_TYPE": "Windows",
                       "TARGET_BITNESS": os.environ.get("LABVIEWMCP_TARGET_BITNESS", "32")}
 
-    def _cond_true(self, sel):
-        """Whether a Conditional Disable frame's condition holds on that target: `A==B`,
-        `A!=B`, joined by || and &&."""
-        def atom(a):
-            m = re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*(\S+?)\s*", a)
-            if not m:
-                return False
-            have = self.TARGET_SYMBOLS.get(m.group(1))
-            eq = have is not None and have.lower() == m.group(3).lower()
-            return eq if m.group(2) == "==" else not eq
-        return any(all(atom(a) for a in part.split("&&")) for part in sel.split("||"))
-
-    def _cond_expr(self, sel, el):
-        """' RUN_TIME_ENGINE==True ' -> an ExpressionInfo as LabVIEW writes it: the strings in
-        Tag0000, a prefix tree in activeDiag - an operator TreeElt (Tag0000 FF, two children,
-        activePlot FD for ==) then one leaf per string (activePlot = its index). Measured on an
-        AIXML-generated Conditional Disable Structure; other operators are refused."""
-        info = ET.Element("activeDiag", {"class": "ExpressionInfo"})
+    @staticmethod
+    def _cond_clauses(sel):
+        """A Conditional Disable frame's condition as ([(symbol, `==`|`!=`, value), ...], joint):
+        clauses joined by ONE operator, `||` or `&&` (None for a single clause). ([], None) for the
+        Default frame, None for anything else - a mix of both among them, whose precedence in
+        LabVIEW is not measured."""
         s = sel.strip()
         if s in ("Default", ""):
-            ET.SubElement(info, "Tag0000", {"elements": "0"})
-            ET.SubElement(info, "activeDiag", {"elements": "0"})
-            return info
-        # the operator is the root TreeElt's activePlot: FD for ==, FE for != (read off NI's
-        # Scale TDMS Data.vi, " TARGET_TYPE!=RT ")
-        m = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*(\S+)", s)
-        if not m:
-            raise Unsupported("Conditional Disable %s: condition %r is not composable yet" % (el.get("uid"), s))
-        strs = ET.SubElement(info, "Tag0000", {"elements": "2"})
-        for x in (m.group(1), m.group(3)):
+            return [], None
+        joints = set(re.findall(r"\|\||&&", s))
+        atoms = [re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*([^\s|&]+)\s*", a)
+                 for a in re.split(r"\|\||&&", s)]
+        if len(joints) > 1 or not all(atoms):
+            return None
+        return [m.groups() for m in atoms], (joints.pop() if joints else None)
+
+    def _cond_true(self, sel):
+        """Whether a Conditional Disable frame's condition holds on that target."""
+        clauses, joint = self._cond_clauses(sel) or ([], None)
+        # an undefined symbol equals nothing
+        holds = [(self.TARGET_SYMBOLS.get(n, "").lower() == v.lower()) == (op == "==") for n, op, v in clauses]
+        return bool(holds) and (all(holds) if joint == "&&" else any(holds))
+
+    def _cond_expr(self, sel, el):
+        """' RUN_TIME_ENGINE==True ' -> an ExpressionInfo as LabVIEW writes it: the strings, each
+        once, in Tag0000 and a binary tree in activeDiag. An element is (Tag0000 = its parent,
+        activeDiag = its left child, both hex, activeMarker = its right child, decimal, activePlot
+        = the operator, or a leaf's string): FD ==, FE !=, FB ||, FC &&. A further clause moves the
+        root to the end and becomes the new root's right child - read off NI's Conditional Disable
+        Structure.vi (four clauses) and Caraya's Runner Tests.vi, 2026-12-24."""
+        info = ET.Element("activeDiag", {"class": "ExpressionInfo"})
+        parsed = self._cond_clauses(sel)
+        if parsed is None:
+            raise Unsupported("Conditional Disable %s: condition %r is not composable yet - clauses "
+                              "SYMBOL==value or SYMBOL!=value, all joined by || or all by &&"
+                              % (el.get("uid"), sel.strip()))
+        clauses, joint = parsed
+        strings, tree = [], []
+
+        def leaf(text, parent):
+            if text not in strings:
+                strings.append(text)
+            return [parent, 0xFF, -1, strings.index(text)]
+
+        for name, op, value in clauses:
+            code = 0xFE if op == "!=" else 0xFD
+            if not tree:
+                tree += [[0xFF, 1, 2, code], leaf(name, 0), leaf(value, 0)]
+                continue
+            n = len(tree)
+            moved = [0] + tree[0][1:]
+            for child in moved[1:3]:
+                tree[child][0] = n
+            tree += [moved, [0, n + 2, n + 3, code], leaf(name, n + 1), leaf(value, n + 1)]
+            tree[0] = [0xFF, n, n + 1, 0xFC if joint == "&&" else 0xFB]
+        strs = ET.SubElement(info, "Tag0000", {"elements": str(len(strings))})
+        for x in strings:
             ET.SubElement(strs, "SL__arrayElement").text = x.encode("mac_roman").hex().upper()
-        tree = ET.SubElement(info, "activeDiag", {"elements": "3"})
-        op_plot = "FE" if m.group(2) == "!=" else "FD"
-        for tag0, ad, mk, plot in (("FF", "01", "2", op_plot), ("00", "FF", "-1", "00"), ("00", "FF", "-1", "01")):
-            t = ET.SubElement(tree, "SL__arrayElement", {"class": "TreeElt"})
-            ET.SubElement(t, "Tag0000").text = tag0
-            ET.SubElement(t, "activeDiag").text = ad
-            ET.SubElement(t, "activeMarker").text = mk
-            ET.SubElement(t, "activePlot").text = plot
+        elts = ET.SubElement(info, "activeDiag", {"elements": str(len(tree))})
+        for parent, left, right, plot in tree:
+            t = ET.SubElement(elts, "SL__arrayElement", {"class": "TreeElt"})
+            ET.SubElement(t, "Tag0000").text = "%02X" % parent
+            ET.SubElement(t, "activeDiag").text = "%02X" % left
+            ET.SubElement(t, "activeMarker").text = str(right)
+            ET.SubElement(t, "activePlot").text = "%02X" % plot
         return info
+
+    def write_symbol_links(self, lvin, bdhp):
+        """One V2CC in LIvi and one H2CC in LIbd per SYMBOL the Conditional Disable structures test:
+        the value activeDiag was chosen for (empty: undefined) and the structures' uids. LabVIEW
+        compares that value with the target's and evaluates the conditions again where it differs;
+        without the records it never does, and a VI composed for the desktop ran its Windows frame
+        on an RT target (issue #288). Read off 65 VIs of NI's examples and vi.lib, 2026-12-24."""
+        for symbol, nodes in getattr(self, "cond_symbols", {}).items():
+            for tag, holder, attrs in (
+                    ("V2CC", lvin, {}),
+                    ("H2CC", bdhp, {"VILinkLibVersion": "1", "VILinkFieldA": "0", "VILinkField4": "2",
+                                    "VILinkFieldB": "", "VILinkFieldC": "", "VILinkFieldD": "0",
+                                    "TypedLinkFlags": "0"})):
+                rec = ET.SubElement(holder, tag, {"LinkSaveFlag": "0", **attrs, "CCSymbolLinkBool": "1"})
+                ET.SubElement(ET.SubElement(rec, "LinkSaveQualName"), "String").text = symbol
+                ET.SubElement(rec, "LinkSavePathRef", {"Ident": "PTH0", "TpVal": "0", "ZeroFill": "True"})
+                if tag == "H2CC":
+                    ET.SubElement(rec, "TypeDesc", {"TypeID": "0"})
+                    ol = ET.SubElement(rec, "LinkOffsetList")
+                    for uid in sorted({int(n.get("uid")) for n in nodes}):
+                        ET.SubElement(ol, "Offset").text = "0x%04X" % uid
+                ET.SubElement(rec, "String").text = self.TARGET_SYMBOLS.get(symbol)
+                ET.SubElement(rec, "CCSymbolStr").text = symbol
 
     def add_disable(self, el):
         """Diagram Disable and Conditional Disable structures: a commentNode, built like a case
@@ -13821,6 +13871,9 @@ class Composer:
             if kind == "conditional":
                 e.remove(e.find("activeDiag"))
                 e.append(self._cond_expr(sel, el))
+                self.cond_symbols = getattr(self, "cond_symbols", {})
+                for symbol, _, _ in self._cond_clauses(sel)[0]:
+                    self.cond_symbols.setdefault(symbol, []).append(node)
             elif sel.strip() == "Enabled":
                 enabled = i
             info.append(e)
@@ -13835,8 +13888,9 @@ class Composer:
             # Default frame elsewhere is then "an empty condition" (NI's ex_InitTabControl.vi:
             # TARGET_TYPE==Windows first, Default second, defaultDiag 01)
             dflt = next((i for i, s in enumerate(sels) if s in ("Default", "")), 0)
-            # activeDiag is the frame that RUNS: LabVIEW does not evaluate the conditions on
-            # load, it takes this index (absent: 0). Measured: Default first and
+            # activeDiag is the frame that RUNS as long as the symbols keep the values recorded in
+            # write_symbol_links; LabVIEW evaluates the conditions again only where one differs
+            # (absent: 0). Measured before those records were written: Default first and
             # RUN_TIME_ENGINE==False second ran the Default frame until it was set; NI's Scale
             # TDMS Data.vi carries activeDiag 01 for its TARGET_TYPE!=RT frame. So the composer
             # evaluates them for the desktop target it writes for.
