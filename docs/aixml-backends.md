@@ -5292,3 +5292,6 @@ compose again.
 - **A class in an uninitialized shift register.** The `srtype` trailer named the type and not the class; it has
   `classes="A.lvclass|B.lvclass"` now, one name per `ref{UDClassInst}` in the type.
 - **A class inside a strict VI reference** (`ref{LV.VI}{function{...}}`) was not named by the reader at all.
+- **A library member beyond the caller's surroundings.** A `calllink` was followed for a bare name only. For a
+  member the owner is now looked for beside the linked file and up to five folders above it, and taken only when
+  it resolves to that same file.
