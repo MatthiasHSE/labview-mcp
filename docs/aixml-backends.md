@@ -5468,6 +5468,8 @@ compose again.
   the instance and the file that holds it - and the composer copies the instance out of that file, or refuses by name
   where it is gone. A call WITHOUT the line is a new Express VI with the template's defaults. This also opened the
   Simulate Signal examples, whose terminals exist only on the instance.
+- **Complex To Re/Im and To Polar of a waveform** answer waveforms of doubles; typing them from their input as a plain
+  number stopped the composer with `KeyError: 'MeasureData'`.
 - **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
   single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
   A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
