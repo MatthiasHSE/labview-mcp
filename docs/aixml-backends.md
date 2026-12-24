@@ -5475,3 +5475,8 @@ compose again.
 - **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
   single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
   A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
+- **A bound cluster or picture control lost its own default.** LabVIEW marks an instance with the version of the typedef
+  it was last brought up to (`<stamp>`, the type's `Flag1`) and says whether its value is the .ctl's
+  (`kSLHDefaultValueMatchesCtlVI`). The composer wrote no stamp and always "matches", so LabVIEW updated the control on
+  load and took the .ctl's value. The copy read back equal; only the value LabVIEW loads showed it. Constants kept
+  theirs, and so did controls bound to a .ctl of the file route, whose `Flag1` is 0.
