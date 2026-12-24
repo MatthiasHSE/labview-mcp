@@ -5,7 +5,8 @@ written: a wrong one is what a later node, tunnel or constant is then built on.
 """
 import argparse, collections, glob, json, os, re, sys
 
-NAMES = {"NumFloat64": "double", "NumFloat32": "single", "Boolean": "bool", "String": "string",
+NAMES = {"NumFloat64": "double", "NumFloat32": "single", "NumFloatExt": "extended", "NumComplex64": "complexsingle",
+         "NumComplex128": "complexdouble", "NumComplexExt": "complexextended", "Boolean": "bool", "String": "string", "Path": "path",
          **{"Num%sInt%d" % (u, b): "%sint%d" % (u.lower(), b) for u in ("", "U") for b in (8, 16, 32, 64)}}
 
 
@@ -16,6 +17,9 @@ def shape(tree, fields):
         return "array%s{%s}" % (".%d" % n if n > 1 else "", shape(fields(tree)[0], fields))
     if k == "Cluster": return "cluster{%s}" % ",".join(shape(f, fields) for f in fields(tree))
     if k == "TypeDef": return shape(fields(tree)[0], fields)
+    if k == "MeasureData": return {"TimeStamp": "timestamp", "Float64Waveform": "doublewaveform"}.get(tree.get("Flavor"), tree.get("Flavor"))
+    items = [e.text for e in tree.findall("EnumLabel")]
+    if items: return "%s{%s}" % (k[4:].lower(), ",".join(x.replace(",", "\\2C").replace(":", "\\3A") for x in items))
     return NAMES.get(k, k)
 
 
@@ -26,14 +30,16 @@ def main():
     import aixml2vi as A
     k, n = map(int, a.part.split("/")); exp = json.load(open(os.path.join(a.dir, "expected.json")))
     seen, wrong, first, refused = 0, collections.Counter(), {}, collections.Counter()
-    for name in sorted(exp)[k::n]:
-        c = A.Composer(A.OWN_PARTS); c.search_dirs = [a.dir]; c.caller_file = os.path.join(a.dir, name + ".vi")
-        try: c.compose(os.path.join(a.dir, name + ".xml"))
+    # a callee's wires are the program's (the net names are unique): c<height>_s<seed>_<n>.xml
+    files = [(re.sub(r"^c\d+_|_\d+$", "", os.path.basename(f)[:-4]), f) for g in ("s*.xml", "c?_s*.xml") for f in glob.glob(os.path.join(a.dir, g))]
+    for name, file in sorted(files)[k::n]:
+        c = A.Composer(A.OWN_PARTS); c.search_dirs = [a.dir]; c.caller_file = file[:-4] + ".vi"
+        try: c.compose(file)
         except A.Unsupported as e: refused[re.sub(r"\d+", "#", str(e))[:110]] += 1
         for net, want in exp[name]["types"].items():
             got = c.net_type.get(net)
             if got is None: continue
-            seen += 1; want = re.sub(r"\.([A-Z]|[me]\d)\b", "", want); got = shape(got, A.fields)
+            seen += 1; want = re.sub(r"(int\d+\{[^}]*\})|\.[A-Za-z]\w*(?=[,}])", lambda m: m.group(1) or "", want); got = shape(got, A.fields)
             if got != want:
                 key = "%-28s %s, not %s" % (exp[name]["makers"].get(net, "tunnel, constant or control"), got, want)
                 wrong[key] += 1; first.setdefault(key, "%s net %s" % (name, net))
