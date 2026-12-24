@@ -32,6 +32,8 @@ def save(d, name, v):
 def pick(a):
     ex = os.path.join(os.path.normpath(a.root), "examples")   # LabVIEW opens no path with a forward slash
     for t in "AB": shutil.copytree(ex, os.path.join(a.dir, t), dirs_exist_ok=True)
+    for t in "AB":
+        for f in glob.glob(os.path.join(a.dir, t, "**", "*"), recursive=True): os.chmod(f, 0o666)   # some ship read-only
     vis = sorted(p[len(ex) + 1:] for p in glob.glob(os.path.join(ex, "**", "*.vi"), recursive=True) if not SKIP.search(p[len(ex):]))
     save(a.dir, "vis.json", {"nc_%05d" % i: p for i, p in enumerate(vis)}); print("%d VIs" % len(vis))
 
