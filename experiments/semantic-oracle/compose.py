@@ -64,6 +64,8 @@ def main():
         p.stdin.write(json.dumps({"id": 1, "script": os.path.join(s, script), "argv": [src, dst, *more]}) + "\n"); p.stdin.flush()
         line = p.stdout.readline()
         r = json.loads(line) if line else {"exit": -1, "stderr": "worker ended"}
+        if r.get("recycle") or not line:        # this worker ends itself after that answer
+            p.stdin.close(); p.wait(); workers[k] = None
         for x in r.get("stdout", "").splitlines():
             if x.startswith("typedef"): bound[x.split(" ")[0] + (" " + x.split("|")[-1] if "Not" in x.split(" ")[0] else "")] += 1
         return os.path.basename(src if script[0] == "a" else dst)[:-4], r["exit"], r.get("stderr", "").strip()[-600:]

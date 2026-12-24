@@ -1172,6 +1172,14 @@ the load-time repairs went **19 -> 0**, LabVIEW's save keeping all 9 changed tab
   by agents the same day (`C:\temp\UserHints1`, a producer/consumer with a user event and a
   timeout) then composed with no generic wire, and its five VIs loaded with **23 -> 0** repairs
   against the tables of the morning, LabVIEW's save keeping all 6 changed tables.
+- **Constants and nodes the tables did not know** (2026-12-24, mixed programs of
+  `experiments/semantic-oracle` composed, loaded and saved as copies by LabVIEW 2026, each repaired
+  fan-out read back). An array, enum, time stamp, map or set constant starts its wire at the middle
+  of its value part (107 wires, none elsewhere); sequence tunnels (`seqTun`), map and set nodes, the
+  In Place nodes, Interleave, Decimate and Insert Into Array sit on the base rule. The same 29
+  VIs, 3 072 wires, hold 153 three-ended placeholder tables composed before and 31 after. Still
+  generic: a fan-out with a sink left of its source, and `Scan From String`, whose terminals were
+  measured at two offsets. `ComposerFanoutHotpointTests`.
 - The layout step of `lvai_generate_vi` runs `CleanUpWire` on every wire and saves, so the tables
   in a DELIVERED VI are LabVIEW's; what the router changes there is what LabVIEW meets when it
   loads the composed file before the layout - repairs, and the risk that comes with them.
@@ -2939,8 +2947,7 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- (read and composed since 2026-12-24, with all clauses joined by `||` or all by `&&`; a mix is still
-  refused) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, a mix of `||` and `&&` included) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -5427,3 +5434,70 @@ compose again.
 - **A dynamic dispatch call** was written without the marks LabVIEW saves: 0x80 on the node and 0x1000 on each terminal
   the callee's pane has dynamic, in all 48 such calls read from NI's examples. The VI loaded executable, but LabVIEW
   logged `Did not find dynamic input terminal` and repaired it.
+- **`Index Array` on an array of three or more dimensions** was refused. The terminals run as on a 2D array; the index
+  flags are `0x200000` for the first dimension, `0x400000` for the last, neither between. Cell, line, column, depth and
+  page of a 3D and two cuts of a 4D array ran right. Two silent errors went with it: `index (col)` written before
+  `index (row)` read the transposed cell, and an index declared other than it is wired ran with another value - LabVIEW
+  enables an index by its WIRE, a group with none wired repeats the group before it. The second is refused by name.
+- **Sine and other maths on a WAVEFORM** composed a VI LabVIEW called broken: "Polymorphic terminal cannot accept this
+  data type". Trigonometric, hyperbolic and inverse functions, `Sinc`, `Power Of X`, `Logarithm Base X`, `Not`,
+  `Max & Min` and `Quotient & Remainder` take none; the orderings and `Compound Arithmetic` take one beside a number,
+  not two. They are refused by name now (`NO_WAVEFORM`, `ONE_WAVEFORM`). Exponential, the one-input logarithms, Square
+  Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
+- **A queue of ARRAYS** handed its elements out of `Flush Queue`, `Release Queue` and `Get Queue Status` as an array of
+  arrays, which LabVIEW does not have; they come in one-field clusters. Run in LabVIEW.
+- **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
+  refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
+  (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
+- **A `Call` of a polymorphic VI without `instance`** was refused as `has no input 'X' on its pane (has: )`. The refusal
+  names the attribute and lists the instances, spelled as `instance=` takes them.
+- **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
+  Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
+- **A Conditional Disable condition that mixes `||` and `&&`**, or has parentheses, was refused because the precedence
+  was not measured. LabVIEW parsed eight texts itself (the `Conditions` property): `&&` binds tighter, both join from
+  the left. The composer writes the same trees; the reader puts parentheses only where they are needed.
+- **An error case whose Default is frame 0** read as `selector=""` there: LabVIEW never writes `SelectDefaultCase` 00, and
+  the rule "absent means frame 0" left error clusters out. Single codes without a `No Error` frame are recognised as
+  codes, too. NI's Simple TCP client and server came out broken by it.
+- **A library member whose `.lvlib` lies in a subfolder** was written as a loose VI, silently but for a NOTE, and its
+  callers lost it (`SubVI is missing`). It stays a member where an item of the library names this very file; LabVIEW
+  counts an item's URL from the library FILE, so `../X.vi` lies beside it.
+- **An Express VI lost its configuration, in silence.** It is a VI of its own inside the caller (block `VINS`, linked as
+  `Instance:<n>`); the copy called the template in `vi.lib` instead. Measured in LabVIEW 2026: NI's Scaling and Mapping
+  example gives 93.98 dB for 1 Pa, its copy gave 1. The reader now writes `<?lvmcp express uid= id= from=?>` - the hash of
+  the instance and the file that holds it - and the composer copies the instance out of that file, or refuses by name
+  where it is gone. A call WITHOUT the line is a new Express VI with the template's defaults. This also opened the
+  Simulate Signal examples, whose terminals exist only on the instance.
+- **Complex To Re/Im and To Polar of a waveform** answer waveforms of doubles; typing them from their input as a plain
+  number stopped the composer with `KeyError: 'MeasureData'`.
+- **A visible graph of dynamic data came back HIDDEN**: its part was cut from a hidden one (so were two waveform
+  controls'), and nothing cleared the donor's state. `visible` and `disabled` come from the document alone now.
+- **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
+  single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
+  A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
+- **A `Bundle` without a cluster, fed by a subVI output that is a typedef**, was refused as `no field 'element'`: the type
+  inside the typedef kept the terminal's name, and it was taken for the field's. The element is unnamed now.
+- **A line break in a description doubled**: LabVIEW stores CR LF, and the composer wrote the CR raw into the XML, where
+  the next parser turns it into a second LF. It is written as `&#x0D;` now.
+- **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
+  names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
+  a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+- **An unwired input that LabVIEW saved with terminal flag 0x4000** (`error in` of a Destroy User Event) was read as an
+  OUTPUT. A terminal of such a flag that nothing drives is an input now.
+- **A property inherited from a class whose link is in the old form** was refused as "no property": a class file of
+  LabVIEW 2019 or older names its parent only in `NI.LVClass.ParentClassLinkInfo`. The resolver follows that path now
+  (`External Launch` of DQMH's Cloneable Module Admin, 7 VIs).
+- **Start Asynchronous Call of a VI that takes a class object** was refused, because `type=` says `UDClassInst` and not
+  which class. The strictly typed refnum wired into `reference` knows it, and the pane is taken from there: every DQMH
+  module's Start Module.vi.
+- **A registration made again inside an event frame** lost both its wires, and the copy was refused ("the registration
+  refnum wired in is not typed"): each frame has its own pair of dynamic event terminals, which NI's AIXML cannot name.
+  The reader writes `<?lvmcp dynframe uid="<frame>" in="<net>" out="<net>"?>` after `</VI>`: `in` is what the left one
+  gives inside the frame, `out` what the right one takes. All seven DQMH API testers do it.
+- **An event registered from a cluster's field** is named by the FIELD (`Unbundle By Name` -> Register For Events), where
+  the composer named it by its payload, `Calibrate DAQ Argument`, or `#5` where that is a typedef: "no registration
+  carries the user event". Field and datatype label are found through tunnels too, also for Create User Event.
+- **An Event Data Node reading a field INSIDE a payload's cluster** was read as the bare field name and refused as "no
+  field". It is written by its path now, `Settings.Signal Type`, as on Unbundle By Name; a bare name still composes
+  where only one field has it.

@@ -46,4 +46,4 @@ object passed through nested For Loops, at random. ONE clean load proves nothing
 
 Not modelled: DQMH, network streams, timed loops, XNodes, NaN to integer.
 The topic files model queues, notifiers, events, references, typedefs, disable, in-place and map/set
-structures, waveforms, variants, complex and extended numbers; each names its own gaps: Build Set, waveform In Place pairs and compound disable conditions among them.
+structures, waveforms, variants, complex and extended numbers; each names its own gaps: waveform In Place pairs among them.

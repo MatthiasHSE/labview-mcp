@@ -14,6 +14,7 @@ between them. What it does not read yet is written as an XML comment naming the 
 so nothing is dropped in silence.
 """
 import copy
+import hashlib
 import html
 import json
 import math
@@ -744,21 +745,7 @@ def binary_link_records(data):
     return out
 
 
-def _path_components(b):
-    """A flattened PTH0 path -> (type, [components]): type 0 absolute (an anchor such as `<vilib>`
-    first), 1 relative to the caller FILE with "" for each level up. None if it is not one."""
-    if len(b) < 12 or b[:4] != b"PTH0":
-        return None
-    kind, count = struct.unpack(">HH", b[8:12])
-    comps, i = [], 12
-    for _ in range(count):
-        if i >= len(b):
-            return None
-        n = b[i]
-        comps.append(b[i + 1:i + 1 + n].decode("mac_roman", "replace"))
-        i += 1 + n
-    return kind, comps
-
+_path_components = lvheap.path_components
 
 _RESOLVER = None
 _CALLEE_SLOTS = {}
@@ -1460,7 +1447,7 @@ NODE_READERS = {"nMux": "nmux", "mux": "mux", "demux": "demux", "aIndx": "aindx"
                 "decimate": "decimate", "xNode": "xnode", "extFunc": "extfunc", "Class0183": "pythonnode",
                 "Class0193": "matlabnode", "mergeSignal": "mergesignals",
                 "sharedVariable": "sharedvariable", "constructorNode": "constructornode",
-                "eventRegCallback": "eventregcallback", "Class018B": "buildmap",
+                "eventRegCallback": "eventregcallback", "Class018B": "buildmap", "Class0189": "buildset",
                 "xDataNode": "xdatanode"}
 CA_OPS ={0: "Add", 1: "Multiply", 2: "AND", 3: "OR", 4: "XOR"}
 # a bDFixed constant's `cnst` code -> its AIXML FixedConst name (the composer's own table, reversed)
@@ -1523,25 +1510,21 @@ def names_for(cls, n):
 def condition_text(strings, tree):
     """A Conditional Disable frame's condition as text, from its ExpressionInfo's strings and
     (left child hex, right child decimal, operator) elements - the tree aixml2vi's _cond_expr
-    writes. None for one it does not know, and for || and && in ONE condition, which the composer
-    does not write."""
-    joints = set()
-
+    writes. None for one it does not know. && binds tighter than || and each joins from the left,
+    so an operand is put in parentheses where the text would be read as another tree."""
     def text(i):
         left, right, plot = tree[i]
         code = int(plot or "0", 16)
         if int(right or 0) < 0:
-            return strings[code]
-        op = {0xFB: "||", 0xFC: "&&", 0xFD: "==", 0xFE: "!="}[code]
-        if code in (0xFB, 0xFC):
-            joints.add(op)
-        return text(int(left or "0", 16)) + op + text(int(right))
+            return strings[code], 4
+        op, rank = {0xFB: ("||", 1), 0xFC: ("&&", 2), 0xFD: ("==", 3), 0xFE: ("!=", 3)}[code]
+        (a, ra), (b, rb) = text(int(left or "0", 16)), text(int(right))
+        return ("(%s)" % a if ra < rank else a) + op + ("(%s)" % b if rb <= rank else b), rank
 
     try:
-        out = text(0)
+        return text(0)[0]
     except (KeyError, IndexError, ValueError, RecursionError):
         return None
-    return out if len(joints) < 2 else None
 
 
 class _Owners(dict):
@@ -1590,6 +1573,8 @@ class Reader:
                 self.prim_name.setdefault(row[0], name)
         self.out = ET.Element("VI")
         self.term_owner = _Owners()    # heap term uid -> (aixml element, terminal name, is_sink)
+        self.dyn_frame_terms, self.dyn_frame_nets = {}, {}
+        self.soft_inputs = set()       # the SOFT_SINK terminals that are inputs by their DCO
         self.notes = []
         # the libraries the VI itself belongs to (LIBN), outermost first: a link record saved
         # RELATIVE to them (LinkSaveFlag 2) names its target without them
@@ -1609,6 +1594,7 @@ class Reader:
             read_files_at_once(sorted({f for f in (self._checked_callee(p) for p in self.call_paths.values())
                                        if f and newer_than(f, vi_path) and _file_key(f) not in _CALLEE_PANES}),
                                callee_pane)
+        self.express_ids, self.express_calls = {}, {}
         self.instance_names = self._express_instances()
         self.prop_items = {}     # property node uid -> its items' code paths, in field order
         self.diags = []         # every diagram walked, for wiring
@@ -1764,6 +1750,7 @@ class Reader:
             if not f:
                 continue
             data = open(os.path.join(self.b.dir, f), "rb").read()
+            self.express_ids[nm] = hashlib.sha1(data).hexdigest()[:16]   # dropped again for a malleable one
             m = re.search(rb"Ex_Inst_[^\x00-\x1f]{1,120}?\.vi", data)
             if m:
                 out[nm] = m.group(0).decode("mac_roman", "replace")
@@ -1791,6 +1778,7 @@ class Reader:
             if found:
                 out[nm] = found
                 continue
+            del self.express_ids[nm]
             vim = self._malleable_source(data)
             if vim:
                 out[nm] = vim
@@ -2122,6 +2110,11 @@ class Reader:
         for d in self.diags:
             self.wire(d)
         self._name_sourceless()
+        for tu in self.soft_inputs:
+            # no wire decided it, so the DCO does: a DQMH module's Destroy User Event had its unwired
+            # `error in` among the outputs (2026-12-24)
+            if not self.term_net.get(tu) and self.term_owner.get(tu) not in (None, IGNORED):
+                self.term_owner[tu] = self.term_owner[tu][:2] + (True,)
         if getattr(self, "event_timeouts", None):
             wired = {t.get("uid") for d in self.diags for sig in (d.find("signalList") if d.find("signalList") is not None else [])
                      for t in sig.find("termList")}
@@ -2573,6 +2566,8 @@ class Reader:
             if int(term.findtext("objFlags") or 0) & SOFT_SINK:
                 self.soft_sinks = getattr(self, "soft_sinks", set())
                 self.soft_sinks.add(term.get("uid"))
+                if not self._is_out(term):
+                    self.soft_inputs.add(term.get("uid"))
         return el
 
     def pythonnode(self, node, parent_uid):
@@ -2607,6 +2602,15 @@ class Reader:
             else:
                 self.term_owner[t.get("uid")] = (el, "key" if k % 2 == 0 else "value", True)
                 k += 1
+        return el
+
+    def buildset(self, node, parent_uid):
+        """BUILD SET (Class0189): out `set`, one `element` per input (Remove Duplicates From 1D
+        Array.vim, 2026-12-24)."""
+        el = self._node_el(node, parent_uid, "Build Set")
+        for t in node.find("termList"):
+            out = self._is_out(t)
+            self.term_owner[t.get("uid")] = (el, "set" if out else "element", not out)
         return el
 
     def eventregcallback(self, node, parent_uid):
@@ -3147,7 +3151,10 @@ class Reader:
             self.notes.append("call node %s: no link record names it" % node.get("uid"))
             target = "?"
         elif target.startswith("Instance:") and target[len("Instance:"):] in self.instance_names:
-            target = self.instance_names[target[len("Instance:"):]]    # an Express VI
+            inst = target[len("Instance:"):]
+            if inst in self.express_ids:
+                self.express_calls[node.get("uid")] = self.express_ids[inst]
+            target = self.instance_names[inst]    # an Express VI
         if recs.get("PUPV") and recs.get("IUVI"):
             # a polymorphic call: NI writes the polymorphic VI as target, the instance it
             # adapted to as instance, and adapt="true" - but ONLY where the instance is chosen
@@ -3699,9 +3706,13 @@ class Reader:
                     # off the structure again, as LabVIEW code passes it on (2026-12-13)
                     self.dyn_out_terms = getattr(self, "dyn_out_terms", {})
                     self.dyn_out_terms[term.get("uid")] = el
-                for ts in frame_srn_terms:
+                for i, ts in enumerate(frame_srn_terms):
                     for t in ts.get(d.get("uid"), []):
                         self.term_owner[t.get("uid")] = IGNORED
+                        # inside a frame the left one gives the registration and the right one takes the
+                        # next, which NI's export drops too (`dynframe` after </VI>, 2026-12-24)
+                        self.dyn_frame_terms[t.get("uid")] = (
+                            frame_els[i], "out" if int(d.findtext("objFlags") or 0) & 1 else "in")
                 continue
             if dc == "eventTimeOut":
                 # the TIMEOUT input. NI's export carries no attribute for it (154 of 154 Event
@@ -3753,7 +3764,7 @@ class Reader:
         # INT_MAX somewhere: "No Error" is INT_MIN..INT_MIN, "Error .." INT_MIN..INT_MAX open at
         # both ends, "Error 1..5" a closed range, "Error 6, 10, 20" three single codes with the
         # prefix written ONCE (Case Structure - Selector Data Types.vi)
-        on_code = any(int(r.findtext(k) or 0) in (INT_MIN, INT_MAX) for r in ranges for k in ("start", "end"))
+        on_code = any(int(r.findtext(k) or 0) not in (0, 1) for r in ranges for k in ("start", "end"))
         code_items = {}
         for r in ranges:
             di = int(r.findtext("diagramIdx") or 0)
@@ -3816,6 +3827,10 @@ class Reader:
             # NI's Simple Dual Mode Thermometer Facade.vi has none, NI's export calls its frame 0
             # "Default", and read as "no default" the string case composed without one and broke
             # the VI (2026-10-11)
+            dflt = "00"
+        elif dflt is None and st == "Cluster" and on_code and not items.get(0):
+            # an ERROR case the same way, where frame 0 has no code of its own: `Default`, `Error 62,
+            # 64, 66` in NI's Simple TCP - Client.vi read as an empty selector (2026-12-24)
             dflt = "00"
         if dflt:
             try:
@@ -4447,6 +4462,8 @@ class Reader:
             if int(t.findtext("objFlags") or 0) & SOFT_SINK:
                 self.soft_sinks = getattr(self, "soft_sinks", set())
                 self.soft_sinks.add(t.get("uid"))
+                if tsink:
+                    self.soft_inputs.add(t.get("uid"))
         if cls == "cpdArith":
             # the operation is objFlags 0x70000 only - 0x80000 is set beside it (0x90000 is a
             # Multiply), exactly the mask the composer writes
@@ -4941,6 +4958,14 @@ class Reader:
                 elif idx is not None and idx.strip().isdigit() and int(idx) < len(elems) and elems[int(idx)] in same:
                     nm = self._field_name(elems[int(idx)])
             nm = nm or "?"
+            # a field INSIDE a cluster of the payload, by its path as on Unbundle By Name: its bare name
+            # said nothing about where it sits, and the composer had "no field" (DQMH's Test Settings
+            # Editor API.vi, Settings.Signal Type, 2026-12-24)
+            i = (t.findtext("dco/i") or "").strip()
+            if agg is not None and i.isdigit():
+                paths = aixml2vi.field_paths(agg)
+                if int(i) < len(paths) and paths[int(i)][0].endswith("." + nm):
+                    nm = paths[int(i)][0]
             fields.append(nm)
             self.term_owner[t.get("uid")] = (el, nm, flt)
         el.set("fields", ",".join(escape(x) for x in fields))
@@ -5153,6 +5178,13 @@ class Reader:
             if any(e is None for e in ends):
                 self.notes.append("signal %s touches an unread terminal" % sig.get("uid"))
                 continue
+            dyn_ends = [self.dyn_frame_terms[t.get("uid")] for t in sig.find("termList")
+                        if t.get("uid") in self.dyn_frame_terms]
+            if dyn_ends and not ends:
+                # the registration passed straight through a frame: both ends are the structure's own
+                for fr, side in dyn_ends:
+                    self.dyn_frame_nets.setdefault(fr.get("uid"), {})[side] = "%s.dynframe" % fr.get("uid")
+                continue
             srcs = [e for e in ends if not e[2]]
             if len(srcs) > 1:
                 # inputs flagged SOFT_SINK instead of SINK: the one end without it is the source
@@ -5203,6 +5235,9 @@ class Reader:
                 self._add(src_el, "outputs", src_term, net)
             for tu in sig.find("termList"):
                 self.term_net[tu.get("uid")] = net
+                if tu.get("uid") in self.dyn_frame_terms:
+                    fr, side = self.dyn_frame_terms[tu.get("uid")]
+                    self.dyn_frame_nets.setdefault(fr.get("uid"), {})[side] = net
                 st = getattr(self, "dyn_terms", {}).get(tu.get("uid"))
                 if st is not None:
                     self.dyn_nets = getattr(self, "dyn_nets", {})
@@ -5250,6 +5285,9 @@ class Reader:
                     self._add(el, "inputs", term, net)
             for tu in sig.find("termList"):
                 self.term_net[tu.get("uid")] = net
+                if tu.get("uid") in self.dyn_frame_terms:
+                    fr, side = self.dyn_frame_terms[tu.get("uid")]
+                    self.dyn_frame_nets.setdefault(fr.get("uid"), {})[side] = net
                 st = getattr(self, "dyn_out_terms", {}).get(tu.get("uid"))
                 if st is not None:
                     self.dyn_out_nets = getattr(self, "dyn_out_nets", {})
@@ -5483,6 +5521,11 @@ def main(argv):
         if lp and lp[1]:
             text += '\n<?lvmcp calllink uid="%s" tp="%d" path="%s"?>' % (
                 el.get("uid"), lp[0], html.escape("|".join(lp[1]), quote=True))
+    for uid, digest in getattr(reader, "express_calls", {}).items():
+        # an EXPRESS VI's CONFIGURATION is a VI of its own inside the caller (VINS), far too big for a
+        # document: named by the file that holds it and by its content. Without this the copy called
+        # the unconfigured template - a logarithmic scaling came back as "linear, times 1" (2026-12-24)
+        text += '\n<?lvmcp express uid="%s" id="%s" from="%s"?>' % (uid, digest, html.escape(os.path.abspath(reader.vi_path or ""), quote=True))
     if getattr(reader, "xcontrol_fp", None):
         # which XControl each xControl object is: the front panel's XCXI link names its objects
         xctl_of = {}
@@ -5525,6 +5568,11 @@ def main(argv):
         # the net the RIGHT dynamic event terminal drives - sourceless in AIXML, named after its
         # first consumer; the composer makes that terminal its source again
         text += '\n<?lvmcp dynout uid="%s" net="%s"?>' % (uid, html.escape(net, quote=True))
+    for uid, nets in sorted(reader.dyn_frame_nets.items()):
+        # the two dynamic event terminals INSIDE a frame: the registration it reads, and the one it hands
+        # on - a re-registration, as in every DQMH API tester
+        text += '\n<?lvmcp dynframe uid="%s" in="%s" out="%s"?>' % (
+            uid, *(html.escape(nets.get(k, ""), quote=True) for k in ("in", "out")))
     for el, types in getattr(reader, "script_types", []):
         # a script node's OUTPUT types, which its code does not declare
         if el.get("uid"):

@@ -425,4 +425,114 @@ public sealed class ComposerEditRouteTests
         Assert.Equal(0x80, (int)node.Element("objFlags")! & 0x80);
         Assert.Contains(node.Element("termList")!.Elements(), t => ((int?)t.Element("dco")!.Element("objFlags") & 0x1000) == 0x1000);
     }
+
+    [Fact]
+    public async Task An_error_case_whose_default_is_its_first_frame_keeps_it()
+    {
+        if (AixmlComposer.Locate(out _) is not { } setup) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var xml = tree.PathOf("probe.xml");
+        await File.WriteAllTextAsync(xml, $"""
+            <VI _name="Probe.vi" description="Default first.">
+              <Constant type="{"cluster{bool.status,int32.code,string.source}"}" value="[true,7,]" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Structure _name="Case Structure" uid="4210" uid_parent="root" selectin="4201.v">
+                <CaseFrame selector="Default" uid="4220" uid_parent="4210" selectout=""/>
+                <CaseFrame selector="Error 62\2C 64" uid="4221" uid_parent="4210" selectout=""/>
+              </Structure>
+            </VI>
+            """);
+        var bundle = tree.PathOf("bundle");
+        var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
+            [xml, tree.PathOf("Probe.vi"), "--keep", bundle], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+        // LabVIEW never writes SelectDefaultCase 00: absent means frame 0
+        var heap = Path.Combine(bundle, "Probe_BDHb.xml");
+        var text = File.ReadAllText(heap);
+        Assert.Contains("<SelectDefaultCase>00</SelectDefaultCase>", text);
+        File.WriteAllText(heap, text.Replace("<SelectDefaultCase>00</SelectDefaultCase>", ""));
+        var back = tree.PathOf("back.xml");
+        run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "vi2aixml.py"),
+            [Path.Combine(bundle, "Probe.xml"), back], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+        Assert.Equal(["Default", @"Error 62\2C 64"], XDocument.Load(back).Descendants("CaseFrame").Select(f => f.Attribute("selector")!.Value));
+    }
+
+    [Fact]
+    public async Task A_member_whose_library_lies_in_a_subfolder_stays_a_member()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        Directory.CreateDirectory(tree.PathOf("support"));
+        File.WriteAllText(tree.PathOf("support/Queue.lvlib"), """
+            <?xml version='1.0' encoding='UTF-8'?>
+            <Library LVVersion="26008000">
+              <Item Name="probe.vi" Type="VI" URL="../../probe.vi"/>
+            </Library>
+            """);
+        var xml = tree.PathOf("probe.xml");
+        await File.WriteAllTextAsync(xml, """
+            <VI _name="Queue.lvlib\3Aprobe.vi" description="Member."><Control _name="a" type="double" value="0" uid="4201" uid_parent="root" outputs="value:"/></VI>
+            """);
+        var tools = new AixmlTools();
+        var composed = await tools.ConvertAixmlToViAsync(xml, tree.PathOf("probe.vi"), checkExecutable: false);
+        Assert.True(Res.Int(composed, "errorCode") == 0, Res.Str(composed, "errorMessage"));
+        Assert.True(File.ReadAllBytes(tree.PathOf("probe.vi")).AsSpan().IndexOf("LIBN"u8) >= 0, "the library membership is lost");
+    }
+
+    [Fact]
+    public async Task A_control_without_a_description_does_not_get_its_parts_donors()
+    {
+        if (AixmlComposer.Locate(out _) is not { } setup) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var xml = tree.PathOf("probe.xml");
+        await File.WriteAllTextAsync(xml, """
+            <VI _name="Probe.vi" description="Knobs.">
+              <Control _name="bare" type="double" value="0" uid="4201" uid_parent="root" outputs="value:"/>
+              <Control _name="told" type="double" value="0" description="Mine" uid="4202" uid_parent="root" outputs="value:"/>
+            </VI>
+            <?lvmcp fpclass uid="4201" class="stdKnob" rsrc="21732"?>
+            <?lvmcp fpclass uid="4202" class="stdKnob" rsrc="21732"?>
+            """);
+        var bundle = tree.PathOf("bundle");
+        var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
+            [xml, tree.PathOf("Probe.vi"), "--keep", bundle], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+        var back = tree.PathOf("back.xml");
+        run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "vi2aixml.py"),
+            [Path.Combine(bundle, "Probe.xml"), back], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+        Assert.Contains("stdKnob", File.ReadAllText(Path.Combine(bundle, "Probe_FPHb.xml")));
+        Assert.Equal([null, "Mine"], XDocument.Load(back).Descendants("Control").Select(c => c.Attribute("description")?.Value));
+    }
+
+    [Fact]
+    public async Task Complex_To_Re_Im_of_a_waveform_answers_real_waveforms()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Waveform.">
+              <Control _name="w" type="complexdoublewaveform" value="" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Node _name="Complex To Re/Im" uid="4202" uid_parent="root" inputs="x + iy:4201.v" outputs="x:4202.x,y:4202.y"/>
+              <Node _name="Build Array" uid="4203" uid_parent="root" inputs="element:4202.x,element:4202.y" outputs="appended array:4203.a"/>
+              <Indicator _name="both" type="array{doublewaveform}" value="[]" uid="4204" uid_parent="root" inputs="value:4203.a"/>
+            </VI>
+            """);
+        Assert.Equal("4203.appended array", vi.Descendants("Indicator").Single().Attribute("inputs")!.Value.Split(':')[1]);
+    }
+
+    [Fact]
+    public async Task A_graph_of_dynamic_data_is_visible()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Graph.">
+              <Indicator _name="shown" type="dynamicdata" style="graph21703" value="" uid="4201" uid_parent="root" inputs="value:"/>
+              <Indicator _name="gone" type="dynamicdata" style="graph21703" visible="false" value="" uid="4202" uid_parent="root" inputs="value:"/>
+            </VI>
+            """);
+        Assert.Equal([("shown", null), ("gone", "false")], vi.Descendants("Indicator")
+            .Select(i => (i.Attribute("_name")!.Value, i.Attribute("visible")?.Value)).OrderByDescending(i => i.Item1));
+    }
 }
