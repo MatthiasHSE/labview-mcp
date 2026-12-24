@@ -164,7 +164,12 @@ internal static class SymbolicUids
 
         foreach (var element in document.Descendants())
             foreach (var attribute in element.Attributes())
-                attribute.Value = Substitute(attribute.Name.LocalName, attribute.Value, map);
+            {
+                // a Node's _id is the uid of its In Place partner (issue #291); a Tunnel's is a direction
+                var name = attribute.Name.LocalName == "_id" && element.Name.LocalName == "Node"
+                    ? "uid" : attribute.Name.LocalName;
+                attribute.Value = Substitute(name, attribute.Value, map);
+            }
 
         var target = RewrittenPath(aixmlPath);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);

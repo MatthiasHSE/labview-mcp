@@ -2612,7 +2612,7 @@ only on what cannot be repaired. The line between the two is *do we know what th
 
 | fault | repaired? | why |
 |---|---|---|
-| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along | the number is ours to choose and no wire refers to it |
+| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along, as is the `_id` of an In Place border node's right half (issue #291) | the number is ours to choose and no wire refers to it |
 | a duplicate `uid` **nothing is nested inside** | **yes** - one gets a free number | with no `uid_parent` pointing at it there is nothing to disambiguate |
 | a duplicate `uid` something IS nested inside | no | two candidates carry the same number, so which one the child belongs to is unknowable; renumbering either would silently move it |
 | a **dangling `uid_parent`** | **never** | we do not know which structure was meant, and putting the element on `root` is EXACTLY what LabVIEW already does silently. Repairing it that way would convert a reported fault into a hidden one |
