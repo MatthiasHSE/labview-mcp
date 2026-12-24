@@ -5007,6 +5007,8 @@ carried a wrong type; composed with the fix, LabVIEW ran the programs and answer
   outputs follow the wired collection. `value` was a variant or a double, and `Unbundle By Name` on it was refused.
 - **`Get Variant Attribute`** has two forms on one part: with `name` wired it answers `value` (the default's type, a
   variant without one) and `found`, without it `values` and `names`. `value` was no known terminal.
+- **`cond=` on a loop's output tunnel** is composed on a concatenating (`mode="concat"`) and a last-value tunnel (no
+  `mode`) too, not only on an indexing one.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
