@@ -67,6 +67,7 @@ def run_pass(a):
             procs.append(p)
         p.stdin.write(json.dumps({"id": 1, "script": os.path.join(s, script), "argv": list(argv)}) + "\n"); p.stdin.flush()
         line = p.stdout.readline(); r = json.loads(line) if line else {"exit": -1, "stderr": "worker ended"}
+        if r.get("stale"): raise SystemExit("the scripts changed during the pass: give it a copy with --scripts")
         if r.get("recycle") and p.poll() is None: p.stdin.close(); local.p = None
         return r["exit"], r.get("stderr", "").strip()[-900:]
 
@@ -93,13 +94,15 @@ def run_pass(a):
             try: n = todo.pop()
             except IndexError: return
             try: res[n] = one(n)
+            except SystemExit as ex: print(ex, flush=True); todo.clear(); return
             except Exception as ex: res[n] = {"stage": "harness", "why": repr(ex)}
             if len(res) % 100 == 0: print(len(res), "of", total, flush=True)
     ts = [threading.Thread(target=drain) for _ in range(a.jobs)]
     for t in ts: t.start()
     for t in ts: t.join()
     for p in procs:
-        if p.poll() is None: p.stdin.close()
+        try: p.stdin.close()
+        except OSError: pass      # it ended by itself
     save(d, "result-%s.json" % a.name, dict(sorted(res.items()))); rank(a)
 
 
