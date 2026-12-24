@@ -1525,6 +1525,12 @@ as `fileRouteRefused`):
 (A sixth reason, `backend` - the request not on the pylabview backend - went with the grpc route
 on 2026-12-21.)
 
+**A typedef that IS a map or a set composes here too** (issue #293, 2026-12-24): its raw descriptor
+sits nested in the TypeDef, got no sidecar file and ended the rebuild in a Python traceback. The
+reader left the same nesting undecoded, so a control bound to one read `?TypeDef` and
+`lvai_generate_vi` answered `typeKept: false`. LabVIEW 2026 loaded a composed `map{string,double}`
+and `set{string}` and bound a control to each.
+
 Where LabVIEW places the control on the `.ctl`'s panel depends on how it was pasted. The
 composer's position is kept, which is cosmetic. Test: `TypedefFileRouteTests`, against LabVIEW's
 saves in `tests/LabVIEWMCP.Tests/Fixtures/typedef-file`.
