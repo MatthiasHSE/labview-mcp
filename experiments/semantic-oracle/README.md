@@ -31,6 +31,8 @@ Generate into a FRESH directory, a stale callee is a false refusal. Not modelled
 arguments, reentrancy, an error other than none, strict, nested or library typedefs, a number into an
 enum terminal, malleable VIs. A callee's terminals all stand on its top-level diagram.
 
-Not modelled: events, queues, files, references, classes, disable and in-place
-structures, waveforms, variants, complex and extended numbers, NaN to integer, single with a
-32- or 64-bit integer.
+`ops_files.py` (file I/O) runs only with `ORACLE_FILES_DIR` set to a scratch folder, which it writes into.
+
+Not modelled: classes and dynamic dispatch, DQMH, network streams, timed loops, XNodes, NaN to integer.
+The topic files model queues, notifiers, events, references, typedefs, disable, in-place and map/set
+structures, waveforms, variants, complex and extended numbers; each names its own gaps.

@@ -821,7 +821,7 @@ def fis(d, name):
     ini = d.pick(lambda t: t == "string")[0]
 
     def f(i, *v):
-        if any(isinstance(x, float) and not math.isfinite(x) for x in v): raise Skip()
+        if any(isinstance(x, float) and (not math.isfinite(x) or abs(x) > 1e15) for x in v): raise Skip()     # LabVIEW prints about 17 digits, then zeros
         return (i + fmt[3:] % v,)
     d.node(name, [("format string", d.const("string", fmt)[0]), ("initial string", ini)] + [("input %d" % (i + 1), x) for i, (x, _) in enumerate(n)],
            [("resulting string", "string")], lambda m, i, *v: f(i, *v))
