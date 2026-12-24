@@ -5449,3 +5449,6 @@ compose again.
 - **A property inherited from a class whose link is in the old form** was refused as "no property": a class file of
   LabVIEW 2019 or older names its parent only in `NI.LVClass.ParentClassLinkInfo`. The resolver follows that path now
   (`External Launch` of DQMH's Cloneable Module Admin, 7 VIs).
+- **Start Asynchronous Call of a VI that takes a class object** was refused, because `type=` says `UDClassInst` and not
+  which class. The strictly typed refnum wired into `reference` knows it, and the pane is taken from there: every DQMH
+  module's Start Module.vi.
