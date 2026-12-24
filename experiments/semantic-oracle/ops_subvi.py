@@ -16,7 +16,7 @@ simple = lambda t: not is_arr(t) and not is_a2(t)
 
 def setup(p, d):
     """Enum nets, the program's typedefs, and what a control, constant or indicator wears."""
-    p.callees, p.level, p.heights, p.stateful_body, p.ctls = [], 0, [0], False, {}
+    was = p.decor; p.callees, p.level, p.heights, p.stateful_body, p.ctls = [], 0, [0], False, {}
     if not MINE & set(p.names + p.sync): return
     r = p.r
     for _ in range(r.randint(1, 2)):
@@ -38,7 +38,7 @@ def setup(p, d):
             p.used.append("ring")
             if 0 <= v < 3: return ' style="Ring" items="Low,Mid range,High"'
             return ' style="Ring" items="Low,Mid range,High" values="[%d,%d,%d]"' % tuple(r.sample([v, 1 if v != 1 else 4, 120], 3) if v != 120 else (120, 1, 2))
-        return ""
+        return was(t, v)
     p.decor = decor
 
 

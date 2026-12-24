@@ -5,6 +5,9 @@
 """
 import argparse, collections, glob, json, os, re, shutil, subprocess, sys, threading
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))      # the bundled Python leaves it out
+import make_class
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -31,25 +34,39 @@ def main():
 
     def one(xml, k):
         if a.reread:
-            src, xml = xml, os.path.join(os.path.abspath(a.dir), os.path.basename(xml)[:-3] + ".xml")
+            src, xml = xml, os.path.join(os.path.abspath(a.dir), flat(xml)[:-3] + ".xml")
             n, code, err = send("vi2aixml.py", src, xml, k)
             if code: return n, code, "READ: " + err
-        n, code, err = send("aixml2vi.py", xml, xml[:-4] + ".vi", k)
+        n = os.path.basename(xml)[:-4]; m = re.match(r"m\d+_([^~]+)~(.+)$", n)     # a class member goes into its class's folder
+        vi = os.path.join(os.path.dirname(xml), *m.groups()) + ".vi" if m else xml[:-4] + ".vi"
+        n, code, err = send("aixml2vi.py", xml, vi, k, *(["--default-pane", "4815"] if m else []))
         if n[0] == "t" and not code: code, err = make_ctl(s, xml[:-4] + ".vi")
         return n, code, err
 
-    def send(script, src, dst, k):      # worker k is thread k's own, in every stage
+    def flat(vi):
+        """The file name of a VI in this folder; a member's is the one its AIXML had, m<height>_<Class>~<Method>."""
+        c, f = os.path.split(vi); c = os.path.basename(c)
+        return next((os.path.basename(x)[:-4] + ".vi" for x in glob.glob(os.path.join(src, "m*_%s~%s.xml" % (glob.escape(c), glob.escape(f[:-3]))))), f)
+
+    def vis(stage):
+        """What a stage reads: the generated AIXML, or the VI made from it."""
+        xs = sorted(glob.glob(os.path.join(src, stage + ".xml")))
+        if not a.reread: return xs
+        at = [re.sub(r"m\d+_([^~]+)~", lambda m: m.group(1) + os.sep, x)[:-4] + ".vi" for x in xs]
+        return [v for v in at if os.path.exists(v)]
+
+    def send(script, src, dst, k, *more):      # worker k is thread k's own, in every stage
         p = workers[k]
         if p is None or p.poll() is not None:
             p = workers[k] = subprocess.Popen([sys.executable, "-B", os.path.join(s, "worker.py")], stdin=subprocess.PIPE,
                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
         if os.path.exists(dst): os.remove(dst)
-        p.stdin.write(json.dumps({"id": 1, "script": os.path.join(s, script), "argv": [src, dst]}) + "\n"); p.stdin.flush()
+        p.stdin.write(json.dumps({"id": 1, "script": os.path.join(s, script), "argv": [src, dst, *more]}) + "\n"); p.stdin.flush()
         line = p.stdout.readline()
         r = json.loads(line) if line else {"exit": -1, "stderr": "worker ended"}
         for x in r.get("stdout", "").splitlines():
             if x.startswith("typedef"): bound[x.split(" ")[0] + (" " + x.split("|")[-1] if "Not" in x.split(" ")[0] else "")] += 1
-        return os.path.basename(src).rsplit(".", 1)[0], r["exit"], r.get("stderr", "").strip()[-600:]
+        return os.path.basename(src if script[0] == "a" else dst)[:-4], r["exit"], r.get("stderr", "").strip()[-600:]
     if a.reread:
         os.makedirs(a.dir, exist_ok=True); shutil.copy(os.path.join(a.reread, "expected.json"), a.dir)
     src, res, todo, bound = os.path.abspath(a.reread or a.dir), [], [], collections.Counter()
@@ -59,9 +76,17 @@ def main():
             try: x = todo.pop()
             except IndexError: return
             res.append(one(x, k))
-    try:        # typedefs, then callees from the leaves up (c0, c1, ...), then the programs
-        for stage in (["t_*"] if not a.reread else []) + ["c%d_*" % k for k in range(9)] + ["s*"]:
-            todo += sorted(glob.glob(os.path.join(src, stage + (".vi" if a.reread else ".xml"))))
+    try:
+        for f in sorted(glob.glob(os.path.join(src, "k_*.json"))):        # the .lvclass files, parents first, before any member
+            if a.reread: shutil.copy(f, a.dir)
+            with open(f) as h: ks = json.load(h)["classes"]
+            for c in ks:
+                code, err = make_class.make(os.path.abspath(a.dir), c["name"], c["parent"], c["fields"], [[m] for m in c["members"]],
+                                            lambda x, v: send("aixml2vi.py", x, v, 0)[1:], s)
+                res.append((c["name"], code, err))
+        # typedefs, then callees from the leaves up (c0, c1, ...), then the programs
+        for stage in (["t_*"] if not a.reread else []) + ["%s%d_*" % (c, k) for k in range(12) for c in "mc"] + ["s*"]:
+            todo += vis(stage)
             ts = [threading.Thread(target=drain, args=(k,)) for k in range(min(a.jobs, len(todo)))]
             for t in ts: t.start()
             for t in ts: t.join()

@@ -33,6 +33,12 @@ enum terminal, malleable VIs. A callee's terminals all stand on its top-level di
 
 `ops_files.py` (file I/O) runs only with `ORACLE_FILES_DIR` set to a scratch folder, which it writes into.
 
-Not modelled: classes and dynamic dispatch, DQMH, network streams, timed loops, XNodes, NaN to integer.
+`ops_classes.py`: 2-4 classes per program with a static getter, dynamic methods, random overrides and
+Call Parent; objects through casts, arrays, dispatch loops, Select, cases and registers. `make_class.py`
+writes the `.lvclass` files with no LabVIEW and no project (spec `k_s<seed>.json`, members `m<height>_<class>~<method>.xml`).
+LabVIEW keeps every class it loaded: never run a directory twice, and run the edit route on a set whose original was not run.
+Not modelled there: object fields, interfaces, private scope, class property nodes, To More Generic Class.
+
+Not modelled: DQMH, network streams, timed loops, XNodes, NaN to integer.
 The topic files model queues, notifiers, events, references, typedefs, disable, in-place and map/set
 structures, waveforms, variants, complex and extended numbers; each names its own gaps: Build Set, waveform In Place pairs and compound disable conditions among them.

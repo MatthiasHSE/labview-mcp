@@ -895,6 +895,7 @@ def tun(d, n, k, mode=""):
 DEPTH, SIZE = 2, 9000      # structures nest in structures below this depth (--depth), until a program has this many uids
 STRUCT = ["For Loop", "While Loop", "Case Structure", "Flat Sequence Frame"]   # weighted up; an ops file may append
 SETUP = []                                                                      # setup(program, top) an ops file runs after the first constants
+FINISH = []                                                                     # likewise, after the last node and before the indicators
 PARTS = []                                                                      # sub-choices an op offers to --only; likewise
 
 
@@ -914,9 +915,11 @@ class Program:
         self.names = names
         for f in SETUP: f(self, d)
         fill(d, nodes)
+        for f in FINISH: f(self, d)
         env = d.run({})
         self.expected = {}
         for k, (n, t) in enumerate(d.nets):
+            if "UDClassInst" in spell(t): continue      # no panel value for an object
             u = self.new()
             d.xml.append('<Indicator _name="o%d" type=%s uid="%d" uid_parent="root" value=%s inputs="value:%s"%s/>' % (
                 k, quoteattr(spell(t)), u, quoteattr(lit(t, default(t))), n, self.decor(t, default(t))))
@@ -966,7 +969,7 @@ def main():
         with open(os.path.join(a.out, "s%d.xml" % s), "w", encoding="utf-8") as f:
             f.write('<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="s%d.vi" description="Semantic oracle program %d.">\n%s\n</VI>\n%s' % (s, s, at_dir(body), "".join(t for u, t in p.trail if 'uid="%d"' % u in body)))
         for n, text in p.files.items():     # "@DIR@" is this folder, as an AIXML path
-            with open(os.path.join(a.out, n + ".xml"), "w", encoding="utf-8") as f: f.write(at_dir(text))
+            with open(os.path.join(a.out, n if "." in n else n + ".xml"), "w", encoding="utf-8") as f: f.write(at_dir(text))
         exp["s%d" % s] = {"outputs": p.expected, "used": sorted(set(p.used)), "types": p.types, "makers": p.maker}
     with open(os.path.join(a.out, "expected.json"), "w") as f: json.dump(exp, f)
     print("%d programs, %d checked values" % (len(exp), sum(len(x["outputs"]) for x in exp.values())))
