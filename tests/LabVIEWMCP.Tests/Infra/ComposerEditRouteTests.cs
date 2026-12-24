@@ -419,7 +419,7 @@ public sealed class ComposerEditRouteTests
             </VI>
             """);
         var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
-            [xml, tree.PathOf("Probe.vi"), "--labview-root", root, "--keep", tree.PathOf("bundle")], 300, default);
+            [xml, tree.PathOf("Probe.vi"), "--labview-root", root, "--keep", tree.PathOf("stamped")], 300, default);
         Assert.True(run.ExitCode == 0, run.StdErr);
         var node = XDocument.Load(tree.PathOf("bundle/Probe_BDHb.xml")).Descendants().Single(e => e.Attribute("class")?.Value == "dynIUse");
         Assert.Equal(0x80, (int)node.Element("objFlags")! & 0x80);
@@ -534,5 +534,106 @@ public sealed class ComposerEditRouteTests
             """);
         Assert.Equal([("shown", null), ("gone", "false")], vi.Descendants("Indicator")
             .Select(i => (i.Attribute("_name")!.Value, i.Attribute("visible")?.Value)).OrderByDescending(i => i.Item1));
+    }
+
+    [Fact]
+    public async Task A_malleable_VIs_output_has_the_type_this_caller_makes_of_it()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        // its file answers a variant, as JSONtext's From JSON Text.vim does
+        var inner = tree.PathOf("inner.xml");
+        await File.WriteAllTextAsync(inner, """
+            <VI _name="Adapt.vi" description="Malleable.">
+              <Control _name="like" type="variant" value="" uid="4201" uid_parent="root" conIdx="11" connection="recommended" outputs="value:4201.v"/>
+              <Indicator _name="Data out" type="variant" value="" uid="4202" uid_parent="root" conIdx="3" connection="recommended" inputs="value:4201.v"/>
+            </VI>
+            """);
+        var made = await new AixmlTools().ConvertAixmlToViAsync(inner, tree.PathOf("Adapt.vi"), checkExecutable: false);
+        Assert.True(Res.Int(made, "errorCode") == 0, Res.Str(made, "errorMessage"));
+        File.Move(tree.PathOf("Adapt.vi"), tree.PathOf("Adapt.vim"));
+        var xml = tree.PathOf("probe.xml");
+        await File.WriteAllTextAsync(xml, """
+            <VI _name="Probe.vi" description="Caller.">
+              <Constant type="cluster{int32.size,string.by}" value="[1,x]" uid="4301" uid_parent="root" outputs="value:4301.v"/>
+              <Call uid="4302" uid_parent="root" target="Adapt.vim" inputs="like:4301.v" outputs="Data out:4302.d"/>
+              <Node _name="Unbundle By Name" uid="4303" uid_parent="root" fields="by" inputs="input cluster:4302.d" outputs="by:4303.by"/>
+              <Indicator _name="by" type="string" value="" uid="4304" uid_parent="root" inputs="value:4303.by"/>
+            </VI>
+            <?lvmcp vimtypes uid="4302" types="Data out:cluster{int32.size,string.by}"?>
+            """);
+        var composed = await new AixmlTools().ConvertAixmlToViAsync(xml, tree.PathOf("probe.vi"), checkExecutable: false);
+        Assert.True(Res.Int(composed, "errorCode") == 0, Res.Str(composed, "errorMessage"));
+        await new AixmlTools().ConvertViToAixmlAsync(tree.PathOf("probe.vi"), tree.PathOf("back.xml"));
+        Assert.Contains("<?lvmcp vimtypes uid=\"4302\" types=\"Data out:", await File.ReadAllTextAsync(tree.PathOf("back.xml")));
+    }
+
+    [Fact]
+    public async Task The_offset_past_a_token_is_one_number_whatever_the_operators_are()
+    {
+        if (AixmlComposer.Locate(out _) is not { } setup) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var xml = tree.PathOf("probe.xml");
+        await File.WriteAllTextAsync(xml, """
+            <VI _name="Probe.vi" description="Tokens.">
+              <Constant type="array{string}" value="[%f,*]" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Constant type="int32" value="0" uid="4203" uid_parent="root" outputs="value:4203.v"/>
+              <Node _name="Scan String For Tokens" uid="4202" uid_parent="root" inputs="operators (none):4201.v,offset:4203.v" outputs="offset past token:4202.o"/>
+              <Node _name="Build Array" uid="4204" uid_parent="root" inputs="element:4202.o" outputs="appended array:4204.a"/>
+              <Indicator _name="offsets" type="array{int32}" value="[]" uid="4205" uid_parent="root" inputs="value:4204.a"/>
+            </VI>
+            """);
+        var bundle = tree.PathOf("bundle");
+        var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
+            [xml, tree.PathOf("Probe.vi"), "--keep", bundle], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+        // an array of arrays would be built from a wrongly typed offset: two dimensions
+        Assert.DoesNotMatch(@"<Dimension[^>]*/>\s*<Dimension", File.ReadAllText(Path.Combine(bundle, "Probe.xml")));
+    }
+
+    [Fact]
+    public async Task A_control_bound_to_a_typedef_keeps_its_own_default()
+    {
+        if (AixmlComposer.Locate(out _) is not { } setup) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var ctl = tree.PathOf("Person.ctl");
+        var made = await new TypedefCreateTools().CreateTypedefAsync(ctl, "cluster{uint32.ID,string.Name}", route: "file");
+        Assert.True(File.Exists(ctl), made);
+        // LabVIEW's own save stamps the type with its modification time; the file route writes 0
+        var patch = tree.PathOf("stamp.py");
+        await File.WriteAllTextAsync(patch, """
+            import os, sys
+            sys.path.insert(0, sys.argv[1])
+            import lvheap
+            d = os.path.join(sys.argv[3], "ctl")
+            os.makedirs(d)
+            main = lvheap.extract(sys.argv[2], d)
+            text = open(main, encoding="utf-8").read()
+            assert text.count('Flag1="0x0"') > 0, text.count("Flag1")
+            open(main, "w", encoding="utf-8").write(text.replace('Flag1="0x0"', 'Flag1="0xD294E5B4"'))
+            lvheap.rebuild(main, sys.argv[2])
+            """);
+        var stamped = await PyLabview.RunAsync(setup.Bundle, patch, [setup.ComposerDirectory, ctl, tree.PathOf("stamped")], 300, default);
+        Assert.True(stamped.ExitCode == 0, stamped.StdErr);
+        var xml = tree.PathOf("probe.xml");
+        var at = ctl.Replace("\\", "\\5C");
+        await File.WriteAllTextAsync(xml, $$"""
+            <VI _name="Probe.vi" description="Bound.">
+              <Control _name="own" type="cluster{uint32.ID,string.Name}" value="[7,Smith]" ctl="{{at}}" uid="4201" uid_parent="root" outputs="value:"/>
+              <Control _name="plain" type="cluster{uint32.ID,string.Name}" value="[0,]" ctl="{{at}}" uid="4202" uid_parent="root" outputs="value:"/>
+            </VI>
+            """);
+        var bundle = tree.PathOf("bundle");
+        var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
+            [xml, tree.PathOf("Probe.vi"), "--keep", bundle], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+        var stamp = XDocument.Load(Path.Combine(bundle, "Probe.xml")).Descendants("TypeDesc")
+            .First(t => t.Attribute("Type")?.Value == "TypeDef").Attribute("Flag1")!.Value;
+        Assert.NotEqual(0u, Convert.ToUInt32(stamp, 16));
+        var bound = XDocument.Load(Path.Combine(bundle, "Probe_FPHb.xml")).Descendants("ddo")
+            .Where(d => d.Attribute("class")?.Value == "typeDef").ToList();
+        Assert.Equal(2, bound.Count);
+        Assert.Equal(["", "True"], bound.Select(d => d.Element("kSLHDefaultValueMatchesCtlVI")!.Value).Order());
+        Assert.All(bound, d => Assert.Equal(Convert.ToUInt32(stamp, 16), Convert.ToUInt32(d.Element("stamp")?.Value ?? "0", 16)));
     }
 }

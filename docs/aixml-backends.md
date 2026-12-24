@@ -5501,3 +5501,13 @@ compose again.
 - **An Event Data Node reading a field INSIDE a payload's cluster** was read as the bare field name and refused as "no
   field". It is written by its path now, `Settings.Signal Type`, as on Unbundle By Name; a bare name still composes
   where only one field has it.
+- **A bound cluster or picture control lost its own default.** LabVIEW marks an instance with the version of the typedef
+  it was last brought up to (`<stamp>`, the type's `Flag1`) and says whether its value is the .ctl's
+  (`kSLHDefaultValueMatchesCtlVI`). The composer wrote no stamp and always "matches", so LabVIEW updated the control on
+  load and took the .ctl's value. The copy read back equal; only the value LabVIEW loads showed it. Constants kept
+  theirs, and so did controls bound to a .ctl of the file route, whose `Flag1` is 0.
+- **`offset past token` of Scan String For Tokens** is one int32; its operator list, an array, made it an array of them
+  and broke NI's Parse Postfix (RPN) String.vi.
+- **A malleable VI's output** has in each caller the type that caller makes of it, and its file only one: JSONtext's From
+  JSON Text.vim answers a variant there, so an Unbundle By Name behind it was refused. The reader names the types after
+  `</VI>` (`<?lvmcp vimtypes uid= types=?>`).
