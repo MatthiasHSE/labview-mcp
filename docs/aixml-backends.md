@@ -4970,6 +4970,11 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Line breaks in a VI description (2026-12-24)
+
+- **A line break in a description doubled**: LabVIEW stores CR LF, and the composer wrote the CR raw into the XML, where
+  the next parser turns it into a second LF. It is written as `&#x0D;` now.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
