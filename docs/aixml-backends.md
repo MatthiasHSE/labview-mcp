@@ -5446,3 +5446,6 @@ compose again.
   a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
 - **An unwired input that LabVIEW saved with terminal flag 0x4000** (`error in` of a Destroy User Event) was read as an
   OUTPUT. A terminal of such a flag that nothing drives is an input now.
+- **A property inherited from a class whose link is in the old form** was refused as "no property": a class file of
+  LabVIEW 2019 or older names its parent only in `NI.LVClass.ParentClassLinkInfo`. The resolver follows that path now
+  (`External Launch` of DQMH's Cloneable Module Admin, 7 VIs).
