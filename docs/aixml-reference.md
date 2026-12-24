@@ -468,7 +468,8 @@ is the same document as the one with every `uid_parent` and both `outputs` writt
 4. An output nobody reads is not created. On a Property Node that means an unread property is
    not on the node - write `outputs` if the node needs it for its own sake.
 5. The nets the reader's trailer names count too: `<?lvmcp dynreg ... net=?>` reads one,
-   `dynout` drives one.
+   `dynout` drives one; `<?lvmcp dynframe uid= in= out=?>` (a frame's own pair of dynamic event
+   terminals, where a frame registers again) drives `in` and reads `out`.
 6. Measured 2026-12-20: 52 AIXML files - written by agents in ATM run 12 and Sprinkler run 2, a
    reader export and the 17 skeletons - shortened this way and composed: the same VI, export for
    export, as the files as written; 25 % fewer characters (`docs/ideen-atm12-sprinkler2.md` §3.1).
@@ -3120,8 +3121,8 @@ LabVIEW route) and kept all three holders and every link.
 
 Composed plain and left to LabVIEW's Replace, named as `typedefNotBound control|<label>|<why>`:
 - a `.ctl` that is no typedef (an NXG custom control);
-- a typedef owned by a library (its link names the library; not composed yet);
-- a typedef holding a typedef of its own;
+- a typedef holding a typedef of its own as a field (one inside a refnum - a user event's payload - is bound; a
+  typedef owned by a library is bound too since 2026-12-24, and was left to Replace before);
 - an array (on a Control or Indicator `ctl=` names the element);
 - a control with a style or class of its own;
 - a type that is not the terminal's.

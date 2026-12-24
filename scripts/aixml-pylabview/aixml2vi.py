@@ -324,8 +324,10 @@ def typedef_body(holder):
 #   type WITHOUT its label, its own label a blank one - and the old annex;
 #   TDCC in LIfp / LIbd names the .ctl and the holders' uids (LinkOffsetList), VICC in LIvi the
 #   .ctl with the TypeDef as the .ctl defines it.
-# Bound here: a typedef .ctl outside any library, holding no typedef of its own, of exactly the
-# terminal's type. Anything else is composed plain and left to LabVIEW's Replace (reported as
+# Bound here: a typedef .ctl of exactly the terminal's type, holding no typedef of its own but as the
+# data of a REFNUM (which draws no panel object, so no holder). A LIBRARY's typedef is linked by its
+# qualified name, as a member VI is (2026-12-24: every typedef of a DQMH module is one, so a module
+# read and composed again lost all of them). Anything else is composed plain and left to LabVIEW's Replace (reported as
 # typedefNotBound, read by lvai_generate_vi). Not measured: a STRICT typedef, whose look LabVIEW
 # takes from the .ctl - the body is the composer's own look.
 TYPEDEF_BOUND_REPORT = "typedefBound "
@@ -443,6 +445,39 @@ def _type_shape(tree, top=True):
     kids = tuple(_type_shape(c, False) if c.tag == "TypeDesc" else (c.tag, tuple(sorted(c.attrib.items())))
                  for c in tree if isinstance(c.tag, str))
     return (attrs, kids)
+
+
+def _with_typedefs_of(tree, model):
+    """`tree` with the typedefs `model` has inside its refnums, the fields as `tree` has them: the .ctl of an
+    event cluster keeps the copy of an argument typedef it was saved with, which can be older than the VI's.
+    None where the two differ anywhere else."""
+    if model.get("Type") == "TypeDef":
+        plain = copy.deepcopy(tree)
+        plain.set("Nested", "True")
+        plain.attrib.pop("Format", None)
+        inner = next(c for c in model if c.tag == "TypeDesc")
+        inside = _with_typedefs_of(plain, inner)
+        out = ET.Element("TypeDesc", {k: v for k, v in model.attrib.items() if k != "Nested"})
+        out.append(inside if inside is not None else plain)
+        out.extend(copy.deepcopy(l) for l in model.findall("Label"))
+        return out
+    mine, its = ([c for c in t if c.tag == "TypeDesc"] for t in (tree, model))
+    if len(mine) != len(its) or _type_shape(tree, False)[0] != _type_shape(model, False)[0]:
+        return None
+    out = copy.deepcopy(tree)
+    at = [i for i, c in enumerate(out) if c.tag == "TypeDesc"]
+    for i, a, b in zip(at, mine, its):
+        inside = _with_typedefs_of(a, b)
+        if inside is None:
+            return None
+        out[i] = inside
+    return out
+
+
+def _typedef_outside_refnums(tree):
+    """Whether a type holds a typedef that a panel object shows - one inside a refnum is only its data type."""
+    return any(c.get("Type") == "TypeDef" or (c.get("Type") != "Refnum" and _typedef_outside_refnums(c))
+               for c in tree if c.tag == "TypeDesc")
 
 
 def _set_obj_flags(rec, mask, bits):
@@ -4787,19 +4822,28 @@ class Composer:
         td, libs, why = ctl_typedef(path)
         if td is None:
             return no(why)
-        if libs:
-            return no("a member of %s: its link names the library" % ":".join(libs))
+        if libs and [l.get("Text") for l in td.findall("Label")][:-1] != libs:
+            return no("its type does not name its library %s" % ":".join(libs))
         inner = next((c for c in td if c.tag == "TypeDesc"), None)
         if inner is None:
             return no("the typedef wraps no type")
-        if any(e.get("Type") == "TypeDef" for e in inner.iter()):
+        if _typedef_outside_refnums(inner):
             return no("it holds a typedef of its own")
         if inner.get("Type") == "Array":
             return no("an array typedef is not composed bound yet")
-        if _type_shape(inner) != _type_shape(tree):
+        body = copy.deepcopy(tree)
+        if any(e.get("Type") == "TypeDef" for e in inner.iter()):      # AIXML has no word for a refnum's typedef
+            model = copy.deepcopy(inner)
+            for k in ("Label", "HasLabel"):
+                model.attrib.pop(k, None)
+                if k in tree.attrib:
+                    model.set(k, tree.get(k))
+            body = _with_typedefs_of(tree, model)
+        elif _type_shape(inner) != _type_shape(tree):
+            body = None
+        if body is None:
             return no("its type is not the terminal's")
         inst = ET.Element("TypeDesc", {k: v for k, v in td.attrib.items() if k != "Format"})
-        body = copy.deepcopy(tree)
         body.set("Nested", "True")
         inst.append(body)
         for lab in td.findall("Label"):
@@ -6804,7 +6848,7 @@ class Composer:
             # `Tick` in LabVIEW's own save of the user-event skeleton, and the event frame's
             # selector `<Tick>: User Event` must agree with it
             net = dict(ins).get("user event datatype")
-            lab = self._source_label(net) if net else None
+            lab = (self._source_label(net) or self._source_label(self._source_net(net))) if net else None
             dt = self.net_type.get(net) if net else None
             if dt is None or not lab:
                 raise Unsupported("Create User Event %s: the datatype needs a LABELLED source - the label "
@@ -7009,6 +7053,31 @@ class Composer:
                     labelled.set("Label", label)
                     td.text = "TypeID(%d)" % self.heap_tid(labelled)
                 return
+
+    def _source_net(self, net):
+        """The net that feeds `net` through tunnels - `net` itself where none is in between."""
+        for _ in range(32):
+            e = next((e for e in self._by_uid.values() if any(n == net for _, n in pairs(e.get("outputs")))), None)
+            if e is None or e.tag != "Tunnel":
+                return net
+            if not e.get("inputs"):      # the half inside a frame: its partner is on the structure
+                frame = self._by_uid.get(e.get("uid_parent"))
+                e = next((o for o in self._by_uid.values() if o.tag == "Tunnel" and o.get("_id") == e.get("_id")
+                          and frame is not None and o.get("uid_parent") == frame.get("uid_parent")), None)
+            up = next((n for _, n in pairs(e.get("inputs")) if n), None) if e is not None else None
+            if up is None:
+                return net
+            net = up
+        return net
+
+    def _unbundled_label(self, net):
+        """The field name of a net that an Unbundle By Name drives, looked up through tunnels, else None."""
+        net = self._source_net(net)
+        for e in self._by_uid.values():
+            if e.tag == "Node" and unescape(e.get("_name") or "") == "Unbundle By Name" and \
+                    any(n == net for _, n in pairs(e.get("outputs"))):
+                return self._source_label(net)
+        return None
 
     def _source_label(self, net):
         """The label of the terminal that drives `net`: a control's name, a primitive output's own
@@ -10269,14 +10338,15 @@ class Composer:
         literal) or, without it, the strictly typed VI refnum wired into `reference` carries."""
         self.check_attrs(el, ("type",))
         ins, outs = keyed(pairs(el.get("inputs"))), keyed(pairs(el.get("outputs")))
-        pane = None
-        if el.get("type"):
+        ref = self.net_type.get(dict(ins).get("reference") or "")
+        ref = typedef_inner(ref) if ref is not None else None
+        strict = ref is not None and [f.get("Type") for f in fields(ref)] == ["Function"]
+        # a CLASS object's terminal in type= does not say which class: the refnum's pane does. Every DQMH
+        # module's Start Module.vi hands its Module Admin object to Main.vi so, and was refused (2026-12-24)
+        if el.get("type") and not (strict and "UDClassInst" in el.get("type")):
             pane = type_tree(el.get("type"))
         else:
-            ref = self.net_type.get(dict(ins).get("reference") or "")
-            ref = typedef_inner(ref) if ref is not None else None
-            if ref is not None and [f.get("Type") for f in fields(ref)] == ["Function"]:
-                pane = copy.deepcopy(fields(ref)[0])
+            pane = copy.deepcopy(fields(ref)[0]) if strict else None
         if pane is None or pane.get("Type") != "Function":
             raise Unsupported("Call By Reference %s: no connector pane (type= or a strictly typed "
                               "VI refnum into reference)" % el.get("uid"))
@@ -13983,6 +14053,22 @@ class Composer:
             rf = right.find("objFlags")
             rf.text = str(int(rf.text or 0) | 0x8000)
             self.ends[(el.get("uid"), "dynout")] = (right.get("uid"), self.diag_of(el))
+        for f, d in zip(frames_el, node.find("diagramList")):
+            given = getattr(self, "dyn_frame_given", {}).get(f.get("uid"))
+            if not given:
+                continue
+            inner = {t.find("dco").get("uid"): t for n in d.find("nodeList") if n.get("class") == "sRN"
+                     for t in n.find("termList") if t.find("dco") is not None}
+            for t in dyn:
+                mine = inner.get(t.find("dco").get("uid"))
+                if mine is None:
+                    raise Unsupported("Event Structure %s: frame %s has no dynamic event terminals of its own"
+                                      % (el.get("uid"), f.get("uid")))
+                takes = t is not left[0]
+                if given[takes]:
+                    if takes:
+                        _set_obj_flags(mine, 0x8000, 0x8000)
+                    self.ends[(f.get("uid"), "dynset" if takes else "dynget")] = (mine.get("uid"), self.diagrams[f.get("uid")])
 
     def add_event_reg(self, el):
         """Register For Events (eventRegNode): built like a property node - four fixed hGrowCItem
@@ -14049,7 +14135,10 @@ class Composer:
             for pos, (k, n) in enumerate(srcs, 1):
                 u = self.net_type.get(n)
                 if u is not None and u.get("Type") == "Refnum" and u.get("RefType") == "UserEvent" and fields(u):
-                    nm = fields(u)[0].get("Label") or ""
+                    # the field an Unbundle By Name took it from, else the payload's label - a typedef's
+                    # sits on the type inside. DQMH's Main.vi registers the fields of its request cluster one
+                    # by one, and was refused for it (2026-12-24)
+                    nm = self._unbundled_label(n) or typedef_inner(fields(u)[0]).get("Label") or ""
                     uev = copy.deepcopy(u)
                     uev.set("Label", nm)
                     entries.append((k, n, uev, ("0x0001", "0x0000", "0x03E8"), "0", nm))
@@ -14475,10 +14564,18 @@ class Composer:
         agg.find("dco/typeDesc").text = "TypeID(%d)" % self.heap_tid(cl)
         want = [unescape(x) for x in split_top(el.get("fields") or "") if x] or [k for k, _ in pairs(el.get("outputs"))]
         outs = dict(keyed(pairs(el.get("outputs"))))
+        paths = field_paths(cl)
         for k in want:
+            deep = None
             if k not in labels:
-                raise Unsupported("Event Data Node %s: no field %r for %s" % (el.get("uid"), k, kind))
-            idx = labels.index(k)
+                # a field inside a cluster of the payload, by its path - or by its bare name, as the
+                # reader wrote it until 2026-12-24, where only one field has that name
+                deep = [i for i, (p, _) in enumerate(paths) if p == k] or \
+                    [i for i, (p, _) in enumerate(paths) if p.endswith("." + k)]
+                if len(deep) != 1:
+                    raise Unsupported("Event Data Node %s: %s field %r for %s"
+                                      % (el.get("uid"), "more than one" if deep else "no", k, kind))
+            idx = 0 if deep else labels.index(k)
             if kind == "User Event" and labels.count(k) > 1:
                 # a payload field named like the event's own (Source, Type, Time): the PAYLOAD,
                 # which is what a handler reads - first-match gave the event's Source, and the
@@ -14489,12 +14586,13 @@ class Composer:
             # LabVIEW counts a nested cluster's own fields too, as on Unbundle By Name: by position alone
             # every field AFTER a cluster in the payload read that cluster's elements instead
             # (Sprinkler build, 2026-12-17: Zones after Zone Indicators read its boolean North)
-            t = self._term_from(tpl, fs[idx], index=self._depth_first_index(fs, idx))
+            ftype, at = (paths[deep[0]][1], deep[0]) if deep else (fs[idx], self._depth_first_index(fs, idx))
+            t = self._term_from(tpl, ftype, index=at)
             node.find("termList").append(t)
             ET.SubElement(dl, "SL__arrayElement", {"uid": t.find("dco").get("uid")})
             self.ends[(el.get("uid"), k)] = (t.get("uid"), diag)
             if outs.get(k):
-                self.net_type[outs[k]] = unlabel(fs[idx])
+                self.net_type[outs[k]] = unlabel(ftype)
         node.find("termList").set("elements", str(len(node.find("termList"))))
         dl.set("elements", str(len(dl)))
         # one row of 16 px per field, the fields from 8 px in: as LabVIEW draws its own, over the
@@ -16340,7 +16438,9 @@ class Composer:
         if el.tag == "Condition":
             return [], [(n, (el.get("_loop"), "stop")) for _, n in pairs(el.get("inputs")) if n]
         if el.tag == "CaseFrame":
-            return ([(el.get("selectout"), (uid, "selectout"))] if el.get("selectout") else []), []
+            get, put = getattr(self, "dyn_frame_given", {}).get(uid, ("", ""))
+            return (([(el.get("selectout"), (uid, "selectout"))] if el.get("selectout") else [])
+                    + ([(get, (uid, "dynget"))] if get else []), [(put, (uid, "dynset"))] if put else [])
         if el.tag == "Structure" and el.get("_name") == "Event Structure":
             net = getattr(self, "dyn_reg", {}).get(uid)
             out = getattr(self, "dyn_out_given", {}).get(uid) if net else None
@@ -17354,6 +17454,17 @@ class Composer:
         for mc in re.finditer(r'<[?]lvmcp\s+dynout\s+uid="([^"]*)"\s+net="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
             self.dyn_out_given[mc.group(1)] = html.unescape(mc.group(2))
         self._fold_unread_registration_tunnels(vi)
+        # a frame's own pair of dynamic event terminals (the reader's `dynframe`): its frame's uid -> the net
+        # its left one drives, the net its right one takes
+        self.dyn_frame_given = {
+            mc.group(1): (html.unescape(mc.group(2)), html.unescape(mc.group(3)))
+            for mc in re.finditer(r'<[?]lvmcp\s+dynframe\s+uid="([^"]*)"\s+in="([^"]*)"\s+out="([^"]*)"\s*[?]>',
+                                  tail[1] if len(tail) == 2 else "")}
+        for f in vi.iter("CaseFrame"):
+            net = self.dyn_frame_given.get(f.get("uid"), ("", ""))[0]
+            reg = self.dyn_given.get(f.get("uid_parent"))
+            if net and reg:
+                self.dyn_out_alias[net] = reg      # typed as the registration going into the structure
         for mc in re.finditer(r'<\?lvmcp\s+scripttypes\s+uid="([^"]*)"\s+types="([^"]*)"\s*\?>', tail[1] if len(tail) == 2 else ""):
             self.script_types[mc.group(1)] = [(unescape(k), v) for k, _, v in
                                               (x.partition(":") for x in split_top(html.unescape(mc.group(2)).replace("|", ",")))]
@@ -18306,7 +18417,9 @@ class Composer:
                 print("NOTE: a facade's Event Structure without `timeoutin` keeps its timeout at -1: "
                       "wire one (timeoutin=\"<net>\") or end the loop in every XControl event's "
                       "frame, or the facade never returns", file=sys.stderr)
-        m.find("STRG/Section/String").text = lv_text(self.description)
+        # a CR as pylabview spells it: a raw one is a line break to an XML parser, so CR LF - what a DQMH
+        # module's descriptions hold - came out as two line feeds (2026-12-24)
+        m.find("STRG/Section/String").text = lv_text(self.description).replace("\r", "&#x0D;")
         # The heap slice is fixed BEFORE the link types are added: a callee's pane type is a
         # consolidated type of the VI, not a heap type - LabVIEW's own callers keep it outside
         # the DTHP slice (consolidated index 1 in an AIXML-generated caller).

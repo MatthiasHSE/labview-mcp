@@ -5477,3 +5477,27 @@ compose again.
   A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
 - **A `Bundle` without a cluster, fed by a subVI output that is a typedef**, was refused as `no field 'element'`: the type
   inside the typedef kept the terminal's name, and it was taken for the field's. The element is unnamed now.
+- **A line break in a description doubled**: LabVIEW stores CR LF, and the composer wrote the CR raw into the XML, where
+  the next parser turns it into a second LF. It is written as `&#x0D;` now.
+- **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
+  names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
+  a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+- **An unwired input that LabVIEW saved with terminal flag 0x4000** (`error in` of a Destroy User Event) was read as an
+  OUTPUT. A terminal of such a flag that nothing drives is an input now.
+- **A property inherited from a class whose link is in the old form** was refused as "no property": a class file of
+  LabVIEW 2019 or older names its parent only in `NI.LVClass.ParentClassLinkInfo`. The resolver follows that path now
+  (`External Launch` of DQMH's Cloneable Module Admin, 7 VIs).
+- **Start Asynchronous Call of a VI that takes a class object** was refused, because `type=` says `UDClassInst` and not
+  which class. The strictly typed refnum wired into `reference` knows it, and the pane is taken from there: every DQMH
+  module's Start Module.vi.
+- **A registration made again inside an event frame** lost both its wires, and the copy was refused ("the registration
+  refnum wired in is not typed"): each frame has its own pair of dynamic event terminals, which NI's AIXML cannot name.
+  The reader writes `<?lvmcp dynframe uid="<frame>" in="<net>" out="<net>"?>` after `</VI>`: `in` is what the left one
+  gives inside the frame, `out` what the right one takes. All seven DQMH API testers do it.
+- **An event registered from a cluster's field** is named by the FIELD (`Unbundle By Name` -> Register For Events), where
+  the composer named it by its payload, `Calibrate DAQ Argument`, or `#5` where that is a typedef: "no registration
+  carries the user event". Field and datatype label are found through tunnels too, also for Create User Event.
+- **An Event Data Node reading a field INSIDE a payload's cluster** was read as the bare field name and refused as "no
+  field". It is written by its path now, `Settings.Signal Type`, as on Unbundle By Name; a bare name still composes
+  where only one field has it.
