@@ -91,7 +91,9 @@ def class_names(tree):
         return [":".join(i.get("Text") or "" for i in tree.findall("Item"))]
     if t == "TypeDef":
         return class_names(kids[0]) if kids else []
-    if t in ("Array", "Cluster") or (t == "Refnum" and tree.get("RefType") in
+    # ...a strict VI reference's pane as well (ref{LV.VI}{function{...}}): Actor Framework modules
+    # launched by reference carry their class there (2026-12-24)
+    if t in ("Array", "Cluster", "Function") or (t == "Refnum" and tree.get("RefType") in
                                      ("LVObjCtl", "DataLog", "Notifier", "Queue", "UserEvent", "EventReg", "Occurrence",
                                                        "DataValueRef")):
         # a DVR of a class (ref{DataValue}{ref{UDClassInst}}) carried no class until 2026-12-02,
@@ -3367,7 +3369,7 @@ class Reader:
             st = aixml_type(self.tid_tree(term))
             if st:
                 self.sr_types = getattr(self, "sr_types", [])
-                self.sr_types.append((reg, st))
+                self.sr_types.append((reg, st, class_names(self.tid_tree(term))))
             lefts = [x.get("uid") for x in d.findall("lsrDCOList/SL__arrayElement")]
             # ONE Left for all elements of a stacked register (NI: inputs value,value,value -
             # the initializers - and outputs value,value,value - element 0 first, as the rSR's
@@ -5450,10 +5452,14 @@ def main(argv):
                 el.get("uid"), cls, ' rsrc="%s"' % rsrc if rsrc else "",
                 ' strings="%s"' % html.escape(json.dumps(strs), quote=True)
                 if strs and (strs[1] or strs[2]) else "")
-    for el, st in getattr(reader, "sr_types", []):
-        # a shift register's type, used by the composer only where nothing initializes it
-        if el.get("uid") and not any(n for _, n in aixml2vi.pairs(next(iter(el.findall("Left")), el).get("inputs"))):
-            text += '\n<?lvmcp srtype uid="%s" type="%s"?>' % (el.get("uid"), html.escape(st, quote=True))
+    for el, st, names in getattr(reader, "sr_types", []):
+        # a shift register's or a Feedback Node's type, used by the composer only where nothing
+        # initializes it
+        given = aixml2vi.pairs(next(iter(el.findall("Left")), el).get("inputs"))
+        if el.get("uid") and not any(n for k, n in given if el.tag == "ShiftReg" or k == "initializer"):
+            text += '\n<?lvmcp srtype uid="%s" type="%s"%s?>' % (
+                el.get("uid"), html.escape(st, quote=True),
+                ' classes="%s"' % html.escape("|".join(names), quote=True) if names else "")
     for uid, net in sorted(getattr(reader, "dyn_nets", {}).items()):
         # the net wired into an Event Structure's dynamic event terminal, which NI's export leaves
         # out: with no tunnel carrying the registration the composer has nothing else to go on

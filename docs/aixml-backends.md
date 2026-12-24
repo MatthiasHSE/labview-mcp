@@ -5289,3 +5289,6 @@ compose again.
 - **`LabVIEW Object` on a front panel.** The root class is built in: it has no `.lvclass`, LabVIEW writes no link
   record for it, and its type has `MultiItem="0"` (read off NI's `Rotating Tool.lvclass:Turn.vi`). The composer
   looked for a class file.
+- **A class in an uninitialized shift register.** The `srtype` trailer named the type and not the class; it has
+  `classes="A.lvclass|B.lvclass"` now, one name per `ref{UDClassInst}` in the type.
+- **A class inside a strict VI reference** (`ref{LV.VI}{function{...}}`) was not named by the reader at all.

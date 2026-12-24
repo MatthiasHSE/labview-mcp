@@ -49,4 +49,43 @@ public sealed class ComposerClassObjectTypeTests
             """);
         Assert.Contains("names=\"LabVIEW Object\"", back);
     }
+
+    [Fact]
+    public async Task An_uninitialized_register_of_objects_keeps_its_class()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var back = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Object register probe.">
+              <Constant _name="Points" type="int32" value="1" outputs="value:4203.v" uid="4203" uid_parent="root"/>
+              <Structure _name="For Loop" uid="4210" uid_parent="root" count="" maxin="4203.v" maxout="">
+                <ShiftReg uid="4211" uid_parent="4210">
+                  <Left uid="4212" uid_parent="4211" inputs="value:" outputs="value:4212.v"/>
+                  <Right uid="4213" uid_parent="4211" inputs="value:4212.v" outputs="value:4213.v"/>
+                </ShiftReg>
+              </Structure>
+              <Indicator _name="object out" type="ref{UDClassInst}" value="" uid="4202" uid_parent="root" inputs="value:4213.v"/>
+            </VI>
+            <?lvmcp classes uid="4202" names="LabVIEW Object"?>
+            <?lvmcp srtype uid="4211" type="ref{UDClassInst}" classes="LabVIEW Object"?>
+            """);
+        Assert.Contains("type=\"ref{UDClassInst}\" classes=\"LabVIEW Object\"", back);
+    }
+
+    [Fact]
+    public async Task A_class_inside_a_strict_vi_reference_is_named_by_the_reader()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        const string type = "ref{LV.VI}{function{78,0,0,1200{void,void,ref{UDClassInst}.object}}}";
+        var back = await TwiceAsync(tree, $"""
+            <VI _name="Probe.vi" description="Strict reference probe.">
+              <Control _name="vi" type="{type}" value="" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Indicator _name="vi out" type="{type}" value="" uid="4202" uid_parent="root" inputs="value:4201.v"/>
+            </VI>
+            <?lvmcp classes uid="4201" names="LabVIEW Object"?>
+            <?lvmcp classes uid="4202" names="LabVIEW Object"?>
+            """);
+        Assert.Equal(2, back.Split("names=\"LabVIEW Object\"").Length - 1);
+    }
 }
