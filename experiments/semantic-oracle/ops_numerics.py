@@ -365,7 +365,7 @@ def cplx(d, name):
         k = r.choice(["Add", "Multiply", "Subtract", "Divide", "Negate", "Complex Conjugate", "Square", "Increment", "Add Real"])
         if k in ("Add", "Multiply", "Subtract", "Divide"):
             c = complex(r.choice([1.0, 2.0, -0.5]), r.choice([0.0, 1.0, -2.0]))
-            y = cst(d, pres, "%r%+ri" % (c.real, c.imag), c)
+            y = cst(d, pres, "%r%s%ri" % (c.real, "+" if c.imag >= 0 else "", c.imag), c)
             o = {"Add": "x+y", "Multiply": "x*y", "Subtract": "x-y", "Divide": "x/y"}[k]
             f = {"Add": lambda p, q: p + q, "Multiply": lambda p, q: p * q, "Subtract": lambda p, q: p - q, "Divide": lambda p, q: p / q}[k]
             z = put(d, k, [("x", z), ("y", y)], [(o, ht(pres))], lambda x, c, f=f: (lv(lambda p: sn(f(p, c)), x),))[0]
