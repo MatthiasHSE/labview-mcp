@@ -493,7 +493,7 @@ def ssub(d, name):
 @op("Reverse String", "To Upper Case", "To Lower Case")
 def smap(d, name):
     o, f = {"R": ("reversed", lambda s: s[::-1])}.get(name[0], ("all upper case string", str.upper) if "Upper" in name else ("all lower case string", str.lower))
-    d.node(name, [("string", d.pick(isstr)[0])], [(o, "string")], lambda s: (f(s),))
+    d.node(name, [("string", d.pick(isstr)[0])], [(o, "string")], lambda s: (f(s) if s.isascii() or name[0] == "R" else skip(),))      # Python maps the micro sign out of Latin-1
 
 
 @op("Number To Decimal String")

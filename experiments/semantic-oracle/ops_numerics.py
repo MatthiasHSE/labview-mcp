@@ -239,7 +239,7 @@ def flat(t, v, top=True):
     if is_clu(t): return b"".join(flat(x, y, False) for (_, x), y in zip(t[1], v))
     if t == "bool": return b"\1" if v else b"\0"
     if t == "string": return struct.pack(">i", len(v)) + v.encode("latin-1")
-    return struct.pack(">" + FMT[t], v)
+    return struct.pack(">" + FMT[t], v if v == v else skip())      # the sign bit of a NaN is nobody's promise
 
 
 def sized(t):
@@ -271,9 +271,9 @@ def flatten(d, name):
 def typecast(d, name):
     r = d.p.r
     a, ta = d.pick(lambda t: sized(t) or t == "string" or (is_arr(t) and sized(t[1])))
-    if is_arr(ta): raw_ = lambda v: b"".join(struct.pack(">" + FMT[ta[1]], x) for x in v)
+    if is_arr(ta): raw_ = lambda v: b"".join(flat(ta[1], x) for x in v)
     elif ta == "string": raw_ = lambda v: v.encode("latin-1")
-    else: raw_ = lambda v: struct.pack(">" + FMT[ta], v)
+    else: raw_ = lambda v: flat(ta, v)
     to = r.choice(list(FMT) + [arr(x) for x in FMT])
     k = cst(d, spell(to), lit(to, default(to)), default(to))
 
@@ -466,6 +466,11 @@ def key(v):
     return tuple(key(x) for x in v) if isinstance(v, (list, tuple)) else v
 
 
+def each(f, x, y):
+    """Element by element all the way down: an array FIELD of a cluster answers an array, not one value."""
+    return type(x)(each(f, p, q) for p, q in zip(x, y)) if isinstance(x, (list, tuple)) else f(x, y)
+
+
 @op("Compare Aggregate")
 def cmpagg(d, name):
     nm = d.p.r.choice(list(CMP)); o, f = CMP[nm]
@@ -489,8 +494,8 @@ def cmpagg(d, name):
         d.node(nm, [("x", a), ("y", b)], [(o, "bool")], lambda x, y: (f(key(x), key(y)),), ' aggregate="true"')
     else:
         bt = retype(ta, lambda _: "bool")
-        c = d.node(nm, [("x", a), ("y", b)], [(o, bt)], lambda x, y: (tuple(f(p, q) for p, q in zip(x, y)),))[0]
-        if d.p.r.random() < .5:
+        c = d.node(nm, [("x", a), ("y", b)], [(o, bt)], lambda x, y: (each(f, x, y),))[0]
+        if d.p.r.random() < .5 and all(t == "bool" for _, t in bt[1]):
             d.node("Cluster To Array", [("cluster", c)], [("array", arr("bool"))], lambda v: (list(v),))
 
 
@@ -507,7 +512,7 @@ def mmagg(d, name):
         a, ta = d.pick(named); b, _ = d.pick(lambda t: t == ta)
         agg = d.p.r.random() < .5
         g = ((lambda x, y: (x if key(x) >= key(y) else y, y if key(x) >= key(y) else x)) if agg else
-             (lambda x, y: (tuple(max(p, q) for p, q in zip(x, y)), tuple(min(p, q) for p, q in zip(x, y)))))
+             (lambda x, y: (each(max, x, y), each(min, x, y))))
     d.node("Max & Min", [("x", a), ("y", b)], [("max(x,y)", ta), ("min(x,y)", ta)], g, ' aggregate="true"' if agg else "")
 
 

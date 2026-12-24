@@ -1,7 +1,8 @@
 # Run every composed program once in the running LabVIEW over ActiveX and write actual.json.
 #   run.ps1 -Dir <folder>          attaches only, starts and stops no LabVIEW
 #   run.ps1 -Dir <folder> -LoadOnly   reads the execution state and runs nothing (foreign VIs)
-param([Parameter(Mandatory=$true)][string]$Dir, [int]$TimeoutMs = 5000, [switch]$LoadOnly)
+#   run.ps1 -Dir <folder> -Defaults   reads the values a VI loads with and runs nothing (foreign VIs)
+param([Parameter(Mandatory=$true)][string]$Dir, [int]$TimeoutMs = 5000, [switch]$LoadOnly, [switch]$Defaults)
 Add-Type -TypeDefinition @'
 using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Oracle {
@@ -16,7 +17,7 @@ public static class Oracle {
     if (v is Array && ((Array)v).Rank == 2) { var m = (Array)v; var rows = new List<string>(); for (int i = m.GetLowerBound(0); i <= m.GetUpperBound(0); i++) { var c = new List<string>(); for (int k = m.GetLowerBound(1); k <= m.GetUpperBound(1); k++) c.Add(J(m.GetValue(i, k))); rows.Add("[" + string.Join(",", c) + "]"); } return "[" + string.Join(",", rows) + "]"; }
     if (v is Array) { var l = new List<string>(); foreach (object x in (Array)v) l.Add(J(x)); return "[" + string.Join(",", l) + "]"; }
     return Convert.ToString(v, CultureInfo.InvariantCulture); }
-  public static string Run(string dir, Dictionary<string, string[]> want, int timeout, bool loadOnly) {
+  public static string Run(string dir, Dictionary<string, string[]> want, int timeout, bool loadOnly, bool defaults) {
     object lv = Activator.CreateInstance(Type.GetTypeFromProgID("LabVIEW.Application")); var all = new List<string>();
     foreach (var kv in want) {
       string body; object vi = null; File.WriteAllText(Path.Combine(dir, "last.txt"), kv.Key);   // before it loads: the one that kills LabVIEW is named
@@ -26,11 +27,11 @@ public static class Oracle {
         if (st == 0) body = "\"state\":\"broken\"";
         else if (loadOnly) body = "\"state\":\"executable\"";
         else {
-          Do(vi, "Run", BindingFlags.InvokeMethod, true); int t0 = Environment.TickCount; bool late = false;
-          while (Convert.ToInt32(Do(vi, "ExecState", BindingFlags.GetProperty)) > 1) { if (Environment.TickCount - t0 > timeout) { Do(vi, "Abort", BindingFlags.InvokeMethod); late = true; break; } Thread.Sleep(2); }
+          int t0 = Environment.TickCount; bool late = false; if (!defaults) Do(vi, "Run", BindingFlags.InvokeMethod, true);
+          while (!defaults && Convert.ToInt32(Do(vi, "ExecState", BindingFlags.GetProperty)) > 1) { if (Environment.TickCount - t0 > timeout) { Do(vi, "Abort", BindingFlags.InvokeMethod); late = true; break; } Thread.Sleep(2); }
           var l = new List<string>();
           foreach (string o in kv.Value) { string x; try { x = J(Do(vi, "GetControlValue", BindingFlags.InvokeMethod, o)); } catch (Exception e) { x = "{\"error\":" + Q(e.Message) + "}"; } l.Add(Q(o) + ":" + x); }
-          body = "\"state\":" + (late ? "\"timeout\"" : "\"ran\"") + ",\"outputs\":{" + string.Join(",", l) + "}";
+          body = "\"state\":" + (late ? "\"timeout\"" : defaults ? "\"executable\"" : "\"ran\"") + ",\"outputs\":{" + string.Join(",", l) + "}";
         }
       } catch (Exception e) { body = "\"state\":\"error\",\"message\":" + Q(e.Message); }
       if (vi != null) Marshal.FinalReleaseComObject(vi);
@@ -50,5 +51,5 @@ try { [void]$lock.WaitOne() } catch [Threading.AbandonedMutexException] { }
 # asked AFTER the wait: with none running, ActiveX would start a LabVIEW of its own and quit it at the end (2026-12-24)
 if (-not (Get-Process LabVIEW -ErrorAction SilentlyContinue)) { $lock.ReleaseMutex(); throw 'No LabVIEW is running.' }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-try { [IO.File]::WriteAllText("$Dir\actual.json", [Oracle]::Run($Dir, $want, $TimeoutMs, [bool]$LoadOnly)) } finally { $lock.ReleaseMutex() }
+try { [IO.File]::WriteAllText("$Dir\actual.json", [Oracle]::Run($Dir, $want, $TimeoutMs, [bool]$LoadOnly, [bool]$Defaults)) } finally { $lock.ReleaseMutex() }
 "ran $($want.Count) programs in $([int]$sw.Elapsed.TotalSeconds) s"

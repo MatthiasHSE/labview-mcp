@@ -33,6 +33,34 @@ a primitive came from the VI its part was cut from. Fixed one by one they are se
 What was already right is worth as much: no wrong value was found that the composer caused, on
 either the direct or the edit route.
 
+## Results of the second campaign
+
+173 operations in eight topic files (`ops_*.py`), written in parallel, one helper and one worktree per
+topic; plus NI's shipping examples read, composed again and run.
+
+| Measured | Result |
+|---|---|
+| all topics mixed, before the fixes were joined | 5 of 88 documents refused, 66 of 1647 wires suspect |
+| all topics mixed, all fixes, seeds 174000+, direct route | 54 composed, 0 refused, 1071 values, 0 wrong |
+| the same programs exported and composed again | 1071 values, 0 wrong |
+| every operation fed with sub-arrays where it takes an array | 163 programs, 5982 values, 0 wrong |
+| NI's shipping examples (1607), read and composed again, before | 1289 composed, 729 of them unchanged in a second export |
+| the same, after | at least 1377 composed, at least 959 unchanged, none worse; 75 refused before were not tried again |
+
+What it found, by weight:
+
+- **VIs that ended LabVIEW on load:** a case frame outside an enum's items or the selector's type; an
+  output's name written as an input, so two wires met on one terminal; a map node without its map.
+- **Wrong in silence:** `10i` composed as `1 + 0i`; the frame of an enum item named `Default` became
+  the default frame; hexadecimal numbers held as int32.
+- **Legal and refused:** 148 primitives the reader could not name, conditions on concatenating
+  tunnels, sub-arrays in In Place pairs, stacked registers without a type hint.
+
+Two lessons. A crash is found by loading ONE program alone in a fresh LabVIEW, then by removing half
+of it at a time; NI's report names the object by uid (`LVInternalReports\...\lvlog*.txt`). And a new
+refusal is itself a suspect: the first version of the two-wire guard refused a correct Feedback Node,
+which only the existing tests showed.
+
 ## Playbook for one finding
 
 1. **Reproduce** from the seed, on the UNCHANGED composer (`compose.py --scripts <base>`).
@@ -55,11 +83,9 @@ either the direct or the edit route.
 
 ## Next, by expected yield
 
-1. **Applications, not data flow**: queues, notifiers, user events and event frames, with a scripted
-   sequence of events and an expected trace. Most cold-build findings sit there.
-2. **SubVI calls with typedefs and classes**: generate caller and callee together; the model already
-   knows every value.
-3. **The output types not yet in `result_type`**: string and path functions on arrays, waveform and
-   complex maths. `nettypes.py` shows them as soon as the generator has the node.
-4. **In-place structures, disable structures, variants**: extend the generator the same way.
+1. **Classes and dynamic dispatch**: hierarchies, overrides, class wires through cases and registers.
+2. **DQMH and Actor Framework message flow**, with a scripted sequence and an expected trace.
+3. **What LabVIEW repairs in silence on load** ("Insane Annex", "Wiring insanity found and fixed"):
+   our file then differs from what LabVIEW would save.
+4. **NI's shipping examples** as a corpus: read, composed again, run, and compared with the original.
 5. **A nightly run** on a station with LabVIEW: new seeds each night, a failing seed is the report.

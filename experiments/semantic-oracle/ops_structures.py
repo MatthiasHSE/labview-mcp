@@ -95,8 +95,19 @@ def errcase(d, name):
 def disable(d, name):
     r, u = d.p.r, d.p.new(); cond = r.random() < .5
     if cond:
-        labs = [("Default", None)] + r.sample([("RUN_TIME_ENGINE==True", False), ("RUN_TIME_ENGINE==False", True), ("RUN_TIME_ENGINE!=True", True), ("TARGET_TYPE==Windows", True),
-                                               ("TARGET_TYPE!=Windows", False), ("TARGET_TYPE==RT", False)], r.randint(1, 2))
+        single = [("RUN_TIME_ENGINE==True", False), ("RUN_TIME_ENGINE==False", True), ("RUN_TIME_ENGINE!=True", True), ("TARGET_TYPE==Windows", True),
+                  ("TARGET_TYPE!=Windows", False), ("TARGET_TYPE==RT", False)]
+
+        def compound(depth):
+            # a chain of 2-4 clauses joined by || and && (&& binds tighter), an operand now and then in parentheses
+            terms = [compound(depth - 1) if depth and r.random() < .3 else r.choice(single) for _ in range(r.randint(2, 4))]
+            terms = [("(%s)" % t if "||" in t or "&&" in t else t, v) for t, v in terms]; text, ors = terms[0][0], [[terms[0][1]]]
+            for t, v in terms[1:]:
+                j = r.choice(("||", "&&")); text += j + t
+                if j == "||": ors.append([v])
+                else: ors[-1].append(v)
+            return text, any(all(x) for x in ors)
+        labs = [("Default", None)] + [(t.replace("&", "&amp;"), v) for t, v in (r.sample(single, r.randint(1, 2)) if r.random() < .5 else [compound(1) for _ in range(r.randint(1, 2))])]
         r.shuffle(labs); live = next((i for i, x in enumerate(labs) if x[1]), next(i for i, x in enumerate(labs) if x[1] is None))
     else:
         labs = [("Enabled", True)] + [("Disabled", False)] * r.randint(1, 2); r.shuffle(labs); live = next(i for i, x in enumerate(labs) if x[1])
@@ -416,8 +427,7 @@ def map_(d, name):
 @op("Set")
 def set_(d, name):
     r = d.p.r; t = r.choice(KEYS)
-    # Build Set has no part: a refusal, so the values are inserted one by one instead
-    if r.random() < .8 or "Build Set" not in d.p.sync: s = empty(d, "set{%s}" % spell(t))
+    if r.random() < .5: s = empty(d, "set{%s}" % spell(t))
     else: s = raw(d, "Build Set", [("element", exactly(d, t)) for _ in range(r.randint(1, 4))], [("set", None, "wire")], lambda *v: (frozenset(v),))[0]
     for _ in range(r.randint(1, 6)):
         k = r.choice(["ins"] * 3 + ["in", "in", "rem", "size", "empty", "maxmin"]); v = exactly(d, t); O = ("set out", None, "wire")

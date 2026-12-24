@@ -2947,8 +2947,7 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- (read and composed since 2026-12-24, with all clauses joined by `||` or all by `&&`; a mix is still
-  refused) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, a mix of `||` and `&&` included) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -5435,9 +5434,45 @@ compose again.
 - **A dynamic dispatch call** was written without the marks LabVIEW saves: 0x80 on the node and 0x1000 on each terminal
   the callee's pane has dynamic, in all 48 such calls read from NI's examples. The VI loaded executable, but LabVIEW
   logged `Did not find dynamic input terminal` and repaired it.
-- **A control took over the description of the part it was cut from**: a user-event refnum came back saying "refnum of
-  the datalog file to close.", an array of waveforms "One block, as a real loop…". Silent, 14 VIs of DQMH's 525. The
-  part's texts are dropped now before the document's own is set.
+- **`Index Array` on an array of three or more dimensions** was refused. The terminals run as on a 2D array; the index
+  flags are `0x200000` for the first dimension, `0x400000` for the last, neither between. Cell, line, column, depth and
+  page of a 3D and two cuts of a 4D array ran right. Two silent errors went with it: `index (col)` written before
+  `index (row)` read the transposed cell, and an index declared other than it is wired ran with another value - LabVIEW
+  enables an index by its WIRE, a group with none wired repeats the group before it. The second is refused by name.
+- **Sine and other maths on a WAVEFORM** composed a VI LabVIEW called broken: "Polymorphic terminal cannot accept this
+  data type". Trigonometric, hyperbolic and inverse functions, `Sinc`, `Power Of X`, `Logarithm Base X`, `Not`,
+  `Max & Min` and `Quotient & Remainder` take none; the orderings and `Compound Arithmetic` take one beside a number,
+  not two. They are refused by name now (`NO_WAVEFORM`, `ONE_WAVEFORM`). Exponential, the one-input logarithms, Square
+  Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
+- **A queue of ARRAYS** handed its elements out of `Flush Queue`, `Release Queue` and `Get Queue Status` as an array of
+  arrays, which LabVIEW does not have; they come in one-field clusters. Run in LabVIEW.
+- **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
+  refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
+  (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
+- **A `Call` of a polymorphic VI without `instance`** was refused as `has no input 'X' on its pane (has: )`. The refusal
+  names the attribute and lists the instances, spelled as `instance=` takes them.
+- **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
+  Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
+- **A Conditional Disable condition that mixes `||` and `&&`**, or has parentheses, was refused because the precedence
+  was not measured. LabVIEW parsed eight texts itself (the `Conditions` property): `&&` binds tighter, both join from
+  the left. The composer writes the same trees; the reader puts parentheses only where they are needed.
+- **An error case whose Default is frame 0** read as `selector=""` there: LabVIEW never writes `SelectDefaultCase` 00, and
+  the rule "absent means frame 0" left error clusters out. Single codes without a `No Error` frame are recognised as
+  codes, too. NI's Simple TCP client and server came out broken by it.
+- **A library member whose `.lvlib` lies in a subfolder** was written as a loose VI, silently but for a NOTE, and its
+  callers lost it (`SubVI is missing`). It stays a member where an item of the library names this very file; LabVIEW
+  counts an item's URL from the library FILE, so `../X.vi` lies beside it.
+- **An Express VI lost its configuration, in silence.** It is a VI of its own inside the caller (block `VINS`, linked as
+  `Instance:<n>`); the copy called the template in `vi.lib` instead. Measured in LabVIEW 2026: NI's Scaling and Mapping
+  example gives 93.98 dB for 1 Pa, its copy gave 1. The reader now writes `<?lvmcp express uid= id= from=?>` - the hash of
+  the instance and the file that holds it - and the composer copies the instance out of that file, or refuses by name
+  where it is gone. A call WITHOUT the line is a new Express VI with the template's defaults. This also opened the
+  Simulate Signal examples, whose terminals exist only on the instance.
+- **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
+  single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
+  A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
+- **A `Bundle` without a cluster, fed by a subVI output that is a typedef**, was refused as `no field 'element'`: the type
+  inside the typedef kept the terminal's name, and it was taken for the field's. The element is unnamed now.
 - **A line break in a description doubled**: LabVIEW stores CR LF, and the composer wrote the CR raw into the XML, where
   the next parser turns it into a second LF. It is written as `&#x0D;` now.
 - **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
