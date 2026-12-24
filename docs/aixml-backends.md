@@ -5343,3 +5343,11 @@ compose again.
   of the old one. The code of the new one is NI's own (`104038449`, FFT and Power Spectrum Units.vi).
 - **An array or cluster constant holding `LabVIEW Object`** looked for a `LabVIEW Object.lvclass` and was refused; the
   root class needs no link record there either.
+- **A control could count a terminal that does not exist, and LabVIEW ended while loading the VI.** Seven front-panel
+  parts kept the `termListLength` (2 to 5) of the VI they were cut from: the `int16` and `int32` slides, an array of
+  extended complex numbers, a colour indicator, an array of VISA refnums, one ternary and one XControl part. The copy
+  of `User Event Generation.vi` took LabVIEW down on 2026-12-24 ("Insane CrossList ... n=3: ..., ..., null",
+  `DAbort` in `fpsane.cpp`). The count is 1 now until a local adds to it; that copy and four probes load executable.
+  A LEAD, not tried: arrays of VISA sessions are refused because they "killed LabVIEW on load" (2026-11-08), and
+  their part is one of the seven. Their element also lacks the `stdTag` inside its `stdRefNum`, so lifting the
+  refusal needs that first, and a load on its own.
