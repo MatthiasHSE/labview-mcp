@@ -2007,8 +2007,14 @@ internal static class AixmlCheck
             // above that nothing references it, so there is nothing to carry.
             if (!isDuplicate)
                 foreach (var child in root.DescendantsAndSelf())
+                {
                     if ((string?)child.Attribute("uid_parent") == uid)
                         child.SetAttributeValue("uid_parent", replacement);
+                    // the right half of an In Place border pair names the left one's uid in _id
+                    // (issue #291); a Tunnel's _id is In1/Out1, its direction, and never a uid
+                    if (child.Name.LocalName == "Node" && (string?)child.Attribute("_id") == uid)
+                        child.SetAttributeValue("_id", replacement);
+                }
 
             repairs.Add(new Repair(
                 isDuplicate ? "duplicateUid" : "uidInReservedRange",
@@ -2017,7 +2023,7 @@ internal static class AixmlCheck
                       + $"element was renumbered to \"{replacement}\". No wire changed - a wire name "
                       + "is a token, not a reference to the uid."
                     : $"uid \"{uid}\" was inside LabVIEW's reserved range; raised to "
-                      + $"\"{replacement}\", with its uid_parent references carried along.",
+                      + $"\"{replacement}\", with the uid_parent and _id references to it carried along.",
                 replacement));
         }
 

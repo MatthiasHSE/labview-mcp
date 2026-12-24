@@ -111,6 +111,40 @@ public sealed class TypedefFileRouteTests : IDisposable
         Assert.Equal(await TypedefFacts(Fixture(name)), await TypedefFacts(ctl));
     }
 
+    /// <summary>
+    /// A typedef that IS a map or a set: its type sits nested in the TypeDef, where the descriptor
+    /// got no file and the rebuild ended in a Python traceback (issue #293). LabVIEW 2026 loaded
+    /// the first two and bound a control to each.
+    /// </summary>
+    [Theory]
+    [InlineData("map{string,double}")]
+    [InlineData("set{string}")]
+    [InlineData("map{string,cluster{double.Min,double.Max}}")]
+    public async Task A_map_or_a_set_can_be_the_typedef_itself(string type)
+    {
+        if (!Ready()) return;
+        var ctl = Path.Combine(_dir, "Collection.ctl");
+        var answer = JsonNode.Parse(await new TypedefCreateTools().CreateTypedefAsync(ctl, type, route: "file"))!;
+        Assert.True(answer["ok"]?.GetValue<bool>() == true, answer.ToJsonString());
+        Assert.Equal("file", answer["route"]!.GetValue<string>());
+        Assert.True(File.Exists(ctl));
+    }
+
+    /// <summary>
+    /// The reading side: a control LabVIEW bound to such a typedef read `?TypeDef`, so
+    /// lvai_generate_vi reported a changed data type for a VI that was right (issue #293).
+    /// </summary>
+    [Theory]
+    [InlineData("Map Typedef Control.vi", "map{string,double}")]
+    [InlineData("Set Typedef Control.vi", "set{string}")]
+    public async Task A_control_bound_to_a_map_or_set_typedef_reads_its_type(string fixture, string type)
+    {
+        if (!Ready()) return;
+        var back = Path.Combine(_dir, "back.xml");
+        await new AixmlTools().ConvertViToAixmlAsync(Fixture(fixture), back);
+        Assert.Equal(type, (string?)XElement.Load(back).Descendants("Control").Single().Attribute("type"));
+    }
+
     /// <summary>A .ctl beside a project pinned to LabVIEW 2020 is written in 2020's version.</summary>
     [Fact]
     public async Task A_pinned_project_keeps_its_save_version()

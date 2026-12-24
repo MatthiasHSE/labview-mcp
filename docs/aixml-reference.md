@@ -593,7 +593,10 @@ indicator or EMPTY constant (`value=""`), a map inside a cluster, map wires, `In
 `Look In Map`, and a subVI whose pane carries a map. A map literal WITH entries is refused - fill
 it on the diagram. Sets compose the same way since the same day: a set control, indicator or EMPTY
 constant, a set in a cluster, set wires, `Insert Into Set` / `Element of Set?`, a subVI whose pane
-carries a set (before, every one of them was refused). VCTP holds both raw (0x74, 0x73); the
+carries a set (before, every one of them was refused). The map or set input of the eight nodes that
+work on one (`map in`, `map`, `set in`, `set`) must be WIRED - to an empty constant to start from
+nothing: unwired it is refused by name, where the VI used to be written with a map type that had no
+key and value, and LabVIEW died opening it (issue #289). VCTP holds both raw (0x74, 0x73); the
 composer writes the descriptor itself - docs/aixml-backends.md, "Maps and sets". Measured:
 t215-t222.
 
@@ -2615,7 +2618,7 @@ only on what cannot be repaired. The line between the two is *do we know what th
 
 | fault | repaired? | why |
 |---|---|---|
-| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along | the number is ours to choose and no wire refers to it |
+| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along, as is the `_id` of an In Place border node's right half (issue #291) | the number is ours to choose and no wire refers to it |
 | a duplicate `uid` **nothing is nested inside** | **yes** - one gets a free number | with no `uid_parent` pointing at it there is nothing to disambiguate |
 | a duplicate `uid` something IS nested inside | no | two candidates carry the same number, so which one the child belongs to is unknowable; renumbering either would silently move it |
 | a **dangling `uid_parent`** | **never** | we do not know which structure was meant, and putting the element on `root` is EXACTLY what LabVIEW already does silently. Repairing it that way would convert a reported fault into a hidden one |
