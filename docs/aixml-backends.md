@@ -5312,3 +5312,5 @@ compose again.
   Several elements of a 2D array are still refused.
 - **`Execution:Retain Wire Values`** of a VI (code 621, `Exec.PostExecutionProbes`), which every DQMH `Init
   Module.vi` of the examples writes, was not in the property table.
+- **An Expression Node on an array** of numbers (`3*A`), which computes element by element: 7 examples. Run in
+  LabVIEW: `[1,2,5]` gives `[3,6,15]`.
