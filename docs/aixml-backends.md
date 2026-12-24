@@ -4970,6 +4970,11 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## A condition on every loop output tunnel mode (fixed 2026-12-24)
+
+`cond=` on a loop's output tunnel is composed on a concatenating (`mode="concat"`) and a last-value tunnel (no
+`mode`) too, not only on an indexing one. LabVIEW ran the programs composed with it and answered the expected values.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
