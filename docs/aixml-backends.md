@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## A library member found by the file the original call linked (fixed 2026-12-24)
+
+- **A library member beyond the caller's surroundings.** A `calllink` was followed for a bare name only. For a
+  member the owner is now looked for beside the linked file and up to five folders above it, and taken only when
+  it resolves to that same file.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
