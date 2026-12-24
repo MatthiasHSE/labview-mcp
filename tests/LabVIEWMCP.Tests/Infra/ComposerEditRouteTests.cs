@@ -344,4 +344,27 @@ public sealed class ComposerEditRouteTests
             """);
         Assert.Equal(selectors, vi.Descendants("CaseFrame").Select(f => f.Attribute("selector")!.Value));
     }
+
+    [Fact]
+    public async Task Unwired_terminals_of_two_XNodes_are_not_wired_together()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        static string Frame(int uid) => System.Security.SecurityElement.Escape(
+            $"<Structure _name=\"Flat Sequence Frame\" uid=\"{uid}\" uid_parent=\"root\">" +
+            $"<Tunnel _id=\"In1\" xterm=\"x\" uid=\"{uid + 1}\" uid_parent=\"{uid}\" outputs=\"value:{uid + 1}.v\"/>" +
+            $"<Constant type=\"double\" value=\"1\" uid=\"{uid + 2}\" uid_parent=\"{uid}\" outputs=\"value:{uid + 2}.v\"/>" +
+            $"<Tunnel _id=\"Out1\" xterm=\"y\" uid=\"{uid + 3}\" uid_parent=\"{uid}\" inputs=\"value:{uid + 2}.v\"/>" +
+            "</Structure>");
+        var vi = await TwiceAsync(tree, $"""
+            <VI _name="Probe.vi" description="XNodes.">
+              <Call uid="4210" uid_parent="root" target="A.xnode" inputs="x:" outputs="y:"/>
+              <Call uid="4220" uid_parent="root" target="B.xnode" inputs="x:" outputs="y:"/>
+            </VI>
+            <?lvmcp xnodeinline uid="4210" frame="{Frame(4210)}"?>
+            <?lvmcp xnodeinline uid="4220" frame="{Frame(4220)}"?>
+            """);
+        Assert.DoesNotContain(vi.Elements("Tunnel").Concat(vi.Elements("Structure").Elements("Tunnel")),
+            t => t.Attribute("_id")!.Value.StartsWith("In") && t.Attribute("inputs")?.Value is { } i && i != "value:");
+    }
 }
