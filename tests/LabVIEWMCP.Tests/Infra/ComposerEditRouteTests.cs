@@ -327,4 +327,21 @@ public sealed class ComposerEditRouteTests
             Assert.Null(ring.Attribute("values"));
         }
     }
+
+    [Fact]
+    public async Task An_error_case_keeps_its_frames_for_single_codes()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        string[] selectors = ["No Error", @"Error 1..5", @"Error 6\2C 10\2C 20", @"Error -9..-3\2C 100..", "Default"];
+        var vi = await TwiceAsync(tree, $"""
+            <VI _name="Probe.vi" description="Error codes.">
+              <Constant type="{"cluster{bool.status,int32.code,string.source}"}" value="[true,7,]" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Structure _name="Case Structure" uid="4210" uid_parent="root" selectin="4201.v">
+                {string.Concat(selectors.Select((x, i) => $"<CaseFrame selector=\"{x}\" uid=\"{4220 + i}\" uid_parent=\"4210\" selectout=\"\"/>"))}
+              </Structure>
+            </VI>
+            """);
+        Assert.Equal(selectors, vi.Descendants("CaseFrame").Select(f => f.Attribute("selector")!.Value));
+    }
 }

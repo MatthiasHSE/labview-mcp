@@ -5353,3 +5353,7 @@ compose again.
   refusal needs that first, and a load on its own.
 - **A ring without `values` came back with one** (`[0,1,2]`): the composer wrote the sequential list out, where
   LabVIEW writes none. Same values, but a change on every edit of such a VI.
+- **An error case with frames for single codes** (`Error 62, 64, 66`, `Error 1..5`) was refused as an enum case on a
+  cluster. The selector table holds the codes as they are - a code, a closed range, an open end - beside `No Error`,
+  read off three of NI's examples. Run in LabVIEW with 13 codes, both ends of every range, and a code without
+  `status`, which takes `No Error`. A frame for every error (`Error`) beside such frames is refused: write `Default`.
