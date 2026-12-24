@@ -383,4 +383,20 @@ public sealed class ComposerEditRouteTests
         var node = Assert.Single(vi.Elements("Node"));
         Assert.Equal("Pen.Style", node.Attribute("link")?.Value);
     }
+
+    [Fact]
+    public async Task A_turned_connector_pane_stays_turned()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Turned pane.">
+              <Control _name="a" type="double" value="0" uid="4201" uid_parent="root" conIdx="0" connection="required" outputs="value:4201.v"/>
+              <Indicator _name="b" type="double" value="0" uid="4202" uid_parent="root" conIdx="1" connection="recommended" inputs="value:4201.v"/>
+            </VI>
+            <?lvmcp pane="4802"?>
+            <?lvmcp paneturn="2"?>
+            """);
+        Assert.Contains("<?lvmcp paneturn=\"2\"?>", File.ReadAllText(tree.PathOf("again.back.xml")));
+    }
 }

@@ -5363,3 +5363,6 @@ compose again.
 - **A property node bound to an element inside a cluster** lost its `link=` in the reader: it read as a node on a wired
   reference, and the copy was broken (`Contains unwired or bad terminal`). It is `link="Cluster.Element"` now, the path
   an event source has, and the composer binds it.
+- **A turned or mirrored connector pane** (Rotate, Flip) came back upright, silently: conPane `permutation` and the low
+  three bits of the pane code are part of what a caller is linked against, so every caller of the copy was broken
+  (`Bad linkage to subVI`). The reader writes `<?lvmcp paneturn="2"?>` after `</VI>`, the composer both fields.
