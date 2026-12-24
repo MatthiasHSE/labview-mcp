@@ -5420,3 +5420,8 @@ compose again.
   page of a 3D and two cuts of a 4D array ran right. Two silent errors went with it: `index (col)` written before
   `index (row)` read the transposed cell, and an index declared other than it is wired ran with another value - LabVIEW
   enables an index by its WIRE, a group with none wired repeats the group before it. The second is refused by name.
+- **Sine and other maths on a WAVEFORM** composed a VI LabVIEW called broken: "Polymorphic terminal cannot accept this
+  data type". Trigonometric, hyperbolic and inverse functions, `Sinc`, `Power Of X`, `Logarithm Base X`, `Not`,
+  `Max & Min` and `Quotient & Remainder` take none; the orderings and `Compound Arithmetic` take one beside a number,
+  not two. They are refused by name now (`NO_WAVEFORM`, `ONE_WAVEFORM`). Exponential, the one-input logarithms, Square
+  Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
