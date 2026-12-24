@@ -5310,3 +5310,5 @@ compose again.
 - **Several elements in one `Array Index / Replace Elements` pair** (swap two elements in place) of a 1D array. Per
   further element both halves get an element and an index terminal, 8 px a row. Run in LabVIEW with three elements.
   Several elements of a 2D array are still refused.
+- **`Execution:Retain Wire Values`** of a VI (code 621, `Exec.PostExecutionProbes`), which every DQMH `Init
+  Module.vi` of the examples writes, was not in the property table.

@@ -77,4 +77,18 @@ public sealed class ComposerEditRouteTests
         Assert.Equal([Net("i"), Net("j")], Nets(left, "inputs", "index"));
         Assert.Equal(Nets(left, "outputs", "element").Reverse(), Nets(right, "inputs", "element"));
     }
+
+    [Fact]
+    public async Task Retain_wire_values_of_a_vi_is_a_known_property()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Retain wire values.">
+              <Constant _name="on" type="bool" value="true" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+              <Node _name="Property Node" uid="4210" uid_parent="root" type="{LV.VI}" fields="write+Execution\3ARetain Wire Values" inputs="reference:,error in (no error):,Execution\3ARetain Wire Values:4201.v" outputs="reference out:,error out:"/>
+            </VI>
+            """);
+        Assert.Contains("Retain Wire Values", vi.Descendants("Node").Single().Attribute("fields")!.Value);
+    }
 }
