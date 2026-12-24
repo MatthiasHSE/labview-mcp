@@ -853,13 +853,42 @@ def sequence(d, name):
     d.ops.append(run)
 
 
-STRUCT = ("For Loop", "While Loop", "Case Structure", "Flat Sequence Frame")
+# --- helpers for nodes that carry refnums and errors, used by the ops_*.py files
+def raw(d, name, ins, outs, fn):
+    """Like Diagram.node, but outs are (terminal, type, use): "show" is a net other nodes may read,
+    "wire" one only this session uses (a refnum, an error), "" an unwired terminal."""
+    u = d.p.new(); d.p.used.append(name); on = []
+    for _, t, use in outs:
+        n = d.net(t) if use == "show" else "%d.v" % d.p.new() if use else ""
+        if use == "show": d.p.maker[n] = name
+        on.append(n)
+    d.xml.append("<Node _name=%s inputs=%s outputs=%s uid=\"%d\" uid_parent=\"%s\"/>" % (
+        quoteattr(name), quoteattr(",".join("%s:%s" % (esc(a), n) for a, n in ins)),
+        quoteattr(",".join("%s:%s" % (esc(a), n) for (a, _, _), n in zip(outs, on))), u, d.uid))
+    src = [n for _, n in ins if n]
+
+    def run(e):
+        for n, v in zip(on, fn(*[e[s] for s in src])):
+            if n: e[n] = v
+    d.ops.append(run)
+    return on
+
+
+def tun(d, n, k, mode=""):
+    """A tunnel into loop body d; the inner net is for the caller only."""
+    q = "%d.v" % d.p.new()
+    d.xml.append('<Tunnel _id="In%d"%s inputs="value:%s" outputs="value:%s" uid="%d" uid_parent="%s"/>' % (k, ' mode="index"' if mode else "", n, q, d.p.new(), d.uid))
+    return q
+
+
+STRUCT = ["For Loop", "While Loop", "Case Structure", "Flat Sequence Frame"]   # weighted up; an ops file may append
+PARTS = []                                                                      # sub-choices an op offers to --only; likewise
 
 
 class Program:
     def __init__(self, seed, nodes, only=None):
         self.r, self.uid, self.used, self.maker = random.Random(seed), 5000, [], {}
-        self.types = {}
+        self.types = {}; self.sync = [k for k in PARTS if only and k in only]
         names = [k for k in OPS if not only or k in only]
         self.flat = [k for k in names if k not in STRUCT] or ["Add"]
         self.pool = self.flat + [k for k in names if k in STRUCT for _ in range(5)]
@@ -922,4 +951,8 @@ def main():
 
 
 if __name__ == "__main__":
+    import glob, importlib, sys
+    sys.modules["generate"] = sys.modules["__main__"]      # an ops file's `from generate import *` is this module
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    for f in sorted(glob.glob(os.path.join(sys.path[0], "ops_*.py"))): importlib.import_module(os.path.basename(f)[:-3])
     main()

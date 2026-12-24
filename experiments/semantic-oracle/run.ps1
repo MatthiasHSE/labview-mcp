@@ -46,6 +46,9 @@ $exp = if (-not $LoadOnly) { Get-Content "$Dir\expected.json" -Raw | ConvertFrom
 $ok = (Get-Content "$Dir\composed.json" -Raw | ConvertFrom-Json).ok
 $want = New-Object 'System.Collections.Generic.Dictionary[string,string[]]'
 foreach ($n in $ok) { $o = @(); if (-not $LoadOnly) { $o = @($exp.$n.outputs.PSObject.Properties.Name) }; $want[$n] = [string[]]$o }
+# one run at a time: several sessions share the one LabVIEW
+$lock = New-Object Threading.Mutex($false, 'Local\LabVIEWMCP.SemanticOracle')
+try { [void]$lock.WaitOne() } catch [Threading.AbandonedMutexException] { }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-[IO.File]::WriteAllText("$Dir\actual.json", [Oracle]::Run($Dir, $want, $TimeoutMs, [bool]$LoadOnly))
+try { [IO.File]::WriteAllText("$Dir\actual.json", [Oracle]::Run($Dir, $want, $TimeoutMs, [bool]$LoadOnly)) } finally { $lock.ReleaseMutex() }
 "ran $($want.Count) programs in $([int]$sw.Elapsed.TotalSeconds) s"
