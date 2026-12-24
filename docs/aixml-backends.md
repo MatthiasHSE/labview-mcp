@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## A member of a library in a subfolder (2026-12-24)
+
+- **A library member whose `.lvlib` lies in a subfolder** was written as a loose VI, silently but for a NOTE, and its
+  callers lost it (`SubVI is missing`). It stays a member where an item of the library names this very file; LabVIEW
+  counts an item's URL from the library FILE, so `../X.vi` lies beside it.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
