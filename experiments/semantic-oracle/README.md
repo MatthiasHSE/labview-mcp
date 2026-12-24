@@ -13,6 +13,7 @@ a VI that kills LabVIEW on load.
 | `run.ps1 -Dir <dir> [-LoadOnly]` | runs each once over ActiveX, `actual.json` | yes |
 | `compare.py <dir>` | broken VIs, and the FIRST wrong value of each program by the node that made it | no |
 | `coercion.py <dir> [--report]` | LabVIEW's coercion table for every pair of numeric types | yes |
+| `corpus.py pick\|pass\|rank\|load\|broken` | the EDIT route on NI's shipping examples: read, compose in place, read back; refusals ranked, silent changes listed, copies broken where the original runs | `load` + `run.ps1 -LoadOnly` |
 
 Run the Python scripts with the bundled interpreter (`bin/pylabview/python.exe -B`). 160 programs take
 about a minute end to end. A program is reproducible from its seed.
