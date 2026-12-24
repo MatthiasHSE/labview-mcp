@@ -742,21 +742,7 @@ def binary_link_records(data):
     return out
 
 
-def _path_components(b):
-    """A flattened PTH0 path -> (type, [components]): type 0 absolute (an anchor such as `<vilib>`
-    first), 1 relative to the caller FILE with "" for each level up. None if it is not one."""
-    if len(b) < 12 or b[:4] != b"PTH0":
-        return None
-    kind, count = struct.unpack(">HH", b[8:12])
-    comps, i = [], 12
-    for _ in range(count):
-        if i >= len(b):
-            return None
-        n = b[i]
-        comps.append(b[i + 1:i + 1 + n].decode("mac_roman", "replace"))
-        i += 1 + n
-    return kind, comps
-
+_path_components = lvheap.path_components
 
 _RESOLVER = None
 _CALLEE_SLOTS = {}
