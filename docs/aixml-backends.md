@@ -5022,6 +5022,11 @@ load - `Fatal insanities(0x00020000)`, DAbort 0x1A7102DF, `fpsane.cpp(560)`.
 - **Complex To Re/Im and To Polar of a waveform** answer waveforms of doubles; typing them from their input as a plain
   number stopped the composer with `KeyError: 'MeasureData'`.
 
+## Scan String For Tokens (2026-12-24)
+
+- **`offset past token` of Scan String For Tokens** is one int32; its operator list, an array, made it an array of them
+  and broke NI's Parse Postfix (RPN) String.vi.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
