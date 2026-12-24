@@ -5003,6 +5003,8 @@ carried a wrong type; composed with the fix, LabVIEW ran the programs and answer
 - **`Build Map`** kept its donor's `map{string.name,double.amount}`: `no field 'key' (has name, amount)`. The type now
   follows the wired pairs; the entry's fields are labelled after the constants or controls of the first pair (as in
   NI's Map Collection - Comparing Test Results.vi), `key` and `value` where the wire comes from something else.
+- **`Look In Map`, `Remove From Map`, `Read Map Max & Min Keys`, `Read Set Max & Min`**: their value, key and element
+  outputs follow the wired collection. `value` was a variant or a double, and `Unbundle By Name` on it was refused.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
