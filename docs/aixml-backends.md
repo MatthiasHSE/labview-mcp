@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## The outputs of a malleable VI (2026-12-24)
+
+- **A malleable VI's output** has in each caller the type that caller makes of it, and its file only one: JSONtext's From
+  JSON Text.vim answers a variant there, so an Unbundle By Name behind it was refused. The reader names the types after
+  `</VI>` (`<?lvmcp vimtypes uid= types=?>`).
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
