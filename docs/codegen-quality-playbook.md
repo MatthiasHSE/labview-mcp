@@ -46,6 +46,10 @@ topic; plus NI's shipping examples read, composed again and run.
 | every operation fed with sub-arrays where it takes an array | 163 programs, 5982 values, 0 wrong |
 | NI's shipping examples (1607), read and composed again, before | 1289 composed, 729 of them unchanged in a second export |
 | the same, after | at least 1377 composed, at least 959 unchanged, none worse; 75 refused before were not tried again |
+| four mixed runs on the merged state (seeds from 192000, 193000, 195000 and 196000) | 6905 values, 0 wrong |
+| the first of them exported and composed again | 1768 values, 0 wrong |
+| 525 VIs of NI's DQMH examples, read and composed again, before and after the DQMH fixes | composed 486, then 511; unchanged 255, then 468 |
+| one of these modules, composed again and driven by a caller | same trace as the original |
 
 What it found, by weight:
 
