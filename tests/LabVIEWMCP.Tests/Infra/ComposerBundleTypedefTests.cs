@@ -16,20 +16,20 @@ public sealed class ComposerBundleTypedefTests
     public async Task A_typedef_from_a_subVI_goes_into_a_Bundle_unnamed()
     {
         if (AixmlComposer.Locate(out _) is null) return;
-        var ctl = Path.Combine(RepoTree.Root, "tests", "LabVIEWMCP.Tests", "Fixtures", "typedef-file", "Note.ctl").Replace("\\", "\\5C");
+        var ctl = Path.Combine(RepoTree.Root, "tests", "LabVIEWMCP.Tests", "Fixtures", "typedef-file", "Gain.ctl").Replace("\\", "\\5C");
         using var tree = new TempTree("lvmcp-composer-");
         var tools = new AixmlTools();
         foreach (var (name, body) in new[]
         {
             ("Callee", $"""
-                <Constant _name="k" type="string" value="abc" outputs="value:4201.v" uid="4201" uid_parent="root"/>
-                <Indicator _name="n" type="string" ctl="{ctl}" value="" inputs="value:4201.v" conIdx="0" connection="recommended" uid="4202" uid_parent="root"/>
+                <Constant _name="k" type="double" value="2.5" outputs="value:4201.v" uid="4201" uid_parent="root"/>
+                <Indicator _name="n" type="double" ctl="{ctl}" value="0" inputs="value:4201.v" conIdx="0" connection="recommended" uid="4202" uid_parent="root"/>
                 """),
             ("Caller", """
                 <Call target="Callee.vi" inputs="" outputs="n:4201.v" uid="4201" uid_parent="root"/>
                 <Constant _name="k" type="int32" value="3" outputs="value:4202.v" uid="4202" uid_parent="root"/>
                 <Node _name="Bundle" inputs="element:4201.v,element:4202.v,cluster:" outputs="output cluster:4203.v" uid="4203" uid_parent="root"/>
-                <Indicator _name="c" type="cluster{string.a,int32.b}" value="[,0]" inputs="value:4203.v" uid="4204" uid_parent="root"/>
+                <Indicator _name="c" type="cluster{double.a,int32.b}" value="[0,0]" inputs="value:4203.v" uid="4204" uid_parent="root"/>
                 """),
         })
         {
