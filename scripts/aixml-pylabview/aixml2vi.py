@@ -2171,6 +2171,14 @@ def result_type(name, types, aggregate=False, terminal=None):
             leaf = type_tree("double")
         return array_type(leaf, len(t.findall("Dimension"))) if t.get("Type") == "Array" else unlabel(leaf)
     if name in Composer.CONVERT_TO:
+        src = _as_array(typedef_inner(types[0]))
+        leaf = typedef_inner(elem_of(src)) if src.get("Type") == "Array" else src
+        if (leaf.get("Type") or "").startswith("Unit"):
+            # an ENUM or ring converts to the plain number. It is no member of NUM_RANK, so the output
+            # kept the donor's type, an int32 ARRAY, and a case on it was refused as "an integer case
+            # on a Array wire" (semantic oracle seed 143008, 2026-12-24)
+            return elementwise_type(types, ET.Element("TypeDesc", {"Type": Composer.CONVERT_TO[name],
+                                                                   "Prop1": "0", "Format": "inline"}))
         t = elementwise_type(types)
         if t is None or (elem_of(t) if t.get("Type") == "Array" else t).get("Type") not in NUM_RANK:
             return None
