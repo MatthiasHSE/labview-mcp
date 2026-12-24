@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## The description of a control (2026-12-24)
+
+- **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
+  single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
+  A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
