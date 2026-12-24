@@ -249,8 +249,7 @@ def sized(t):
 @op("Flatten To String")
 def flatten(d, name):
     a, ta = d.pick(lambda t: True)
-    if ta == "string": data = lambda v: v.encode("latin-1")              # a top-level string keeps no length
-    else: data = lambda v: flat(ta, v)
+    data = lambda v: flat(ta, v)            # `prepend size` defaults to true, for a top-level string too
     s = put(d, "Flatten To String", [("anything", a)], [("data string", "!string")], lambda v: (data(v),))[0]
     d.node("String To Byte Array", [("string", s)], [("unsigned byte array", arr("uint8"))], lambda b: (list(b),))
     if d.p.r.random() < .6:
@@ -362,7 +361,8 @@ def cplx(d, name):
         z = put(d, "Re/Im To Complex", [("x", ca), ("y", cb)], [("x + iy", ht(pres))], lambda x, y, sn=sn: (lv(lambda p, q: sn(complex(p, q)), x, y),))[0]
     else:
         z = put(d, "Polar To Complex", [("r", ca), ("theta", cb)], [("r * e^(i*theta)", ht(pres))],
-                lambda x, y, sn=sn: (lv(lambda p, q: sn(cfin(p * cmath.exp(1j * q))), x, y),))[0]
+                # a huge angle's argument reduction differs between LabVIEW and Python
+                lambda x, y, sn=sn: (lv(lambda p, q: sn(cfin(p * cmath.exp(1j * (q if abs(q) < 1e4 else skip())))), x, y),))[0]
     for _ in range(r.randint(0, 3)):
         k = r.choice(["Add", "Multiply", "Subtract", "Divide", "Negate", "Complex Conjugate", "Square", "Increment", "Add Real"])
         if k in ("Add", "Multiply", "Subtract", "Divide"):
@@ -392,7 +392,9 @@ def cplx(d, name):
         x = put(d, "Absolute Value", [("x", z)], [("abs(x)", ht(scal))], lambda v: (lv(lambda p: (f32 if single else float)(abs(p)), v),))[0]
         y = None
     for q in (x, y):
-        if q: d.node("To Double Precision Float", [("number", q)], [("double precision float", out)], lambda v: (v,))
+        # single intermediate rounding is not modelled to the last bit: compare such a result as a single
+        if q and single: d.node("To Single Precision Float", [("number", q)], [("single precision float", retype(out, lambda _: "single"))], lambda v: (v,))
+        elif q: d.node("To Double Precision Float", [("number", q)], [("double precision float", out)], lambda v: (v,))
 
 
 # --- transcendental ------------------------------------------------------------------------------
