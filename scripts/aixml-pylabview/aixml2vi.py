@@ -12008,6 +12008,17 @@ class Composer:
         items.append("".join(cur).strip())
         return [x for x in items if x]
 
+    @staticmethod
+    def _case_item(x):
+        """One selector item as its ends, without their quotes: ("A",) for a value, ("A", "C") for a
+        range; "Default" for the default frame. The dots of a range and the word Default stand OUTSIDE
+        the quotes: an enum item `x..y` was read as a range and refused, and the frame of an item
+        named `Default` became the default frame in silence (2026-12-24)."""
+        if x == "Default":
+            return x
+        m = re.fullmatch(r'("[^"]*"|[^"]*?)[.][.]("[^"]*"|[^"]*)', x)
+        return tuple(e.replace('"', "") for e in (m.groups() if m else (x,)))
+
     def add_case_n(self, el):
         """A Case Structure on an integer, an enum, a string or an error cluster, with any
         number of frames. Measured on AIXML-generated VIs: every frame is a diagram whose sRN
@@ -12145,11 +12156,12 @@ class Composer:
                     # NI's export QUOTES an enum case's items ("Off", "Auto".."Manual") - the
                     # wire, not the quotes, says it is an enum (11 NI VIs refused as a string case)
                     kind = "enum"
-                    items = [[x.replace('"', "") for x in its] for its in items]
+                if kind == "enum":
+                    items = [[self._case_item(x) for x in its] for its in items]
                 if kind == "string":
                     if it.get("Type") != "String":
                         raise Unsupported("Case Structure %s: string selectors on a %s wire" % (el.get("uid"), it.get("Type")))
-                    strs = sorted({x[1:-1] for its in items for x in its if x.startswith('"') and ".." not in x},
+                    strs = sorted({x[1:-1] for its in items for x in its if x.startswith('"') and len(self._case_item(x)) == 1},
                                   key=lvheap.value_bytes)
                     strings = strs
                     value = lambda x: strs.index(x[1:-1])
@@ -12191,14 +12203,15 @@ class Composer:
                         if x == "Default":
                             default = i
                             continue
-                        if ".." in x and kind != "string":
-                            a, b = x.split("..", 1)
+                        ends = x if isinstance(x, tuple) else self._case_item(x)
+                        if len(ends) == 2 and kind != "string":
+                            a, b = ends
                             s, st_t = (value(a), 1) if a else (lo, 3)
                             e, et_t = (value(b), 1) if b else (hi, 3)
-                        elif ".." in x:
+                        elif len(ends) == 2:
                             raise Unsupported("Case Structure %s: string ranges are not composable yet" % el.get("uid"))
                         else:
-                            s = e = value(x)
+                            s = e = value(ends[0] if kind == "enum" else x)
                             st_t = et_t = 0
                         r = ET.Element("SL__arrayElement", {"class": "SelectorRange"})
                         for tag, v in (("start", s), ("end", e), ("startRangeType", st_t),
@@ -12295,11 +12308,7 @@ class Composer:
         out = []
         for x in its:
             if kind == "enum" and x != "Default":
-                if ".." in x:
-                    a, b = x.split("..", 1)
-                    x = ('"%s"' % a if a else "") + ".." + ('"%s"' % b if b else "")
-                else:
-                    x = '"%s"' % x
+                x = "..".join('"%s"' % e if e else "" for e in x)
             elif kind == "error" and x == "Error":
                 x = "Error .."
             out.append(x)
