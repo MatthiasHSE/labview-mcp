@@ -5430,3 +5430,5 @@ compose again.
 - **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
   refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
   (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
+- **A `Call` of a polymorphic VI without `instance`** was refused as `has no input 'X' on its pane (has: )`. The refusal
+  names the attribute and lists the instances, spelled as `instance=` takes them.
