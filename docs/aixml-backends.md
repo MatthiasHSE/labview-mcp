@@ -5424,3 +5424,6 @@ compose again.
 - **A turned or mirrored connector pane** (Rotate, Flip) came back upright, silently: conPane `permutation` and the low
   three bits of the pane code are part of what a caller is linked against, so every caller of the copy was broken
   (`Bad linkage to subVI`). The reader writes `<?lvmcp paneturn="2"?>` after `</VI>`, the composer both fields.
+- **A dynamic dispatch call** was written without the marks LabVIEW saves: 0x80 on the node and 0x1000 on each terminal
+  the callee's pane has dynamic, in all 48 such calls read from NI's examples. The VI loaded executable, but LabVIEW
+  logged `Did not find dynamic input terminal` and repaired it.
