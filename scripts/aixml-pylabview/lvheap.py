@@ -478,6 +478,11 @@ class TypeTable:
             raise RawTypeError("type %s%s%s is stored raw by pylabview and cannot be carried into another VI"
                                % (tree.get("Type"), " %r" % tree.get("Label") if tree.get("Label") else "",
                                   " (from %s)" % tree.get("_origin") if tree.get("_origin") else ""))
+        if tree.get("Type") in COLLECTION_CODES.values() and not tree.get("File"):
+            # a harvested part's map or set, whose element types stayed in the donor's file: written,
+            # it is a type code with nothing behind it, and LabVIEW dies loading it (issue #289)
+            raise RawTypeError("a %s whose element types are not known - the terminal it belongs to needs a wire"
+                               % ("map" if tree.get("Type") == COLLECTION_CODES["Map"] else "set"))
         el = ET.Element("TypeDesc", {k: v for k, v in tree.attrib.items()
                                      if not k.startswith("ref.")})
         if "Format" not in el.attrib:
