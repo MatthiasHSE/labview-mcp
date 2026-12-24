@@ -68,6 +68,7 @@ def spell(t):
     if is_arr(t): return "array{%s}" % spell(t[1])
     if is_a2(t): return "array.2{%s}" % spell(t[1])
     if is_clu(t): return "cluster{%s}" % ",".join("%s.%s" % (spell(x), n) for n, x in t[1])
+    if t[0] == "enum": return "uint16{%s}" % ",".join(t[1])          # never in Diagram.nets: a session's own
     return t
 
 
