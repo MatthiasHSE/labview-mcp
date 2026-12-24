@@ -1185,9 +1185,10 @@ def _xctl_apply(el):
 
 def class_ref_type(qual):
     """A class refnum as VCTP writes it - NI's Light Color Read.vi: Refnum UDClassInst,
-    Field0 0x0000, MultiItem 1, one Item per step of the qualified name."""
+    Field0 0x0000, MultiItem 1, one Item per step of the qualified name. The root class LabVIEW
+    Object has MultiItem 0 (NI's Rotating Tool.lvclass:Turn.vi)."""
     el = ET.Element("TypeDesc", {"Type": "Refnum", "RefType": "UDClassInst", "Field0": "0x0000",
-                                 "MultiItem": "1", "Format": "inline"})
+                                 "MultiItem": "0" if qual == "LabVIEW Object" else "1", "Format": "inline"})
     for q in qual.split(":"):
         ET.SubElement(el, "Item", {"Text": q})
     return el
@@ -11815,6 +11816,10 @@ class Composer:
             # missing LabVIEW class" (NI's Math Plot examples, 2026-10-22)
             objs = [e for e in fpdco.iter() if e.get("class") == "udClassDDO"]
             for obj, qual in zip(objs, names):
+                if qual == "LabVIEW Object":
+                    # the root class is built in: no .lvclass, and LabVIEW writes no link record for it
+                    # (NI's Rotating Tool.lvclass:Turn.vi, `item to rotate`)
+                    continue
                 parts = qual.split(":")
                 if self.resolver is None:
                     self.resolver = resolve.Resolver()

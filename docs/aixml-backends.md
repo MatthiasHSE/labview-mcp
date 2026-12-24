@@ -4970,6 +4970,14 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## The root class `LabVIEW Object` (fixed 2026-12-24)
+
+The reader's own export of an unedited NI example did not compose again, or lost something, until this was fixed.
+
+- **`LabVIEW Object` on a front panel.** The root class is built in: it has no `.lvclass`, LabVIEW writes no link
+  record for it, and its type has `MultiItem="0"` (read off NI's `Rotating Tool.lvclass:Turn.vi`). The composer
+  looked for a class file.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
