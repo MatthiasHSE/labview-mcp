@@ -8631,7 +8631,10 @@ class Composer:
         arr = types.get("array")
         if name == "Compound Arithmetic":
             for k in want_out:
-                types[k] = numeric_join(wired) if wired else types.get(k)
+                # an enum counts as its number (number_of_enum): left the enum, the case behind the
+                # result had a frame outside its items and LabVIEW ended on loading it (2026-12-24)
+                numbers = [number_of_enum(t) for t in wired]
+                types[k] = (elementwise_type(numbers) or numeric_join(numbers)) if wired else types.get(k)
         elif name == "Initialize Array" and types.get("element") is not None:
             a = ET.Element("TypeDesc", {"Type": "Array", "Format": "inline"})
             for _ in [k for k in by_key if k.startswith("dimension size")]:
@@ -12551,7 +12554,7 @@ class Composer:
                        "UnitUInt32": "NumUInt32"}.get(it.get("Type"), it.get("Type"))
                 if num in INT_RANGE:
                     lo, hi = INT_RANGE[num]
-                if kind == "enum":
+                if is_enum(it):
                     # an ENUM's open end is its LAST ITEM, not the type's maximum: NI's Interpolation
                     # Solver.vi, `"Rational"..` on a 4-item uint16 enum is (3, 3, 1, 3), IIR Filter
                     # Design.vi's `"Bessel"..` on 5 items (4, 4, 1, 3) - both crashed composed with 65535
