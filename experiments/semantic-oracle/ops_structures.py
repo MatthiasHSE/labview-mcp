@@ -38,7 +38,7 @@ def errval(d, name):
 def merge(d, name):
     n = [exactly(d, ERR) for _ in range(d.p.r.randint(2, 4))]
 
-    def f(*v): return (next((x for x in v if x[0]), next((x for x in v if x[1]), (False, 0, ""))),)
+    def f(*v): return (next((x for x in v if x[0]), next((x for x in v if x[1]), v[0])),)     # neither error nor warning: the FIRST one, source and all
     d.node(name, [("error in", x) for x in n], [("error out", ERR)], f)
 
 
@@ -281,14 +281,16 @@ def inplace(d, name):
             p["in"] = [b.net(t)]; p["u"] = half(b, "Variant To / From Element", u, [("Variant", p["v"]), ("type", ty)], [("data", p["in"][0]), ("error out", "")])
         else:
             m, kt, _ = new_map(d, t); key = exactly(d, kt); df = exactly(d, t); act = b.p.r.randint(0, 2); p.update(m=m, kt=kt, key=key, df=df, act=act)
-            p["in"] = [b.net(t)]; nf = b.net("bool"); p["nf"] = nf
+            # an entry that is deleted: its `value` is a view into the map, and LabVIEW read freed memory wherever
+            # else it was wired (559533057 for 4, no error), so nothing else gets it
+            p["in"] = [b.net(t) if act != 2 else net()]; nf = b.net("bool"); p["nf"] = nf
             p["u"] = half(b, "Map Get / Replace Value", u, [("map", m), ("key", key), ("default value", df)], [("value", p["in"][0]), ("key not found?", nf)])
     if not pairs_: raise Skip()
     ins = tunnels_in(d, b, u, r.randint(0, 2), False); fill(b, r.randint(1, 5)); rights = []
     for p in pairs_:
         k, t = p["k"], p["t"]; out = d.net(t) if k not in ("dvr", "variant", "map") else net(); p["out"] = out; d.p.maker[out] = "In Place " + k
         want = [t[1]] if k[:5] == "array" else [t[1][i][1] for i in p["x"]] if k == "cluster" else [t] * len(p["in"])
-        back = p["back"] = [b.pick(lambda q, w=w: q == w)[0] for w in want]
+        back = p["back"] = [(exactly(b, w) if k == "map" else b.pick(lambda q, w=w: q == w)[0]) for w in want]
         if k == "inout": a = ("In Place In / Out Element", [("value", back[0])], [("value", out)])
         elif k[:5] == "array": a = ("Array Index / Replace Elements", [("element", back[0])], [("array", out)])
         elif k == "cluster": a = ("Unbundle / Bundle Elements", [(t[1][i][0], n) for i, n in zip(p["x"], back)], [("output cluster", out)])

@@ -35,4 +35,4 @@ enum terminal, malleable VIs. A callee's terminals all stand on its top-level di
 
 Not modelled: classes and dynamic dispatch, DQMH, network streams, timed loops, XNodes, NaN to integer.
 The topic files model queues, notifiers, events, references, typedefs, disable, in-place and map/set
-structures, waveforms, variants, complex and extended numbers; each names its own gaps.
+structures, waveforms, variants, complex and extended numbers; each names its own gaps: Build Set, waveform In Place pairs and compound disable conditions among them.

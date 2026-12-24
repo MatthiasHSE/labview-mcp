@@ -3271,6 +3271,12 @@ modifies a cluster or array element without a copy, and its border node is
 The left half's second output is its error, INSIDE the structure; the right half's outputs are
 the reference and its error, outside. Composed and run on pylabview (2026-12-02).
 
+**Do not use the `value` of a `Map Get / Replace Value` pair whose right half says `Delete Entry`.** The value
+is a view into the map's own entry. Wired into a second pair's right half while its own pair deleted the
+entry, it came out as 559533057 and 559516161 where 4 and 77 stood, with no error and another number each run;
+with `Add or Modify Entry` instead it was right (2026-12-24, composed VIs; not repeated with a VI drawn in the
+IDE). `Look In Map` before the structure gives a copy.
+
 ### The original 13-VI corpus
 
 Round-trip validation (`ValidateAIXML`) of the 13-VI corpus: **11 passed, 2 failed.** All
