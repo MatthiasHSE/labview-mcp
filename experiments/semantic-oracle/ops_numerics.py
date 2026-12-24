@@ -243,15 +243,19 @@ def flat(t, v, top=True):
 
 
 def sized(t):
+    return t in FMT
+
+
+def flattens(t):
     """A type `flat` knows: another topic's (a path, an enum, a variant) has no model here."""
-    if is_arr(t): return sized(t[1])
-    if is_clu(t): return all(sized(x) for _, x in t[1])
+    if is_arr(t): return flattens(t[1])
+    if is_clu(t): return all(flattens(x) for _, x in t[1])
     return t in FMT or t in ("bool", "string")
 
 
 @op("Flatten To String")
 def flatten(d, name):
-    a, ta = d.pick(sized)
+    a, ta = d.pick(flattens)
     data = lambda v: flat(ta, v)            # `prepend size` defaults to true, for a top-level string too
     s = put(d, "Flatten To String", [("anything", a)], [("data string", "!string")], lambda v: (data(v),))[0]
     d.node("String To Byte Array", [("string", s)], [("unsigned byte array", arr("uint8"))], lambda b: (list(b),))
