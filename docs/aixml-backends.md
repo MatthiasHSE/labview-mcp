@@ -4970,6 +4970,14 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Rings, listboxes and tables on the edit route (fixed 2026-12-24)
+
+The reader's own export of an unedited NI example did not compose again, or lost something, until this was fixed.
+
+- **A ring CONSTANT lost its item names and became a plain number**, value kept, nothing said: 36 of 1607 examples,
+  and every ring constant in a newly written document. The parts were there and never asked for. A type without a
+  ring part (`int8`, 64 bit, floating point) still comes out a number, and the composer's report says so now.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
