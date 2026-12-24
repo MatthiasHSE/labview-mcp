@@ -5978,6 +5978,7 @@ class Composer:
         if not 1 <= n <= 256:
             raise Unsupported("Array To Cluster %s: elements=%d is outside 1..256" % (el.get("uid"), n))
         arr = self.net_type.get(net) if net else None
+        arr = _as_array(typedef_inner(arr)) if arr is not None else None    # a sub-array (Array Subset ...) is an array
         if arr is None or arr.get("Type") != "Array" or len(arr.findall("Dimension")) != 1:
             raise Unsupported("Array To Cluster %s: needs a wired 1D array to type its cluster" % el.get("uid"))
         item = elem_of(arr)
@@ -12386,6 +12387,36 @@ class Composer:
         self.pending_cases.append((case, el, kind, items, donor_ranges, frames_el))
         self.report.append("Structure 'Case Structure' (%s, %d frames) <- %s" % (kind, len(frames_el), src))
 
+    @staticmethod
+    def _enum_case_item(el, tree, item):
+        """A NUMERIC case item on an enum wire, `2`, `1..2` or `1..`, spelled with the enum's labels."""
+        labels = [e.text or "" for e in tree.findall("EnumLabel")]
+
+        def label(x):
+            if x.strip() == "" and ".." in item:
+                return ""
+            k = int(x, 0)
+            if not 0 <= k < len(labels):
+                raise Unsupported("Case Structure %s: the selector wire is an ENUM of %d items (%s), so a frame for "
+                                  "%s has no item - LabVIEW aborts on it" % (
+                                      el.get("uid"), len(labels), ", ".join("%d %s" % x for x in enumerate(labels)), item))
+            return labels[k]
+        return "..".join(label(x) for x in item.split("..", 1))
+
+    @staticmethod
+    def _merged_spans(own):
+        """One frame's ranges with the overlapping ones joined, as LabVIEW joins `5, 4..6` into 4..6;
+        neighbours (`1, 2`) stay two."""
+        out = []
+        for s, e, a, b, i in sorted(own):
+            if out and s <= out[-1][1]:
+                p = out[-1]
+                end, kind = max((p[1], p[3]), (e, b))
+                out[-1] = (p[0], end, p[2] or (1 if end > p[0] else 0), kind or (1 if end > p[0] else 0), i)
+            else:
+                out.append((s, e, a, b, i))
+        return out
+
     def finish_cases(self):
         """Selector type and value-to-frame ranges, once every wire is typed."""
         INT_MIN, INT_MAX = -2 ** 31, 2 ** 31 - 1
@@ -12437,6 +12468,13 @@ class Composer:
                     # wire, not the quotes, says it is an enum (11 NI VIs refused as a string case)
                     kind = "enum"
                     items = [[x.replace('"', "") for x in its] for its in items]
+                elif is_enum(it):
+                    # NUMBERS on an enum wire - `Disabled` of a Property Node is one, though it reads as
+                    # a uint8: they are item INDEXES. A value past the last item, or an open end written
+                    # as the type's 255, is a "Fatal insanity" that ends LabVIEW on load (DAbort
+                    # 0x1A7102DF, fpsane.cpp 560; semantic oracle seed 140145, 2026-12-24)
+                    kind = "enum"
+                    items = [[x if x == "Default" else self._enum_case_item(el, it, x) for x in its] for its in items]
                 if kind == "string":
                     if it.get("Type") != "String":
                         raise Unsupported("Case Structure %s: string selectors on a %s wire" % (el.get("uid"), it.get("Type")))
@@ -12469,37 +12507,65 @@ class Composer:
                 # Finding.vi, a uint16 ring: `..0` is (0, 0, 3, 1), `1..` is (1, 65535, 1, 3).
                 # Written as INT_MIN/INT_MAX into that table, the VI KILLED LabVIEW on load -
                 # 5 of the 9 composed examples that crashed, 2026-11-06 (crash_ddmin.py shrank one
-                # to this Case Structure). Types wider than int32 keep INT_MIN/INT_MAX: not measured.
+                # to this Case Structure). uint32 and the 64-bit types the same, read off LabVIEW's
+                # own ranges after {LV.CaseStructure} Frame Names was written, 2026-12-24.
                 lo, hi = INT_MIN, INT_MAX
                 num = {"UnitUInt8": "NumUInt8", "UnitUInt16": "NumUInt16",
                        "UnitUInt32": "NumUInt32"}.get(it.get("Type"), it.get("Type"))
-                if num in INT_RANGE and INT_MIN <= INT_RANGE[num][0] and INT_RANGE[num][1] <= INT_MAX:
+                if num in INT_RANGE:
                     lo, hi = INT_RANGE[num]
                 if kind == "enum":
                     # an ENUM's open end is its LAST ITEM, not the type's maximum: NI's Interpolation
                     # Solver.vi, `"Rational"..` on a 4-item uint16 enum is (3, 3, 1, 3), IIR Filter
                     # Design.vi's `"Bessel"..` on 5 items (4, 4, 1, 3) - both crashed composed with 65535
                     lo, hi = 0, len([e for e in it.findall("EnumLabel")]) - 1
+                spans = []
                 for i, its in enumerate(items):
+                    own = []
                     for x in its:
                         if x == "Default":
+                            if default != 0xFF and default != i:
+                                raise Unsupported("Case Structure %s: two frames are Default" % el.get("uid"))
                             default = i
                             continue
                         if ".." in x and kind != "string":
                             a, b = x.split("..", 1)
                             s, st_t = (value(a), 1) if a else (lo, 3)
                             e, et_t = (value(b), 1) if b else (hi, 3)
+                            if s > e and st_t == et_t == 1:
+                                s, e = e, s         # `6..4` is 4..6, as LabVIEW takes it
                         elif kind == "string" and ranged(x):
                             raise Unsupported("Case Structure %s: string ranges are not composable yet" % el.get("uid"))
                         else:
                             s = e = value(x)
                             st_t = et_t = 0
-                        r = ET.Element("SL__arrayElement", {"class": "SelectorRange"})
-                        for tag, v in (("start", s), ("end", e), ("startRangeType", st_t),
-                                       ("endRangeType", et_t), ("diagramIdx", i)):
-                            ET.SubElement(r, tag).text = str(v)
-                        ranges.append((s, r))
-            ra = case.find("SelectRangeArray32")
+                        if kind != "string" and not lo <= s <= e <= hi:
+                            raise Unsupported("Case Structure %s: the frame for %s is outside the selector's type %s, "
+                                              "%d..%d" % (el.get("uid"), x, num, lo, hi))
+                        own.append((s, e, st_t, et_t, i))
+                    spans += self._merged_spans(own)
+                spans.sort()
+                for a, b in zip(spans, spans[1:]):
+                    if b[0] <= a[1]:
+                        name = strings[b[0]] if kind == "string" else labels[b[0]] if kind == "enum" else b[0]
+                        raise Unsupported("Case Structure %s: two frames handle %s - selector values must be unique"
+                                          % (el.get("uid"), name))
+                # the 64-bit types keep their ranges in a list of its own; an unsigned value is stored
+                # as the signed number of its bits, the list sorted by the value it stands for
+                wide = kind == "int" and num in ("NumInt64", "NumUInt64")
+                if wide:
+                    case.find("SelectRangeArray32").tag = "SelectRangeArray64"
+                bits = 64 if wide else 32
+                store = lambda v: v - (1 << bits) if v >> (bits - 1) == 1 else v
+                for s, e, st_t, et_t, i in spans:
+                    r = ET.Element("SL__arrayElement", {"class": "SelectorRange"})
+                    for tag, v in (("start", store(s)), ("end", store(e)), ("startRangeType", st_t),
+                                   ("endRangeType", et_t), ("diagramIdx", i)):
+                        ET.SubElement(r, tag).text = str(v)
+                    ranges.append((s, r))
+            if kind == "error" and len({x[0] for x in ranges}) != len(ranges):
+                raise Unsupported("Case Structure %s: two frames handle the same error state" % el.get("uid"))
+            ra = next(case.find(x) for x in ("SelectRangeArray32", "SelectRangeArray64") if case.find(x) is not None)
             for c in list(ra):
                 ra.remove(c)
             for _, r in sorted(ranges, key=lambda x: x[0]):
