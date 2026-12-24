@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Diagrams over 32767 px (2026-12-24)
+
+- **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
+  refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
+  (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
