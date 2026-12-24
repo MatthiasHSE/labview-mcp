@@ -5333,3 +5333,6 @@ compose again.
   and indicator run now. A class that IS named but not found near the VI is now reported as that.
 - **`Reinit To Default` bound to a plain control** was refused: NI's catalogue calls the method `Reinit To Dflt`,
   its exports `Reinit To Default`. Run in LabVIEW on a string and a numeric.
+- **A ring CONSTANT lost its item names and became a plain number**, value kept, nothing said: 36 of 1607 examples,
+  and every ring constant in a newly written document. The parts were there and never asked for. A type without a
+  ring part (`int8`, 64 bit, floating point) still comes out a number, and the composer's report says so now.

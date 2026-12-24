@@ -209,4 +209,25 @@ public sealed class ComposerEditRouteTests
             """);
         Assert.StartsWith("Reinit To D", vi.Descendants("Node").Single().Attribute("target")!.Value);
     }
+
+    [Theory]
+    [InlineData("int32", "[5,-7,900]", "-7")]
+    [InlineData("uint16", "[0,1,2]", "1")]
+    [InlineData("uint32", "[1,2,4294967295]", "4294967295")]
+    public async Task A_ring_constant_keeps_its_items_and_values(string type, string values, string value)
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, $$"""
+            <VI _name="Probe.vi" description="A ring constant.">
+              <Constant type="{{type}}" uid="4201" uid_parent="root" items="Linear,Log\2C 10,c" style="Ring" values="{{values}}" value="{{value}}" outputs="value:4201.v"/>
+              <Indicator _name="o" type="{{type}}" value="0" uid="4202" uid_parent="root" inputs="value:4201.v"/>
+            </VI>
+            """);
+        var ring = vi.Element("Constant")!;
+        Assert.Equal("Ring", ring.Attribute("style")?.Value);
+        Assert.Equal("Linear,Log\\2C 10,c", ring.Attribute("items")?.Value);
+        Assert.Equal(values, ring.Attribute("values")?.Value);
+        Assert.Equal(value, ring.Attribute("value")?.Value);
+    }
 }
