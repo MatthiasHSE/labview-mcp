@@ -7737,8 +7737,11 @@ class Composer:
             # the initializer on the node it was "good to bad after compiling".
             p = self._by_uid.get(el.get("uid_parent"))
             in_loop = next((x for x in self.loops if x[1].owner is p), None) if p is not None else None
-            if in_loop is None:
-                raise Unsupported("Feedback Node %s: only at the top level or directly in a loop" % el.get("uid"))
+            if in_loop is None and dict(pairs(el.get("inputs"))).get("initializer"):
+                # (an UNINITIALIZED one sits in any frame as it does at the top level: NI's DQMH
+                # templates keep their event references that way in a sequence frame, 2026-12-24)
+                raise Unsupported("Feedback Node %s: with an initializer only at the top level or directly "
+                                  "in a loop" % el.get("uid"))
         ins, outs = dict(pairs(el.get("inputs"))), dict(pairs(el.get("outputs")))
         # (an Element with no children is falsy, so no `a or b` here)
         tree = self.net_type.get(ins.get("initializer"))
