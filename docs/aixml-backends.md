@@ -5316,3 +5316,8 @@ compose again.
   LabVIEW: `[1,2,5]` gives `[3,6,15]`.
 - **A picture constant** had no encoding although the reader wrote its bytes: 10 examples. Length-prefixed like a
   string.
+- **One property named several times in one Property Node** (`Active Plot`, `Plot.Color`, `Active Plot`,
+  `Plot.Color`; an accessor of a class likewise): 8 examples. The n-th row is the n-th terminal of that name in
+  `inputs` or `outputs`. Every row used to land on the last one of its name - refused where two were wired, and
+  IN SILENCE where only one was. A document that names fewer terminals than rows is refused now. Run in LabVIEW:
+  two plot names written by one node and read back in the other order by a second.
