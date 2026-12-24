@@ -5795,6 +5795,11 @@ class Composer:
         out.append(items[0])
         return out
 
+    # The map or set a collection primitive works on, by its primResID: a REQUIRED input in LabVIEW,
+    # and the only terminal that says what the collection holds (add_node refuses it unwired).
+    COLLECTION_INPUT = {"2452": "set in", "2453": "set in", "2454": "set", "2455": "set",
+                        "2456": "map in", "2457": "map in", "2458": "map", "2459": "map"}
+
     def add_node(self, el):
         name = unescape(el.get("_name"))
         rid = self.prim_by_name.get(name)
@@ -5866,6 +5871,18 @@ class Composer:
                     continue
                 raise Unsupported("Node %r has no terminal %r (known: %s)"
                                   % (name, tname, ", ".join(sorted(by_name))))
+        need = self.COLLECTION_INPUT.get(rid)
+        given = next((net for t, net in ins if net and by_name.get(t) is by_name.get(need)), None) if need else None
+        if given and given not in self.net_type and \
+                not any(n == given for e in self._by_uid.values() for n, _ in self.endpoints(e)[0]):
+            raise Unsupported("net %r has no source" % given)
+        if need and not given:
+            # unwired, the terminal kept the DONOR's map: a raw type code 0x74 whose key and value
+            # types are not in this file. The VI was written, and LabVIEW died opening it (issue #289)
+            what = need.split()[0]
+            raise Unsupported("Node %r %s: required input %r is not wired - wire a %s, e.g. an empty "
+                              "<Constant type=\"%s\" value=\"\">"
+                              % (name, el.get("uid"), need, what, "map{key,value}" if what == "map" else "set{element}"))
         # One typeDesc per term, in term order - checked rather than assumed, because the
         # whole type assignment below is indexed by it.
         tel = lvheap.typeid_elements(prim)

@@ -593,7 +593,10 @@ indicator or EMPTY constant (`value=""`), a map inside a cluster, map wires, `In
 `Look In Map`, and a subVI whose pane carries a map. A map literal WITH entries is refused - fill
 it on the diagram. Sets compose the same way since the same day: a set control, indicator or EMPTY
 constant, a set in a cluster, set wires, `Insert Into Set` / `Element of Set?`, a subVI whose pane
-carries a set (before, every one of them was refused). VCTP holds both raw (0x74, 0x73); the
+carries a set (before, every one of them was refused). The map or set input of the eight nodes that
+work on one (`map in`, `map`, `set in`, `set`) must be WIRED - to an empty constant to start from
+nothing: unwired it is refused by name, where the VI used to be written with a map type that had no
+key and value, and LabVIEW died opening it (issue #289). VCTP holds both raw (0x74, 0x73); the
 composer writes the descriptor itself - docs/aixml-backends.md, "Maps and sets". Measured:
 t215-t222.
 
