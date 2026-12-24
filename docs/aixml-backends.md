@@ -5314,3 +5314,5 @@ compose again.
   Module.vi` of the examples writes, was not in the property table.
 - **An Expression Node on an array** of numbers (`3*A`), which computes element by element: 7 examples. Run in
   LabVIEW: `[1,2,5]` gives `[3,6,15]`.
+- **A picture constant** had no encoding although the reader wrote its bytes: 10 examples. Length-prefixed like a
+  string.
