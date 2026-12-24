@@ -763,10 +763,10 @@ def index2(d, name):
                lambda x, r, c: (x[r][c] if r < len(x) and c < rect(x)[1] else z,))
     elif how == "row":
         d.node("Index Array", [("array", a), ("index (row)", i), ("disabled index (col)", "")], [("subarray", arr(t[1]))],
-               lambda x, r: (x[r] if r < len(x) else [z] * rect(x)[1],))
+               lambda x, r: (x[r] if r < len(x) else [],))
     else:
         d.node("Index Array", [("array", a), ("disabled index (row)", ""), ("index (col)", j)], [("subarray", arr(t[1]))],
-               lambda x, c: ([q[c] for q in x] if c < rect(x)[1] else [z] * len(x),))
+               lambda x, c: ([q[c] for q in x] if c < rect(x)[1] else [],))
 
 
 @op("Array Size 2D")
