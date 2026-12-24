@@ -5280,3 +5280,12 @@ the count: NI's 3D Scatter Graph.vi divides `i` by `N`, and its edited copy divi
 executable, and wrong in silence. Found by `experiments/semantic-oracle/corpus.py`, 12 of the first 697
 NI examples. The second net is `<uid>.value2` now, and the composer REFUSES a document in which two
 outputs name one net, which exports made before that day can still hold: export the VI again.
+
+## Class objects the edit route refused (fixed 2026-12-24)
+
+Found by `experiments/semantic-oracle/corpus.py`: the reader's own export of an unedited NI example did not
+compose again.
+
+- **`LabVIEW Object` on a front panel.** The root class is built in: it has no `.lvclass`, LabVIEW writes no link
+  record for it, and its type has `MultiItem="0"` (read off NI's `Rotating Tool.lvclass:Turn.vi`). The composer
+  looked for a class file.
