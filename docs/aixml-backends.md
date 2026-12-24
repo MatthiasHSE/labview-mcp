@@ -5009,6 +5009,8 @@ carried a wrong type; composed with the fix, LabVIEW ran the programs and answer
   variant without one) and `found`, without it `values` and `names`. `value` was no known terminal.
 - **`cond=` on a loop's output tunnel** is composed on a concatenating (`mode="concat"`) and a last-value tunnel (no
   `mode`) too, not only on an indexing one.
+- **A piece of an In Place array split is a sub-array**, and counts as an array in a nested `Array Index / Replace
+  Elements` pair and in a collecting or concatenating loop tunnel (refused, or an array of arrays until then).
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
