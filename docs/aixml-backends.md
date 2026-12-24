@@ -5462,6 +5462,12 @@ compose again.
 - **A library member whose `.lvlib` lies in a subfolder** was written as a loose VI, silently but for a NOTE, and its
   callers lost it (`SubVI is missing`). It stays a member where an item of the library names this very file; LabVIEW
   counts an item's URL from the library FILE, so `../X.vi` lies beside it.
+- **An Express VI lost its configuration, in silence.** It is a VI of its own inside the caller (block `VINS`, linked as
+  `Instance:<n>`); the copy called the template in `vi.lib` instead. Measured in LabVIEW 2026: NI's Scaling and Mapping
+  example gives 93.98 dB for 1 Pa, its copy gave 1. The reader now writes `<?lvmcp express uid= id= from=?>` - the hash of
+  the instance and the file that holds it - and the composer copies the instance out of that file, or refuses by name
+  where it is gone. A call WITHOUT the line is a new Express VI with the template's defaults. This also opened the
+  Simulate Signal examples, whose terminals exist only on the instance.
 - **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
   single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
   A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
