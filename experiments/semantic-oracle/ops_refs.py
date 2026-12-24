@@ -199,9 +199,9 @@ def panel(d, name):
                                     lambda c, _, v, co=co: (setattr(c, "val", co(v)), (c, 0, c.name, c.vis))[1])
         elif id(c) not in used:   # the control's own terminal, inside the sequence
             used.add(id(c)); w = c.ind
-            if w: n, co = feed(d, c.t)
+            n, co = feed(d, c.t) if w else (None, None)
 
-            def body(b, bring, c=c):
+            def body(b, bring, c=c, n=n, co=co, w=w):
                 q = bring(n) if w else "%d.v" % p.new(); c.place(b.xml, b.uid, q); p.used.append("terminal in a sequence")
                 b.ops.append((lambda e: setattr(c, "val", co(e[q]))) if w else (lambda e: e.__setitem__(q, c.val)))
                 return [] if w else [(q, c.t, "control terminal in a sequence")]
