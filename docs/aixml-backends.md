@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Unwired XNode terminals (fixed 2026-12-24)
+
+- **Unwired terminals of a VI's XNodes were wired to each other**: an absent net was written as the text `None`, one
+  net for all of them, so an unwired input hung on an unwired output of another XNode. This was
+  silent. An unwired input has no tunnel now, and its reader is unwired too.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
