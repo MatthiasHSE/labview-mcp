@@ -5375,3 +5375,6 @@ compose again.
 - **A library member whose `.lvlib` lies in a subfolder** was written as a loose VI, silently but for a NOTE, and its
   callers lost it (`SubVI is missing`). It stays a member where an item of the library names this very file; LabVIEW
   counts an item's URL from the library FILE, so `../X.vi` lies beside it.
+- **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
+  single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
+  A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.
