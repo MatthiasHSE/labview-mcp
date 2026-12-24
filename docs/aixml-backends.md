@@ -4970,6 +4970,11 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Bundle of a typedef from a subVI (2026-12-24)
+
+- **A `Bundle` without a cluster, fed by a subVI output that is a typedef**, was refused as `no field 'element'`: the type
+  inside the typedef kept the terminal's name, and it was taken for the field's. The element is unnamed now.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
