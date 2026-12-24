@@ -324,8 +324,10 @@ def typedef_body(holder):
 #   type WITHOUT its label, its own label a blank one - and the old annex;
 #   TDCC in LIfp / LIbd names the .ctl and the holders' uids (LinkOffsetList), VICC in LIvi the
 #   .ctl with the TypeDef as the .ctl defines it.
-# Bound here: a typedef .ctl outside any library, holding no typedef of its own, of exactly the
-# terminal's type. Anything else is composed plain and left to LabVIEW's Replace (reported as
+# Bound here: a typedef .ctl of exactly the terminal's type, holding no typedef of its own but as the
+# data of a REFNUM (which draws no panel object, so no holder). A LIBRARY's typedef is linked by its
+# qualified name, as a member VI is (2026-12-24: every typedef of a DQMH module is one, so a module
+# read and composed again lost all of them). Anything else is composed plain and left to LabVIEW's Replace (reported as
 # typedefNotBound, read by lvai_generate_vi). Not measured: a STRICT typedef, whose look LabVIEW
 # takes from the .ctl - the body is the composer's own look.
 TYPEDEF_BOUND_REPORT = "typedefBound "
@@ -443,6 +445,39 @@ def _type_shape(tree, top=True):
     kids = tuple(_type_shape(c, False) if c.tag == "TypeDesc" else (c.tag, tuple(sorted(c.attrib.items())))
                  for c in tree if isinstance(c.tag, str))
     return (attrs, kids)
+
+
+def _with_typedefs_of(tree, model):
+    """`tree` with the typedefs `model` has inside its refnums, the fields as `tree` has them: the .ctl of an
+    event cluster keeps the copy of an argument typedef it was saved with, which can be older than the VI's.
+    None where the two differ anywhere else."""
+    if model.get("Type") == "TypeDef":
+        plain = copy.deepcopy(tree)
+        plain.set("Nested", "True")
+        plain.attrib.pop("Format", None)
+        inner = next(c for c in model if c.tag == "TypeDesc")
+        inside = _with_typedefs_of(plain, inner)
+        out = ET.Element("TypeDesc", {k: v for k, v in model.attrib.items() if k != "Nested"})
+        out.append(inside if inside is not None else plain)
+        out.extend(copy.deepcopy(l) for l in model.findall("Label"))
+        return out
+    mine, its = ([c for c in t if c.tag == "TypeDesc"] for t in (tree, model))
+    if len(mine) != len(its) or _type_shape(tree, False)[0] != _type_shape(model, False)[0]:
+        return None
+    out = copy.deepcopy(tree)
+    at = [i for i, c in enumerate(out) if c.tag == "TypeDesc"]
+    for i, a, b in zip(at, mine, its):
+        inside = _with_typedefs_of(a, b)
+        if inside is None:
+            return None
+        out[i] = inside
+    return out
+
+
+def _typedef_outside_refnums(tree):
+    """Whether a type holds a typedef that a panel object shows - one inside a refnum is only its data type."""
+    return any(c.get("Type") == "TypeDef" or (c.get("Type") != "Refnum" and _typedef_outside_refnums(c))
+               for c in tree if c.tag == "TypeDesc")
 
 
 def _set_obj_flags(rec, mask, bits):
@@ -4684,19 +4719,28 @@ class Composer:
         td, libs, why = ctl_typedef(path)
         if td is None:
             return no(why)
-        if libs:
-            return no("a member of %s: its link names the library" % ":".join(libs))
+        if libs and [l.get("Text") for l in td.findall("Label")][:-1] != libs:
+            return no("its type does not name its library %s" % ":".join(libs))
         inner = next((c for c in td if c.tag == "TypeDesc"), None)
         if inner is None:
             return no("the typedef wraps no type")
-        if any(e.get("Type") == "TypeDef" for e in inner.iter()):
+        if _typedef_outside_refnums(inner):
             return no("it holds a typedef of its own")
         if inner.get("Type") == "Array":
             return no("an array typedef is not composed bound yet")
-        if _type_shape(inner) != _type_shape(tree):
+        body = copy.deepcopy(tree)
+        if any(e.get("Type") == "TypeDef" for e in inner.iter()):      # AIXML has no word for a refnum's typedef
+            model = copy.deepcopy(inner)
+            for k in ("Label", "HasLabel"):
+                model.attrib.pop(k, None)
+                if k in tree.attrib:
+                    model.set(k, tree.get(k))
+            body = _with_typedefs_of(tree, model)
+        elif _type_shape(inner) != _type_shape(tree):
+            body = None
+        if body is None:
             return no("its type is not the terminal's")
         inst = ET.Element("TypeDesc", {k: v for k, v in td.attrib.items() if k != "Format"})
-        body = copy.deepcopy(tree)
         body.set("Nested", "True")
         inst.append(body)
         for lab in td.findall("Label"):

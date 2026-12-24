@@ -5440,3 +5440,7 @@ compose again.
   part's texts are dropped now before the document's own is set.
 - **A line break in a description doubled**: LabVIEW stores CR LF, and the composer wrote the CR raw into the XML, where
   the next parser turns it into a second LF. It is written as `&#x0D;` now.
+- **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
+  names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
+  a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
