@@ -5341,3 +5341,5 @@ compose again.
   multicolumn listbox's class id comes from the class table; its data type is assumed, not measured.
 - **A table's `Edit Position` was written as `Old Edit Position`**: the property catalogue gave both names the code
   of the old one. The code of the new one is NI's own (`104038449`, FFT and Power Spectrum Units.vi).
+- **An array or cluster constant holding `LabVIEW Object`** looked for a `LabVIEW Object.lvclass` and was refused; the
+  root class needs no link record there either.
