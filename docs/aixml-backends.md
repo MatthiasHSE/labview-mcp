@@ -5295,3 +5295,6 @@ compose again.
 - **A library member beyond the caller's surroundings.** A `calllink` was followed for a bare name only. For a
   member the owner is now looked for beside the linked file and up to five folders above it, and taken only when
   it resolves to that same file.
+- **An uninitialized Feedback Node** whose next value is made from its previous one - a functional global - had
+  no `srtype` from the reader, though the composer reads one. It is written now, and the node no longer waits for
+  its next value when it has one.

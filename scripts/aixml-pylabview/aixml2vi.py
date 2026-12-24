@@ -7876,7 +7876,9 @@ class Composer:
             # an UNINITIALIZED node whose next value is computed FROM its previous value (the
             # functional-global pattern) cannot be typed from its wires - the cycle - so it takes
             # the shift register's `srtype` hint after </VI> (request of 2026-11-28, point 8)
+            _CLASS_CTX["names"] = getattr(self, "sr_classes", {}).get(el.get("uid"), [])
             tree = type_tree(self.sr_given[el.get("uid")])
+            _CLASS_CTX["names"] = []
         if tree is None:
             raise Unsupported("Feedback Node %s: its type is not known - wire its initializer, or for an "
                               "uninitialized one write <?lvmcp srtype uid=\"%s\" type=\"...\"?> after </VI>"
@@ -16427,6 +16429,8 @@ class Composer:
                 # own output (a control, a constant, a call) - the rest stay refused
                 ins = pairs(e.get("inputs"))
                 init = [(k, n) for k, n in ins if k == "initializer"]
+                if not any(n for _, n in init) and e.get("uid") in getattr(self, "sr_given", {}):
+                    return []      # typed after </VI>: what reads it may be what makes its next value
                 return init if any(n for _, n in init) else [(k, n) for k, n in ins if k == "next value"]
             if e.tag == "Node" and unescape(e.get("_name") or "") == "Event Data Node":
                 # a USER EVENT's data cluster is read off the registration wired into the

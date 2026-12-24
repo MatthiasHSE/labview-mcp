@@ -131,4 +131,20 @@ public sealed class ComposerClassObjectTypeTests
         var back = XDocument.Load(await ComposeAsync(tree, xml, vi)).Root!;
         Assert.Equal(@"FarProbe.lvlib\3ACallee Probe.vi", back.Descendants("Call").Single().Attribute("target")!.Value.Replace(":", @"\3A"));
     }
+
+    [Fact]
+    public async Task A_functional_global_on_a_feedback_node_keeps_its_type()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var back = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Feedback probe.">
+              <Node _name="Feedback Node" uid="4205" uid_parent="root" inputs="initializer:,next value:4206.v" outputs="previous value:4205.v"/>
+              <Node _name="Increment" uid="4206" uid_parent="root" inputs="x:4205.v" outputs="x+1:4206.v"/>
+              <Indicator _name="calls" type="int32" value="0" uid="4202" uid_parent="root" inputs="value:4206.v"/>
+            </VI>
+            <?lvmcp srtype uid="4205" type="int32"?>
+            """);
+        Assert.Matches("lvmcp srtype uid=\"[0-9]+\" type=\"int32\"", back);
+    }
 }

@@ -4982,6 +4982,14 @@ class Reader:
             nm = {"initFeedback": "initializer", "leftFeedback": "previous value"}.get(d.get("class") if d is not None else "")
             if nm:
                 self.term_owner[t.get("uid")] = (el, nm, nm == "initializer")
+            if nm == "previous value":
+                # an UNINITIALIZED node is typed by nothing but itself where its next value is made
+                # from its previous one - a functional global: named after </VI> as a register's is
+                tree = self.tid_tree(t)
+                st = aixml_type(tree)
+                if st:
+                    self.sr_types = getattr(self, "sr_types", [])
+                    self.sr_types.append((el, st, class_names(tree)))
         su = node.find("SlaveFBInputNode")
         slave = self.slaves.get(su.get("uid")) if su is not None else None
         if slave is not None:
