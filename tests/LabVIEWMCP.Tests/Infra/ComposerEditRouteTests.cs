@@ -144,4 +144,24 @@ public sealed class ComposerEditRouteTests
         Assert.Equal([Net("Control", "i", "outputs"), Net("Control", "j", "outputs")], Nets(node, "inputs", "Active Plot"));
         Assert.Equal([Net("Indicator", "a", "inputs"), Net("Indicator", "b", "inputs")], Nets(node, "outputs", "Plot.Plot Name"));
     }
+
+    [Theory]
+    [InlineData("graph21717", "int32", "0")]
+    [InlineData("graph21717", "cluster{double,double}", "[0,0]")]
+    [InlineData("graph21717", "array{int32}", "[]")]
+    [InlineData("graph21703", "array{int16}", "[]")]
+    [InlineData("graph21716", "cluster{array{int32},array{double}}", "[[],[]]")]
+    [InlineData("graph21720", "array.2{single}", "[]")]
+    public async Task A_graph_of_a_type_without_a_part_stays_a_graph(string style, string type, string value)
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, $$"""
+            <VI _name="Probe.vi" description="A graph.">
+              <Indicator _name="g" type="{{type}}" style="{{style}}" value="{{value}}" uid="4201" uid_parent="root" inputs="value:"/>
+            </VI>
+            """);
+        Assert.Equal(style, vi.Element("Indicator")!.Attribute("style")?.Value);
+        Assert.Equal(type, vi.Element("Indicator")!.Attribute("type")!.Value);
+    }
 }

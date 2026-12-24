@@ -5321,3 +5321,9 @@ compose again.
   `inputs` or `outputs`. Every row used to land on the last one of its name - refused where two were wired, and
   IN SILENCE where only one was. A document that names fewer terminals than rows is refused now. Run in LabVIEW:
   two plot names written by one node and read back in the other order by a second.
+- **A graph or chart of a type no part was cut for** became a plain numeric, cluster or array: an `int32` chart, a
+  chart of two bundled doubles, an XY graph with `int32` X. 78 of 1607 examples - 66 lost the graph with only a line
+  in the composer's report, 12 were refused for a property node bound to it. The data type stands in a graph twice
+  and in a chart also in its history buffer (`histTD`); a clean part of the same kind is retyped in those places.
+  Ten types loaded and ran in LabVIEW, two charts through 2000 updates (the buffer holds 1024). A type the graph
+  cannot show (a string array) still comes out plain, as before.
