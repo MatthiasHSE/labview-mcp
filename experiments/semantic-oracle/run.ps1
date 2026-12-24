@@ -16,7 +16,7 @@ public static class Oracle {
     if (v is float) return J((double)(float)v);
     if (v is Array && ((Array)v).Rank == 2) { var m = (Array)v; var rows = new List<string>(); for (int i = m.GetLowerBound(0); i <= m.GetUpperBound(0); i++) { var c = new List<string>(); for (int k = m.GetLowerBound(1); k <= m.GetUpperBound(1); k++) c.Add(J(m.GetValue(i, k))); rows.Add("[" + string.Join(",", c) + "]"); } return "[" + string.Join(",", rows) + "]"; }
     if (v is Array) { var l = new List<string>(); foreach (object x in (Array)v) l.Add(J(x)); return "[" + string.Join(",", l) + "]"; }
-    return Convert.ToString(v, CultureInfo.InvariantCulture); }
+    string s = Convert.ToString(v, CultureInfo.InvariantCulture); return v.GetType().IsPrimitive ? s : Q(s); }   // a date, a currency
   public static string Run(string dir, Dictionary<string, string[]> want, int timeout, bool loadOnly, bool defaults) {
     object lv = Activator.CreateInstance(Type.GetTypeFromProgID("LabVIEW.Application")); var all = new List<string>();
     foreach (var kv in want) {
