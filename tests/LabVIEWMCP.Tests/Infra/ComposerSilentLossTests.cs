@@ -65,8 +65,10 @@ public sealed class ComposerSilentLossTests
         Assert.True(result.Written, result.Message);
     }
 
+    // A string in the cluster: no chart plots it, so it has no part. Two doubles did not either until
+    // 2026-12-24, when a clean part began to be retyped (ComposerEditRouteTests.A_graph_of_a_type_...).
     private const string Chart = """
-          <Indicator _name="Chart" type="cluster{double.initial PV,double.setpoint}" style="graph21717" uid="4300" uid_parent="root" value="[0,0]" inputs="value:" />
+          <Indicator _name="Chart" type="cluster{double.initial PV,string.setpoint}" style="graph21717" uid="4300" uid_parent="root" value="[0,]" inputs="value:" />
           <Constant _name="k" type="double" uid="4301" uid_parent="root" value="15" outputs="value:4301.value" />
         """;
 
@@ -142,14 +144,15 @@ public sealed class ComposerSilentLossTests
     /// (`Cannot load front panel`, 1013; one killed LabVIEW) - every non-double numeric graph or
     /// chart, dynamic data, the intensity parts - while the double-typed ones load (2026-11-06,
     /// graph_part_probes.py). They are denylisted; such a graph is composed as its plain data type,
-    /// and 13 examples whose panel would not load are executable since.
+    /// and 13 examples whose panel would not load are executable since. An int16 graph is composed from
+    /// a retyped double part since 2026-12-24 and loads; a type no graph plots still degrades.
     /// </summary>
     [Fact]
     public async Task A_graph_whose_part_is_denylisted_is_composed_as_its_plain_type()
     {
         const string doc = """
             <VI _name="Probe.vi" description="x">
-              <Indicator _name="Unflattened Data" type="array{int16}" style="graph21703" uid="4201" uid_parent="root" value="[]" inputs="value:" />
+              <Indicator _name="Unflattened Data" type="array{string}" style="graph21703" uid="4201" uid_parent="root" value="[]" inputs="value:" />
             </VI>
             """;
         if (await ComposeAsync(doc) is not { } result) return;
@@ -157,6 +160,25 @@ public sealed class ComposerSilentLossTests
         Assert.True(result.Written, result.Message);
         Assert.Contains(result.Report, line => line.Contains("not composed", StringComparison.Ordinal)
                                                && line.Contains("Unflattened Data", StringComparison.Ordinal));
+    }
+
+    /// <summary>The two former cases, run in LabVIEW 2026 on 2026-12-24: both keep their graph.</summary>
+    [Theory]
+    [InlineData("array{int16}", "graph21703", "[]", "WaveformGraph")]
+    [InlineData("cluster{double.initial PV,double.setpoint}", "graph21717", "[0,0]", "WaveformChart")]
+    public async Task A_graph_of_a_type_without_a_part_keeps_its_class_for_a_property_node(string type, string style, string value, string cls)
+    {
+        var doc = $$"""
+            <VI _name="Probe.vi" description="x">
+              <Indicator _name="Chart" type="{{type}}" style="{{style}}" uid="4300" uid_parent="root" value="{{value}}" inputs="value:" />
+              <Constant _name="k" type="double" uid="4301" uid_parent="root" value="15" outputs="value:4301.value" />
+              <Node _name="Property Node" uid="4310" uid_parent="root" fields="write+X Scale.Range\3AMaximum" link="Chart" type="{LV.{{cls}}}" inputs="X Scale.Range\3AMaximum:4301.value" />
+            </VI>
+            """;
+        if (await ComposeAsync(doc) is not { } result) return;
+
+        Assert.True(result.Written, result.Message);
+        Assert.DoesNotContain(result.Report, line => line.Contains("not composed", StringComparison.Ordinal));
     }
 
     /// <summary>

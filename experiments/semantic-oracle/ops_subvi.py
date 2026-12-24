@@ -93,7 +93,8 @@ def build(d, want, state):
             b.xml.append('<Indicator _name="error out" type="%s" uid="%d" uid_parent="root" value="[false,0,]" inputs="value:%s" conIdx="15" connection="recommended"/>' % (ERR, p.new(), q))
         r.shuffle(b.xml) if r.random() < .3 else None      # the order of elements means nothing
         c.name = "c%d_s%d_%d" % (p.heights[-1], p.seed, k); c.body = b
-        p.files[c.name] = '<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="%s.vi" description="A callee.">\n%s\n</VI>\n%s' % (c.name, "\n".join(b.xml), "\n".join(trail))
+        body = "\n".join(b.xml)     # the structures' own trailer lines go with it
+        p.files[c.name] = '<?xml version="1.0" encoding="UTF-8"?>\n<VI _name="%s.vi" description="A callee.">\n%s\n</VI>\n%s' % (c.name, body, "\n".join(trail + [x for u, x in p.trail if 'uid="%d"' % u in body]))
     finally:
         h = p.heights.pop(); p.level -= 1; p.stateful_body = was
     c.height = h; p.callees[k] = c

@@ -329,7 +329,7 @@ def extended(d, name):
             f = ARITH[k][1]; o = ARITH[k][0]
             x = put(d, k, [("x", x), ("y", y)], [(o, t)], lambda v, c, f=f: (lv(lambda q: f(q, c), v),))[0]
         else:
-            o, f = {"Increment": ("x+1", lambda q: q + 1), "Negate": ("-x", lambda q: -q), "Absolute Value": ("abs(x)", abs),
+            o, f = {"Increment": ("x+1", lambda q: complex(q.real + 1, q.imag) if isinstance(q, complex) else q + 1), "Negate": ("-x", lambda q: -q), "Absolute Value": ("abs(x)", abs),
                     "Square Root": ("sqrt(x)", lambda q: math.sqrt(q) if q >= 0 else math.nan)}[k]
             x = put(d, k, [("x", x)], [(o, t)], lambda v, f=f: (lv(f, v),))[0]
     d.node("To Double Precision Float", [("number", x)], [("double precision float", arr("double") if isarr else "double")], lambda v: (v,))
@@ -384,7 +384,7 @@ def cplx(d, name):
             z = put(d, "Add", [("x", z), ("y", s)], [("x+y", ht(pres))], lambda x, s, sn=sn: (lv(lambda p: sn(p + s), x),))[0]
         else:
             tm, o, f = {"Negate": ("Negate", "-x", lambda p: -p), "Complex Conjugate": ("Complex Conjugate", "x - iy", lambda p: p.conjugate()),
-                        "Square": ("Square", "x^2", lambda p: p * p), "Increment": ("Increment", "x+1", lambda p: p + 1)}[k]
+                        "Square": ("Square", "x^2", lambda p: p * p), "Increment": ("Increment", "x+1", lambda p: complex(p.real + 1, p.imag))}[k]
             tin = "x + iy" if k == "Complex Conjugate" else "x"
             z = put(d, tm, [(tin, z)], [(o, ht(pres))], lambda x, f=f, sn=sn: (lv(lambda p: sn(f(p)), x),))[0]
     end = r.choice(["reim", "polar", "abs"])

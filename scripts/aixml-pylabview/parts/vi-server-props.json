@@ -68338,12 +68338,12 @@
     "type": "<TypeDesc Type=\"UnitUInt8\" Prop1=\"0\" Format=\"inline\"><EnumLabel>Enabled</EnumLabel>\n        <EnumLabel>Disabled</EnumLabel>\n        <EnumLabel>Disabled and Grayed Out</EnumLabel>\n        </TypeDesc>"
    },
    "Edit Position": {
-    "access": "w",
-    "code": 104038409,
+    "access": "rw",
+    "code": 104038449,
     "declaredBy": "LV.Table",
     "label": "",
     "source": "<labview>\\vi.lib\\express\\express shared\\ex_TableInputs.vi",
-    "type": "<TypeDesc Type=\"TypeDef\" Flag1=\"0x0\" Format=\"inline\"><TypeDesc Type=\"Cluster\" Nested=\"True\" Format=\"inline\" Label=\"Old Edit Position\"><TypeDesc Type=\"NumInt32\" Prop1=\"0\" Format=\"inline\" Label=\"Row\" /><TypeDesc Type=\"NumInt32\" Prop1=\"0\" Format=\"inline\" Label=\"Column\" /></TypeDesc><Label Text=\"LVRowAndColumnTypeDef.ctl\" />\n        </TypeDesc>"
+    "type": "<TypeDesc Type=\"TypeDef\" Flag1=\"0x0\" Format=\"inline\"><TypeDesc Type=\"Cluster\" Nested=\"True\" Format=\"inline\" Label=\"Edit Position\"><TypeDesc Type=\"NumInt32\" Prop1=\"0\" Format=\"inline\" Label=\"Row\" /><TypeDesc Type=\"NumInt32\" Prop1=\"0\" Format=\"inline\" Label=\"Column\" /></TypeDesc><Label Text=\"LVRowAndColumnTypeDef.ctl\" />\n        </TypeDesc>"
    },
    "Focus Key Binding": {
     "access": "r",
@@ -73235,6 +73235,14 @@
     "label": "Exec.Priority",
     "source": "All_Properties.vi",
     "type": "<TypeDesc Type=\"UnitUInt32\" Prop1=\"0\" Format=\"inline\"><EnumLabel>invalid priority</EnumLabel>\n        <EnumLabel>background priority</EnumLabel>\n        <EnumLabel>normal priority</EnumLabel>\n        <EnumLabel>above normal priority</EnumLabel>\n        <EnumLabel>high priority</EnumLabel>\n        <EnumLabel>time critical priority</EnumLabel>\n        <EnumLabel>subroutine</EnumLabel>\n        </TypeDesc>"
+   },
+   "Execution:Retain Wire Values": {
+    "access": "rw",
+    "code": 621,
+    "declaredBy": "LV.VI",
+    "label": "Exec.PostExecutionProbes",
+    "source": "<labview>\\examples\\DQMH Consortium\\DQMH Fundamentals - Thermal Chamber\\Libraries\\TestStand Manager_DQMH\\Init Module.vi",
+    "type": "<TypeDesc Type=\"Boolean\" Format=\"inline\" />"
    },
    "Execution:Run When Opened": {
     "access": "r",
