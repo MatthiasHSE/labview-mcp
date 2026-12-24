@@ -5007,6 +5007,11 @@ Each document below was refused, or its wire carried a wrong type; composed with
 - **`Get Variant Attribute`** has two forms on one part: with `name` wired it answers `value` (the default's type, a
   variant without one) and `found`, without it `values` and `names`. `value` was no known terminal.
 
+## Build Set (2026-12-24)
+
+- **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
+  Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
