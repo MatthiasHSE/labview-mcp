@@ -1181,7 +1181,9 @@ frame. And a terminal whose **name embeds its default value** must be spelled ou
 `inputs`: `Error Cluster From Error Code.vi` takes `error code (0)` and
 `error message (&quot;&quot;)`, quotes included.
 
-A quoted case string may hold two dots (`"a..c"`, `".."`); only dots outside the quotes make a range (refused until 2026-12-24).
+A range's `..` and the word `Default` count only OUTSIDE the quotes: `"x..y"` is an item, `"A".."C"`
+a range, `"Default"` an enum item of that name and `Default` the default frame. Until 2026-12-24 the
+composer refused `"x..y"` and made the frame of an item named Default the default frame in silence.
 
 #### Case selector label
 
@@ -2830,6 +2832,10 @@ Note the difference from an enum, which encodes its labels inside the *type*
 (`uint8{Label A,Label B}`, §5): a Ring keeps `type` plain and lists the labels separately,
 because its values need not be consecutive.
 
+An enum is a plain number to every maths, logic and conversion primitive (`Add` of two uint16 enums
+is a uint16, may leave the items, and `%s` on it breaks the VI); only `Increment` and `Decrement`
+stay the enum and WRAP at its ends. Measured 2026-12-24 (`experiments/semantic-oracle`).
+
 A comma INSIDE an item is `\2C` (`items="0504 0001h \2C comma"`) - never replace it with another
 character. The composer keeps the item text and `values` as written, any character of the
 station's code page included (since 2026-11-19; `docs/aixml-backends.md`, "Text in the
@@ -2891,6 +2897,11 @@ and built initialised ones with an extra `Reset?` input instead. **Measured** 20
 uninitialized feedback node in a loop of three iterations (its previous value plus one) in a subVI
 called twice in a row, the second call fed by the first: 3, then 6 - it keeps its value between
 calls. Without the hint the composer refuses by name and says to write it.
+
+Since 2026-12-24 a hinted Feedback Node waits for nothing: until then one whose previous value
+entered a Case Structure that computed its next value - the usual functional global - was refused
+as `case tunnel In1: no typed wire reaches it`, depending on the order of the elements. The reader
+writes the hint for a Feedback Node too (it did for shift registers only).
 
 ### Timestamp literals (pylabview, 2026-11-29)
 

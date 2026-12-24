@@ -18,6 +18,8 @@ def shape(tree, fields):
     if k == "Cluster": return "cluster{%s}" % ",".join(shape(f, fields) for f in fields(tree))
     if k == "TypeDef": return shape(fields(tree)[0], fields)
     if k == "MeasureData": return {"TimeStamp": "timestamp", "Float64Waveform": "doublewaveform"}.get(tree.get("Flavor"), tree.get("Flavor"))
+    items = [e.text for e in tree.findall("EnumLabel")]
+    if items: return "%s{%s}" % (k[4:].lower(), ",".join(x.replace(",", "\\2C").replace(":", "\\3A") for x in items))
     return NAMES.get(k, k)
 
 
@@ -28,9 +30,11 @@ def main():
     import aixml2vi as A
     k, n = map(int, a.part.split("/")); exp = json.load(open(os.path.join(a.dir, "expected.json")))
     seen, wrong, first, refused = 0, collections.Counter(), {}, collections.Counter()
-    for name in sorted(exp)[k::n]:
-        c = A.Composer(A.OWN_PARTS); c.search_dirs = [a.dir]; c.caller_file = os.path.join(a.dir, name + ".vi")
-        try: c.compose(os.path.join(a.dir, name + ".xml"))
+    # a callee's wires are the program's (the net names are unique): c<height>_s<seed>_<n>.xml
+    files = [(re.sub(r"^c\d+_|_\d+$", "", os.path.basename(f)[:-4]), f) for g in ("s*.xml", "c?_s*.xml") for f in glob.glob(os.path.join(a.dir, g))]
+    for name, file in sorted(files)[k::n]:
+        c = A.Composer(A.OWN_PARTS); c.search_dirs = [a.dir]; c.caller_file = file[:-4] + ".vi"
+        try: c.compose(file)
         except A.Unsupported as e: refused[re.sub(r"\d+", "#", str(e))[:110]] += 1
         for net, want in exp[name]["types"].items():
             got = c.net_type.get(net)
