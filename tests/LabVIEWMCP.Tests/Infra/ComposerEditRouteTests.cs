@@ -344,4 +344,59 @@ public sealed class ComposerEditRouteTests
             """);
         Assert.Equal(selectors, vi.Descendants("CaseFrame").Select(f => f.Attribute("selector")!.Value));
     }
+
+    [Fact]
+    public async Task Unwired_terminals_of_two_XNodes_are_not_wired_together()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        static string Frame(int uid) => System.Security.SecurityElement.Escape(
+            $"<Structure _name=\"Flat Sequence Frame\" uid=\"{uid}\" uid_parent=\"root\">" +
+            $"<Tunnel _id=\"In1\" xterm=\"x\" uid=\"{uid + 1}\" uid_parent=\"{uid}\" outputs=\"value:{uid + 1}.v\"/>" +
+            $"<Constant type=\"double\" value=\"1\" uid=\"{uid + 2}\" uid_parent=\"{uid}\" outputs=\"value:{uid + 2}.v\"/>" +
+            $"<Tunnel _id=\"Out1\" xterm=\"y\" uid=\"{uid + 3}\" uid_parent=\"{uid}\" inputs=\"value:{uid + 2}.v\"/>" +
+            "</Structure>");
+        var vi = await TwiceAsync(tree, $"""
+            <VI _name="Probe.vi" description="XNodes.">
+              <Call uid="4210" uid_parent="root" target="A.xnode" inputs="x:" outputs="y:"/>
+              <Call uid="4220" uid_parent="root" target="B.xnode" inputs="x:" outputs="y:"/>
+            </VI>
+            <?lvmcp xnodeinline uid="4210" frame="{Frame(4210)}"?>
+            <?lvmcp xnodeinline uid="4220" frame="{Frame(4220)}"?>
+            """);
+        Assert.DoesNotContain(vi.Elements("Tunnel").Concat(vi.Elements("Structure").Elements("Tunnel")),
+            t => t.Attribute("_id")!.Value.StartsWith("In") && t.Attribute("inputs")?.Value is { } i && i != "value:");
+    }
+
+    [Fact]
+    public async Task A_property_node_bound_to_a_cluster_element_keeps_its_link()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, $"""
+            <VI _name="Probe.vi" description="Element.">
+              <Control _name="Pen" type="{"cluster{double.Width,double.Style}"}" value="[1,2]" uid="4201" uid_parent="root" outputs="value:"/>
+              <Constant type="bool" value="true" uid="4202" uid_parent="root" outputs="value:4202.v"/>
+              <Node _name="Property Node" uid="4203" uid_parent="root" fields="write+Visible" link="Pen.Style" type="{"{LV.Digital}"}" inputs="Visible:4202.v"/>
+            </VI>
+            """);
+        var node = Assert.Single(vi.Elements("Node"));
+        Assert.Equal("Pen.Style", node.Attribute("link")?.Value);
+    }
+
+    [Fact]
+    public async Task A_turned_connector_pane_stays_turned()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Turned pane.">
+              <Control _name="a" type="double" value="0" uid="4201" uid_parent="root" conIdx="0" connection="required" outputs="value:4201.v"/>
+              <Indicator _name="b" type="double" value="0" uid="4202" uid_parent="root" conIdx="1" connection="recommended" inputs="value:4201.v"/>
+            </VI>
+            <?lvmcp pane="4802"?>
+            <?lvmcp paneturn="2"?>
+            """);
+        Assert.Contains("<?lvmcp paneturn=\"2\"?>", File.ReadAllText(tree.PathOf("again.back.xml")));
+    }
 }

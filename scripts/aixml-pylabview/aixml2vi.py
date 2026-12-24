@@ -12218,7 +12218,11 @@ class Composer:
             return info[2].find("ddo").get("uid")
         if link in getattr(self, "subpanel_uid", {}):
             return self.subpanel_uid[link]
-        return self._pane_uid(link)
+        pane = self._pane_uid(link)
+        if pane is not None:
+            return pane
+        nested = self._nested_object(link)      # an element inside a cluster, `Cluster.Element`
+        return nested[0] if nested else None
 
     def _listbox_part(self, want, tkey):
         """The listbox part for the original's rsrcID (the reader's fpclass trailer): the same
@@ -16863,6 +16867,16 @@ class Composer:
             self.con_id = bigger[0]
             self.fp.find("root/conPane/conId").text = str(self.con_id)
         code, slots = self.pane_codes.get(self.con_id, (0x108, 16))
+        turn = getattr(self, "pane_turn", 0)
+        if turn:
+            # a TURNED pane: the code's low three bits, mirrored by conPane `permutation` after conId
+            code |= turn
+            con_pane = self.fp.find("root/conPane")
+            perm = con_pane.find("permutation")
+            if perm is None:
+                perm = ET.Element("permutation")
+                con_pane.insert(list(con_pane).index(con_pane.find("conId")) + 1, perm)
+            perm.text = "%02X" % turn
         void = 0
         for func_flags, idx in ((0x200, 0), (0x0, 1)):
             f = ET.Element("TypeDesc", {"Type": "Function", "FuncFlags": "0x%X" % func_flags,
@@ -16980,11 +16994,23 @@ class Composer:
             ins, outs = dict(pairs(call.get("inputs"))), dict(pairs(call.get("outputs")))
             for tun in frame.findall("Tunnel"):
                 term = unescape(tun.attrib.pop("xterm", "") or "")
+                # an UNWIRED terminal's net is None: written as "None" it was one net, and every unwired
+                # input of the VI's XNodes hung on an unwired output of another (until 2026-12-24)
                 if (tun.get("_id") or "").startswith("Out"):
-                    net = next((n for t, n in outs.items() if unescape(t) == term), "")
+                    net = next((n for t, n in outs.items() if unescape(t) == term), None) or ""
                     tun.set("outputs", "value:%s" % net)
                 else:
-                    net = next((n for t, n in ins.items() if unescape(t) == term), "")
+                    net = next((n for t, n in ins.items() if unescape(t) == term), None) or ""
+                    inner = [n for _, n in pairs(tun.get("outputs")) if n]
+                    if not net and not any(v in inner for e in frame.iter() for k, v in e.attrib.items()
+                                           if k not in ("uid", "outputs")):
+                        # nothing comes in: no tunnel, and what read it is unwired as well
+                        for e in frame.iter():
+                            if e.get("inputs"):
+                                for n in inner:
+                                    e.set("inputs", re.sub(r":%s(?=,|$)" % re.escape(n), ":", e.get("inputs")))
+                        frame.remove(tun)
+                        continue
                     tun.set("inputs", "value:%s" % net)
             frame.set("uid_parent", call.get("uid_parent") or "root")
             p = parent[call]
@@ -17089,6 +17115,8 @@ class Composer:
         if mp and int(mp.group(1)) in self.pane_codes and self.fp.find("root/conPane/conId") is not None:
             self.con_id = int(mp.group(1))
             self.fp.find("root/conPane/conId").text = str(self.con_id)
+            mo = re.search(r'<\?lvmcp\s+paneturn="([1-7])"\s*\?>', tail[1])
+            self.pane_turn = int(mo.group(1)) if mo else 0
         # an XControl's FACADE is named as NI's exporter writes a library member,
         # "NISAST Include Paths.xctl:Facade.vi"; it is written as a member of that library (LIBN)
         # with the instrument type Facade, as LabVIEW saves NI's facades, and only there are the

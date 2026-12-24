@@ -65,8 +65,8 @@ public sealed class ComposerSilentLossTests
         Assert.True(result.Written, result.Message);
     }
 
-    // a type NO chart shows, so it is composed as the plain cluster; clusters of numbers keep their
-    // chart since 2026-12-24
+    // A string in the cluster: no chart plots it, so it has no part. Two doubles did not either until
+    // 2026-12-24, when a clean part began to be retyped (ComposerEditRouteTests.A_graph_of_a_type_...).
     private const string Chart = """
           <Indicator _name="Chart" type="cluster{double.initial PV,string.setpoint}" style="graph21717" uid="4300" uid_parent="root" value="[0,]" inputs="value:" />
           <Constant _name="k" type="double" uid="4301" uid_parent="root" value="15" outputs="value:4301.value" />
@@ -144,16 +144,15 @@ public sealed class ComposerSilentLossTests
     /// (`Cannot load front panel`, 1013; one killed LabVIEW) - every non-double numeric graph or
     /// chart, dynamic data, the intensity parts - while the double-typed ones load (2026-11-06,
     /// graph_part_probes.py). They are denylisted; such a graph is composed as its plain data type,
-    /// and 13 examples whose panel would not load are executable since.
+    /// and 13 examples whose panel would not load are executable since. An int16 graph is composed from
+    /// a retyped double part since 2026-12-24 and loads; a type no graph plots still degrades.
     /// </summary>
-    /// <remarks>An array{int16} was the case here until 2026-12-24: such a graph is retyped from a clean
-    /// part now and loads (the two tests below it). A type no graph shows still becomes its plain type.</remarks>
     [Fact]
     public async Task A_graph_whose_part_is_denylisted_is_composed_as_its_plain_type()
     {
         const string doc = """
             <VI _name="Probe.vi" description="x">
-              <Indicator _name="Unflattened Data" type="array{complexdouble}" style="graph21703" uid="4201" uid_parent="root" value="[]" inputs="value:" />
+              <Indicator _name="Unflattened Data" type="array{string}" style="graph21703" uid="4201" uid_parent="root" value="[]" inputs="value:" />
             </VI>
             """;
         if (await ComposeAsync(doc) is not { } result) return;

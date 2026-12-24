@@ -5415,3 +5415,12 @@ compose again.
   cluster. The selector table holds the codes as they are - a code, a closed range, an open end - beside `No Error`,
   read off three of NI's examples. Run in LabVIEW with 13 codes, both ends of every range, and a code without
   `status`, which takes `No Error`. A frame for every error (`Error`) beside such frames is refused: write `Default`.
+- **Unwired terminals of a VI's XNodes were wired to each other**: an absent net was written as the text `None`, one
+  net for all of them, so an unwired input hung on an unwired output of another XNode. Silent until the check for a
+  net with two sources (above) refused such a VI. An unwired input has no tunnel now, and its reader is unwired too.
+- **A property node bound to an element inside a cluster** lost its `link=` in the reader: it read as a node on a wired
+  reference, and the copy was broken (`Contains unwired or bad terminal`). It is `link="Cluster.Element"` now, the path
+  an event source has, and the composer binds it.
+- **A turned or mirrored connector pane** (Rotate, Flip) came back upright, silently: conPane `permutation` and the low
+  three bits of the pane code are part of what a caller is linked against, so every caller of the copy was broken
+  (`Bad linkage to subVI`). The reader writes `<?lvmcp paneturn="2"?>` after `</VI>`, the composer both fields.
