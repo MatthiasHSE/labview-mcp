@@ -5438,3 +5438,5 @@ compose again.
 - **A control took over the description of the part it was cut from**: a user-event refnum came back saying "refnum of
   the datalog file to close.", an array of waveforms "One block, as a real loop…". Silent, 14 VIs of DQMH's 525. The
   part's texts are dropped now before the document's own is set.
+- **A line break in a description doubled**: LabVIEW stores CR LF, and the composer wrote the CR raw into the XML, where
+  the next parser turns it into a second LF. It is written as `&#x0D;` now.
