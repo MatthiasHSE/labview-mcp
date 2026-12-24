@@ -4970,6 +4970,13 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## In Place Element Structure pairs refused or read back wrong (fixed 2026-12-24)
+
+Composed with each fix below, LabVIEW ran the programs and answered the expected values.
+
+- **A piece of an In Place array split is a sub-array**, and counts as an array in a nested `Array Index / Replace
+  Elements` pair and in a collecting or concatenating loop tunnel (refused, or an array of arrays until then).
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
