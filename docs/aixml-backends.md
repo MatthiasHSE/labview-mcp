@@ -5452,3 +5452,7 @@ compose again.
 - **Start Asynchronous Call of a VI that takes a class object** was refused, because `type=` says `UDClassInst` and not
   which class. The strictly typed refnum wired into `reference` knows it, and the pane is taken from there: every DQMH
   module's Start Module.vi.
+- **A registration made again inside an event frame** lost both its wires, and the copy was refused ("the registration
+  refnum wired in is not typed"): each frame has its own pair of dynamic event terminals, which NI's AIXML cannot name.
+  The reader writes `<?lvmcp dynframe uid="<frame>" in="<net>" out="<net>"?>` after `</VI>`: `in` is what the left one
+  gives inside the frame, `out` what the right one takes. All seven DQMH API testers do it.
