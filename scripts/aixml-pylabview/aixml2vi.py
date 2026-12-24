@@ -4611,6 +4611,18 @@ class Composer:
             vals.set("elements", "0")
 
     # ---- elements ------------------------------------------------------------------------
+    def _drop_donor_descriptions(self, ddo):
+        """Empties the descriptions a part brought from the VI it was cut from: a user event refnum without
+        one read "refnum of the datalog file to close.", a waveform array "One block, as a real loop would
+        receive it" (2026-12-24). The fields of an error cluster keep theirs, which are NI's own."""
+        if ddo.get("class") != "stdClust":
+            for c in ddo:
+                if c.tag != "description" and c.get("class") != "stdClust":
+                    self._drop_donor_descriptions(c)
+        for dsc in ddo.findall("description"):
+            for x in dsc.iter("SL__arrayElement"):
+                x.text = "[NULL]"
+
     def _set_description(self, ddo, text):
         """A control's or indicator's description (its tip strip and Context Help text): a
         cLStrObj on the ddo, before its typeDesc, the text quoted as pylabview writes it - read
@@ -5097,6 +5109,8 @@ class Composer:
         self._direction(fpdco, is_ind)
         self._direction(ddo, is_ind)
         self._set_default(fpdco, tree, el.get("value"), name)
+        if force != "errClust" and not custom:      # NI's palette objects keep the text they are dropped with
+            self._drop_donor_descriptions(ddo)
         self._set_description(ddo, el.get("description"))
         con = el.get("conIdx")
         # A conIdx a terminal EARLIER in the document already took leaves this one OFF the pane:
