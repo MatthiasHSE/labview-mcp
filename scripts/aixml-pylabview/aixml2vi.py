@@ -2102,7 +2102,92 @@ def numeric_join(types):
     ranked = [t for t in types if t.get("Type") in NUM_RANK]
     if len(ranked) != len(types):
         return types[0]
+    if any(t.get("Type") in REAL_PART for t in ranked):
+        return type_tree(SPELLED[COMPLEX_OF[widest_real(ranked)]])
     return max(ranked, key=lambda t: NUM_RANK.index(t.get("Type")))
+
+
+# a complex number's precision is the widest REAL precision of the inputs, and only a float counts:
+# complexsingle + double is complexdouble, complexsingle + int64 stays complexsingle (measured by
+# value, 2026-12-24) - NUM_RANK alone had every complex above every float
+REAL_PART = {"NumComplex64": "NumFloat32", "NumComplex128": "NumFloat64", "NumComplexExt": "NumFloatExt"}
+COMPLEX_OF = {v: k for k, v in REAL_PART.items()}
+# the AIXML spelling of each, which type_tree takes
+SPELLED = {"NumFloat32": "single", "NumFloat64": "double", "NumFloatExt": "extended",
+           "NumComplex64": "complexsingle", "NumComplex128": "complexdouble", "NumComplexExt": "complexextended"}
+
+
+def widest_real(types):
+    floats = [REAL_PART.get(t.get("Type"), t.get("Type")) for t in types]
+    return max((f for f in floats if f in COMPLEX_OF), key=NUM_RANK.index, default="NumFloat32")
+
+
+def map_leaves(tree, leaf):
+    """`tree` with every scalar replaced by leaf(scalar), through arrays and clusters; None as soon
+    as leaf() answers None."""
+    t = _as_array(typedef_inner(tree))
+    if t.get("Type") == "Array":
+        e = map_leaves(elem_of(t), leaf)
+        return None if e is None else array_type(e, len(t.findall("Dimension")))
+    if t.get("Type") == "Cluster":
+        out = copy.deepcopy(t)
+        for f in fields(out):
+            e = map_leaves(f, leaf)
+            if e is None:
+                return None
+            e = copy.deepcopy(e)
+            if f.get("Label") is not None:
+                e.set("Label", f.get("Label"))
+            out[list(out).index(f)] = e
+        return out
+    return leaf(t)
+
+
+def comparison_type(types):
+    """What a comparison of ELEMENTS answers: the structure of the cluster or array wired, with a
+    Boolean at every leaf. None where the inputs do not say (two array ranks, a waveform)."""
+    ts = [_as_array(typedef_inner(t)) for t in types]
+    arrays = [t for t in ts if t.get("Type") == "Array"]
+    if arrays:
+        dims = {len(t.findall("Dimension")) for t in arrays}
+        if len(dims) != 1:
+            return None
+        e = comparison_type([elem_of(t) if t.get("Type") == "Array" else t for t in ts])
+        return None if e is None else array_type(e, dims.pop())
+    cluster = next((t for t in ts if t.get("Type") == "Cluster"), None)
+    if cluster is None:
+        return None if any(t.get("Type") in ("MeasureData", "Void", None) for t in ts) else type_tree("bool")
+    out = copy.deepcopy(cluster)
+    for i, f in enumerate(fields(out)):
+        pair = [fields(t)[i] if t.get("Type") == "Cluster" and i < len(fields(t)) else t for t in ts]
+        e = comparison_type(pair)
+        if e is None:
+            return None
+        e = copy.deepcopy(e)
+        if f.get("Label") is not None:
+            e.set("Label", f.get("Label"))
+        out[list(out).index(f)] = e
+    return out
+
+
+def measure_type(name, types):
+    """Arithmetic on a time stamp or a waveform, alone or in an array: a waveform stays a waveform,
+    a time stamp stays one, and time stamp minus time stamp is the double between them (measured
+    2026-12-24). None for anything else."""
+    shape, leaves = None, []
+    for t in types:
+        t = _as_array(typedef_inner(t))
+        if t.get("Type") == "Array":
+            shape, t = t, typedef_inner(elem_of(t))
+        leaves.append(t)
+    measured = [t for t in leaves if t.get("Type") == "MeasureData"]
+    if not measured or measured[0].get("Flavor") == "Dynamicdata":
+        return None
+    leaf = measured[0]
+    if name == "Subtract" and leaf.get("Flavor") == "TimeStamp" and len(measured) == 2:
+        leaf = type_tree("double")
+    leaf = unlabel(leaf)
+    return leaf if shape is None else array_type(leaf, len(shape.findall("Dimension")))
 
 
 def elementwise_type(types, leaf=None):
@@ -2142,9 +2227,17 @@ def array_type(element, dims=1):
 
 # Primitives whose result type follows from the WIRED inputs alone, so no donor has a say in it.
 SAME_AS_INPUTS = {"Add", "Subtract", "Multiply", "Increment", "Decrement", "Negate", "Absolute Value",
-                  "Square", "Quotient & Remainder", "Max & Min", "And", "Or", "Exclusive Or", "Not"}
+                  "Square", "Quotient & Remainder", "Max & Min", "And", "Or", "Exclusive Or", "Not",
+                  "Round To Nearest", "Round Toward -Infinity", "Round Toward +Infinity", "Sign"}
 FLOAT_OF_INPUTS = {"Divide", "Reciprocal", "Square Root", "Sine", "Cosine", "Exponential",
-                   "Natural Logarithm", "Logarithm Base 10"}    # integers answer a double
+                   "Natural Logarithm", "Logarithm Base 10", "Sine & Cosine",   # integers answer a double
+                   "Tangent", "Secant", "Cosecant", "Cotangent", "Inverse Sine", "Inverse Cosine",
+                   "Inverse Tangent", "Inverse Tangent (2 Input)", "Hyperbolic Sine", "Hyperbolic Cosine",
+                   "Hyperbolic Tangent", "Inverse Hyperbolic Sine", "Inverse Hyperbolic Cosine",
+                   "Inverse Hyperbolic Tangent", "Natural Logarithm (Arg +1)", "Exponential (Arg) -1",
+                   "Logarithm Base 2", "Logarithm Base X", "Power Of 2", "Power Of 10", "Power Of X", "Sinc"}
+TO_COMPLEX = {"Re/Im To Complex", "Polar To Complex"}
+FROM_COMPLEX = {"Complex To Re/Im", "Complex To Polar"}
 COMPARISONS = {"Equal?", "Not Equal?", "Greater?", "Less?", "Greater Or Equal?", "Less Or Equal?"}
 SAME_ARRAY = {"Split 1D Array", "Interleave 1D Arrays", "Rotate 1D Array", "Sort 1D Array", "Reverse 1D Array"}
 ARRAY_ELEMENT = {"Add Array Elements", "Multiply Array Elements"}
@@ -2159,24 +2252,53 @@ def result_type(name, types, aggregate=False, terminal=None):
     if not types:
         return None
     if name in COMPARISONS:
-        return type_tree("bool") if aggregate else elementwise_type(types, type_tree("bool"))
-    if name in SAME_AS_INPUTS:
+        return type_tree("bool") if aggregate else comparison_type(types)
+    if name in SAME_AS_INPUTS or name == "Divide":
+        t = measure_type(name, types)
+        if t is not None:
+            return t
+    if name == "Absolute Value":
+        # the magnitude of a complex number is real
+        t = elementwise_type(types)
+        return None if t is None else map_leaves(t, lambda x: type_tree(SPELLED[REAL_PART[x.get("Type")]])
+                                                 if x.get("Type") in REAL_PART else unlabel(x))
+    if name in SAME_AS_INPUTS or name == "Complex Conjugate":
         return elementwise_type(types)
-    if name in FLOAT_OF_INPUTS:
+    if name in TO_COMPLEX:
+        t = elementwise_type(types)
+        return None if t is None else map_leaves(t, lambda x: type_tree(SPELLED[COMPLEX_OF[
+            "NumFloat64" if x.get("Type") in INT_RANGE else REAL_PART.get(x.get("Type"), x.get("Type"))]]))
+    if name in FROM_COMPLEX:
+        return map_leaves(types[0], lambda x: type_tree(SPELLED[
+            "NumFloat64" if x.get("Type") in INT_RANGE else REAL_PART.get(x.get("Type"), x.get("Type"))]))
+    if name == "Split Number":
+        half = {16: "uint8", 32: "uint16", 64: "uint32"}
+        return map_leaves(types[0], lambda x: type_tree(half[INT_BITS[x.get("Type")]])
+                          if INT_BITS.get(x.get("Type"), 0) in half else None)
+    if name == "Join Numbers":
         t = elementwise_type(types)
         if t is None:
             return None
-        leaf = elem_of(t) if t.get("Type") == "Array" else t
-        if leaf.get("Type") in INT_RANGE:
-            leaf = type_tree("double")
-        return array_type(leaf, len(t.findall("Dimension"))) if t.get("Type") == "Array" else unlabel(leaf)
-    if name in Composer.CONVERT_TO:
-        t = elementwise_type(types)
-        if t is None or (elem_of(t) if t.get("Type") == "Array" else t).get("Type") not in NUM_RANK:
-            return None
-        t = copy.deepcopy(t)
-        (elem_of(t) if t.get("Type") == "Array" else t).set("Type", Composer.CONVERT_TO[name])
-        return t
+        twice = {8: "uint16", 16: "uint32", 32: "uint64"}
+        return map_leaves(t, lambda x: type_tree(twice[INT_BITS[x.get("Type")]])
+                          if INT_BITS.get(x.get("Type"), 0) in twice else None)
+    if name in FLOAT_OF_INPUTS:
+        # one input is taken element by element, through clusters too; two join first
+        t = types[0] if len(types) == 1 else elementwise_type(types)
+        return None if t is None else map_leaves(t, lambda x: type_tree("double") if x.get("Type") in INT_RANGE
+                                                 else unlabel(x) if x.get("Type") in NUM_RANK else None)
+    if name in Composer.CONVERT_TO or name == "To Time Stamp":
+        # element by element, through arrays and clusters; a time stamp converts to a number and back
+        def leaf(x):
+            if x.get("Type") not in NUM_RANK and not (x.get("Type") == "MeasureData"
+                                                      and x.get("Flavor") == "TimeStamp"):
+                return None
+            if name == "To Time Stamp":
+                return type_tree("timestamp")
+            new = copy.deepcopy(x) if x.get("Type") in NUM_RANK else type_tree("double")
+            new.set("Type", Composer.CONVERT_TO[name])
+            return unlabel(new)
+        return map_leaves(types[0], leaf)
     if name == "Array Max & Min":
         a = _as_array(typedef_inner(types[0]))
         if a.get("Type") != "Array" or terminal is None:
@@ -2210,6 +2332,9 @@ INT_RANGE = {"NumInt8": (-2 ** 7, 2 ** 7 - 1), "NumInt16": (-2 ** 15, 2 ** 15 - 
              "NumUInt32": (0, 2 ** 32 - 1), "NumUInt64": (0, 2 ** 64 - 1)}
 FLOAT_RANGE = {"NumFloat64": ("-inf (0xFFF0000000000000)", "inf (0x7FF0000000000000)", "0 (0x0000000000000000)"),
                "NumFloat32": ("-inf (0xFF800000)", "inf (0x7F800000)", "0 (0x00000000)")}
+
+
+INT_BITS = {"Num%sInt%d" % (u, b): b for u in ("", "U") for b in (8, 16, 32, 64)}
 
 
 def adapt_numeric(ddo, t):
@@ -3034,7 +3159,9 @@ def _complex(value):
     split point (`1e-05+2i` was refused until 2026-11-08), and `nannani` - what the reader wrote
     for a NaN imaginary part until then - is read as NaN + NaN i."""
     v = unescape(value or "0").replace(" ", "").lower()
-    m = (re.fullmatch(r"([+-]?%s)(?:([+-]?%s)i)?" % (_REAL, _REAL), v)
+    # the imaginary part of a sum carries its SIGN: with it optional, `10i` was read as 1 + 0i and
+    # `2.5i` as 2 + 0.5i (2026-12-24)
+    m = (re.fullmatch(r"([+-]?%s)(?:([+-]%s|nan)i)?" % (_REAL, _REAL), v)
          or re.fullmatch(r"()([+-]?%s)i" % _REAL, v))
     if not m:
         raise Unsupported("complex literal %r is not readable" % value)
@@ -8112,7 +8239,8 @@ class Composer:
     # 2026-12-10. Build Map on its three-pair template with the third pair unwired loaded BROKEN,
     # all three wired executable - the Concatenate Strings case below, so they grow and shrink too
     GROWABLE = {"Merge Errors", "Concatenate Strings", "Compound Arithmetic", "Format Into String",
-                "Build Map", "Build Cluster Array", "Merge Signals", "Index & Bundle Cluster Array"}
+                "Build Map", "Build Cluster Array", "Merge Signals", "Index & Bundle Cluster Array",
+                "Initialize Array"}
     # inputs that grow in PAIRS (key, value, key, value): restacked one kind at a time they overlap
     PAIRED_GROWABLE = {"Build Map"}
 
