@@ -526,3 +526,18 @@ def latch(d, name):
     p = d.p; how = d.p.r.choice(["latched", "latchWhenReleased", "latchUntilReleased"]); c = Ctl(p, "bool", name="latch%d" % p.new(), ind=False, value=False, attrs=' style="%s"' % how); c.place(p.top.xml, "root")
     v = d.const("bool", True)[0]; f = p.r.choice(["Value", SGNL])
     e = node(d, "Property Node", ' fields="write+%s" type="{LV.Boolean}" link="%s"' % (f, c.name), [(NOERR, noerr(d)), (f, v)], [ERR], lambda *_: (1193,))[0]; code(d, e)
+
+
+@op("Numeric Panel")
+def numeric_panel(d, name):
+    """Entry limits and the displayed text of a numeric: limits bind what a PERSON enters, a written Value passes them."""
+    if d.depth: raise Skip()
+    p, r = d.p, d.p.r; t = r.choice(["int32", "double"]); c = Ctl(p, t, name="num%d" % p.new(), ind=False); c.place(p.top.xml, "root")
+    lo, hi = sorted(r.sample(range(-50, 50), 2)); a, b = d.const("double", float(lo))[0], d.const("double", float(hi))[0]; v = d.const(t, (int if t == "int32" else float)(r.randint(-200, 200)))[0]
+    L = "Data Entry Limits\\3A"
+    e = node(d, "Property Node", ' fields="write+%sMinimum,write+%sMaximum,write+Value" type="{LV.Digital}" link="%s"' % (L, L, c.name), [(NOERR, noerr(d)), (L + "Minimum", a), (L + "Maximum", b), ("Value", v)], [ERR], lambda *_: (0,))[0]
+    outs = [ERR, (L + "Minimum", "double", "show"), (L + "Maximum", "double", "show"), ("Value", t, "show")]; fields = "read+%sMinimum,read+%sMaximum,read+Value" % (L, L)
+    if t == "int32": outs.append(("Numeric Text.Text", "string", "show")); fields += ",read+Numeric Text.Text"
+    out = node(d, "Property Node", ' fields="%s" type="{LV.Digital}" link="%s"' % (fields, c.name), [(NOERR, e)], outs, lambda _: (0,))
+    d.ops[-1] = lambda q: q.update(zip(out, [0, q[a], q[b], q[v], str(q[v])]))
+    code(d, out[0])
