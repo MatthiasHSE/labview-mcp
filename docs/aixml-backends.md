@@ -5470,6 +5470,8 @@ compose again.
   Simulate Signal examples, whose terminals exist only on the instance.
 - **Complex To Re/Im and To Polar of a waveform** answer waveforms of doubles; typing them from their input as a plain
   number stopped the composer with `KeyError: 'MeasureData'`.
+- **A visible graph of dynamic data came back HIDDEN**: its part was cut from a hidden one (so were two waveform
+  controls'), and nothing cleared the donor's state. `visible` and `disabled` come from the document alone now.
 - **A control without a description got its part donor's**: every knob "Amplitude of the noise to be added ...", every
   single-precision slide "Temperature at the upper boundary of the plate.", waveform arrays and datalog refnums likewise.
   A shipped part's own description is emptied when it is read; an error cluster keeps NI's palette text.

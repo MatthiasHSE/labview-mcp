@@ -520,4 +520,19 @@ public sealed class ComposerEditRouteTests
             """);
         Assert.Equal("4203.appended array", vi.Descendants("Indicator").Single().Attribute("inputs")!.Value.Split(':')[1]);
     }
+
+    [Fact]
+    public async Task A_graph_of_dynamic_data_is_visible()
+    {
+        if (AixmlComposer.Locate(out _) is null) return;
+        using var tree = new TempTree("lvmcp-composer-");
+        var vi = await TwiceAsync(tree, """
+            <VI _name="Probe.vi" description="Graph.">
+              <Indicator _name="shown" type="dynamicdata" style="graph21703" value="" uid="4201" uid_parent="root" inputs="value:"/>
+              <Indicator _name="gone" type="dynamicdata" style="graph21703" visible="false" value="" uid="4202" uid_parent="root" inputs="value:"/>
+            </VI>
+            """);
+        Assert.Equal([("shown", null), ("gone", "false")], vi.Descendants("Indicator")
+            .Select(i => (i.Attribute("_name")!.Value, i.Attribute("visible")?.Value)).OrderByDescending(i => i.Item1));
+    }
 }
