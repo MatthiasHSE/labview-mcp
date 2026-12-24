@@ -5425,3 +5425,5 @@ compose again.
   `Max & Min` and `Quotient & Remainder` take none; the orderings and `Compound Arithmetic` take one beside a number,
   not two. They are refused by name now (`NO_WAVEFORM`, `ONE_WAVEFORM`). Exponential, the one-input logarithms, Square
   Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
+- **A queue of ARRAYS** handed its elements out of `Flush Queue`, `Release Queue` and `Get Queue Status` as an array of
+  arrays, which LabVIEW does not have; they come in one-field clusters. Run in LabVIEW.
