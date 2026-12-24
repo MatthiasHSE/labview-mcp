@@ -5432,3 +5432,5 @@ compose again.
   (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
 - **A `Call` of a polymorphic VI without `instance`** was refused as `has no input 'X' on its pane (has: )`. The refusal
   names the attribute and lists the instances, spelled as `instance=` takes them.
+- **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
+  Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
