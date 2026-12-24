@@ -5331,3 +5331,5 @@ compose again.
   value is five zero bytes. Its object also needs `objFlags` bit `0x200000`, on the panel as well: the front-panel
   case composed since the entry above, but LabVIEW loaded that VI BROKEN until the bit was set. Constant, control
   and indicator run now. A class that IS named but not found near the VI is now reported as that.
+- **`Reinit To Default` bound to a plain control** was refused: NI's catalogue calls the method `Reinit To Dflt`,
+  its exports `Reinit To Default`. Run in LabVIEW on a string and a numeric.
