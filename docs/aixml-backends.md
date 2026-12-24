@@ -2935,7 +2935,8 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, with all clauses joined by `||` or all by `&&`; a mix is still
+  refused) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -4285,6 +4286,14 @@ means 0, the value is read as hex, and an unreadable value is a note.
 The composer was right throughout: it takes the enabled frame from the `" Enabled "` selector, so
 an export -> regenerate round trip only went wrong because the export did.
 
+**A Conditional Disable names its symbols (issue #288, 2026-12-24).** LabVIEW saves one `V2CC` in LIvi
+and one `H2CC` in LIbd per symbol a condition tests: its value at the save (empty: undefined) and the
+structures' uids - 65 of 65 VIs of NI's examples and vi.lib. It evaluates the conditions again when a
+value differs; without the records it never does, and a VI composed on Windows kept its Windows frame
+on an RT target. The composer writes both. Measured in LabVIEW 2026 with the WRONG frame stored as
+active: six structures (`==`, `!=`, `||`, `&&`, an undefined symbol, TARGET_BITNESS) ran the right
+frame with the records. A deploy to an RT target was not measured.
+
 **The Conditional Disable twin was checked the same day and is not affected.** The reader takes
 each frame's selector from its own condition (`commentSelInfoArray`), never from `activeDiag`.
 Four VIs composed, saved by LabVIEW and run - the Default frame first, last and in the middle, and
@@ -4986,6 +4995,20 @@ wire on load, so the VI ran; what the composer built NEXT was typed from it, or 
 **The coercion table is measured**, `x+y` over all 100 pairs of ten representations: the wider
 one wins, any integer with a single is a single, and at EQUAL WIDTH the UNSIGNED type wins (int32 +
 uint32 is uint32). `NUM_RANK` had the signed one winning. `Divide` of any two integers is a double.
+
+**The numeric primitives followed the same day** (`ops_numerics.py`): a comparison of clusters
+answers a cluster of Booleans (it was ONE Boolean, and Cluster To Array behind it was refused);
+conversions go through clusters; Split Number is two unsigned halves and Join Numbers the unsigned
+double of the WIDER input; a time stamp stays one through Add/Subtract (time stamp minus time stamp
+is a double) and a waveform stays a waveform. A complex result's precision is the widest FLOAT:
+`complexsingle + double` is complexdouble, `complexsingle + int64` stays complexsingle, two integers
+make complexdouble; the magnitude and the parts of a complex number are real at its precision.
+
+The trigonometric, logarithm and power functions answer a double for an integer input, and the
+Round variants and Sign keep their input's representation.
+
+`Initialize Array` grows to any number of dimension sizes (refused beyond two until 2026-12-24;
+`Index Array` still takes a 1D or 2D array only).
 
 **A double may select an integer case.** LabVIEW coerces it to int32, rounding to the nearest even:
 1.5 and 2.5 take `2`, 0.5 takes `0`, 1e12 takes `2147483647`; the selector inside the frame is that

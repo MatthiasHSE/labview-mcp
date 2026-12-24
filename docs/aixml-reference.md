@@ -593,7 +593,10 @@ indicator or EMPTY constant (`value=""`), a map inside a cluster, map wires, `In
 `Look In Map`, and a subVI whose pane carries a map. A map literal WITH entries is refused - fill
 it on the diagram. Sets compose the same way since the same day: a set control, indicator or EMPTY
 constant, a set in a cluster, set wires, `Insert Into Set` / `Element of Set?`, a subVI whose pane
-carries a set (before, every one of them was refused). VCTP holds both raw (0x74, 0x73); the
+carries a set (before, every one of them was refused). The map or set input of the eight nodes that
+work on one (`map in`, `map`, `set in`, `set`) must be WIRED - to an empty constant to start from
+nothing: unwired it is refused by name, where the VI used to be written with a map type that had no
+key and value, and LabVIEW died opening it (issue #289). VCTP holds both raw (0x74, 0x73); the
 composer writes the descriptor itself - docs/aixml-backends.md, "Maps and sets". Measured:
 t215-t222.
 
@@ -777,6 +780,8 @@ delimiter is **silent** — the file parses into one column of zeros with no err
 
 So a library-qualified call target is written `MyLib.lvlib\3AHelper.vi`, and a nested
 property is `Front Panel Window\3ACloseable`.
+
+Inside a string element of an array or cluster, `[`, `{` and `}` are text: the pylabview composer splits a literal by its TYPE, so only a list the type has opens with a bracket (until 2026-12-24 `[{,}]` composed as one string `{,}`, and an element starting with `[` was refused). Write `]` as `\5D` there.
 
 ### Write AIXML with a file tool, never through a shell
 
@@ -1166,6 +1171,8 @@ with `value="[0,0,[],[],[],[0,0,0,0]]"` generated an empty Image Data constant f
 frame. And a terminal whose **name embeds its default value** must be spelled out in full inside
 `inputs`: `Error Cluster From Error Code.vi` takes `error code (0)` and
 `error message (&quot;&quot;)`, quotes included.
+
+A quoted case string may hold two dots (`"a..c"`, `".."`); only dots outside the quotes make a range (refused until 2026-12-24).
 
 #### Case selector label
 
@@ -1865,7 +1872,7 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Swap Values` | `y`, `?(T)`, `x` | `y'`, `x'` |
 | `Cluster To Array` | `cluster` | `array` |
 | `Split 1D Array` | `array`, `index` | `first subarray`, `second subarray` |
-| `Scan From String` | `input string`, `initial scan location`, `error in`, `default value 1`, `format string` (4/5) | `remaining string`, `offset past scan`, `error out`, `output 1` (4/5) |
+| `Scan From String` | `input string`, `initial scan location`, `error in`, `default value 1`, `format string` (4/5) | `remaining string`, `offset past scan`, `error out`, `output 1` (4/5); further arguments are `default value N` / `output N` pairs, any number (refused on pylabview until 2026-12-24) |
 | `Flatten To JSON` | `anything`, `error in (no error)`, `enable LabVIEW extensions? (T)` | `JSON string`, `error out` |
 | `DataSocket Open` | `URL`, `mode`, `ms timeout (10000)`, `error in (no error)` | `connection id`, `error out` |
 | `DataSocket Read` | `connection in`, `type (Variant)`, `ms timeout (10000)`, `error in (no error)`, `wait for updated value (T)` | `status`, `quality`, `timestamp`, `connection out`, `data`, `timed out`, `error out` |
@@ -1960,6 +1967,8 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Multiply Array Elements` | `numeric array` | `product` |
 | `Script Node` | `error in` (1/2) | `2-D Array of Real`, `error out` (1/2) |
 <!-- END generated: node terminals -->
+
+On `Search and Replace String`, `TRUE` on `case sensitive?` IGNORES case and unwired or `FALSE` is case sensitive (run on LabVIEW 2026, 2026-12-24); the name is the one the export uses. Write it as `ignore case?`, which the composer takes for the same terminal.
 
 ### `New VI Object` needs `style` or `path` wired (issue #203)
 
@@ -2609,7 +2618,7 @@ only on what cannot be repaired. The line between the two is *do we know what th
 
 | fault | repaired? | why |
 |---|---|---|
-| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along | the number is ours to choose and no wire refers to it |
+| a `uid` in the reserved range | **yes** - raised, and every `uid_parent` naming it carried along, as is the `_id` of an In Place border node's right half (issue #291) | the number is ours to choose and no wire refers to it |
 | a duplicate `uid` **nothing is nested inside** | **yes** - one gets a free number | with no `uid_parent` pointing at it there is nothing to disambiguate |
 | a duplicate `uid` something IS nested inside | no | two candidates carry the same number, so which one the child belongs to is unknowable; renumbering either would silently move it |
 | a **dangling `uid_parent`** | **never** | we do not know which structure was meant, and putting the element on `root` is EXACTLY what LabVIEW already does silently. Repairing it that way would convert a reported fault into a hidden one |

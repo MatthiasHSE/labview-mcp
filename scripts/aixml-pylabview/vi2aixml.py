@@ -1518,6 +1518,30 @@ def names_for(cls, n):
     return t[:n]
 
 
+def condition_text(strings, tree):
+    """A Conditional Disable frame's condition as text, from its ExpressionInfo's strings and
+    (left child hex, right child decimal, operator) elements - the tree aixml2vi's _cond_expr
+    writes. None for one it does not know, and for || and && in ONE condition, which the composer
+    does not write."""
+    joints = set()
+
+    def text(i):
+        left, right, plot = tree[i]
+        code = int(plot or "0", 16)
+        if int(right or 0) < 0:
+            return strings[code]
+        op = {0xFB: "||", 0xFC: "&&", 0xFD: "==", 0xFE: "!="}[code]
+        if code in (0xFB, 0xFC):
+            joints.add(op)
+        return text(int(left or "0", 16)) + op + text(int(right))
+
+    try:
+        out = text(0)
+    except (KeyError, IndexError, ValueError, RecursionError):
+        return None
+    return out if len(joints) < 2 else None
+
+
 class _Owners(dict):
     """term uid -> (element, terminal name, is sink), remembering the order terminals were
     registered in - which is their termList order, the order a node's repeated terminal names
@@ -1544,7 +1568,7 @@ class Reader:
         # terminals its link carries no labels for
         self.vi_path = vi_path
         self.call_paths = {}
-        _, self.term_names = aixml2vi.load_names()
+        prim_ids, self.term_names = aixml2vi.load_names()
         self.prim_name = {}
         import csv, html
         with open(os.path.join(aixml2vi.TABLES, "primitive-names.tsv"), encoding="utf-8") as f:
@@ -1555,6 +1579,13 @@ class Reader:
         if os.path.exists(extra):
             for row in aixml2vi._tsv(extra):
                 self.prim_name.setdefault(row[0], aixml2vi.unescape(html.unescape(row[1])))
+        # LabVIEW's own name table, read by the composer and not here: 148 primitives composed and came
+        # back as `?primResID 9107` (2026-12-24). Only a name the composer maps to the SAME primitive -
+        # NI has two called Flatten To String, and the other one's name would swap the node
+        for row in aixml2vi._tsv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "primitive-names-labview.tsv")):
+            name = aixml2vi.unescape(html.unescape(row[1]))
+            if prim_ids.get(name) == row[0]:
+                self.prim_name.setdefault(row[0], name)
         self.out = ET.Element("VI")
         self.term_owner = _Owners()    # heap term uid -> (aixml element, terminal name, is_sink)
         self.notes = []
@@ -4177,15 +4208,15 @@ class Reader:
             expr = info.find("activeDiag")
             strs = [bytes.fromhex(x.text).decode("mac_roman") if x.text else ""
                     for x in (expr.findall("Tag0000/SL__arrayElement") if expr is not None else [])]
-            root_plot = (expr.findtext("activeDiag/SL__arrayElement/activePlot") if expr is not None else None) or ""
-            op = "!=" if root_plot.upper() == "FE" else "=="
-            if len(strs) > 2:
-                # a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable Structure.vi: four
-                # clauses) - not decoded; written as Default it gave the structure two Default
-                # frames, `multiple cases with same expression` (2026-11-06). Said, so the
-                # composer refuses it as lost structure rather than build a different VI
+            tree = [[e.findtext(k) or "" for k in ("activeDiag", "activeMarker", "activePlot")]
+                    for e in (expr.findall("activeDiag/SL__arrayElement") if expr is not None else [])]
+            cond = condition_text(strs, tree) if strs else "Default"
+            if cond is None:
+                # written as Default it gave the structure two Default frames, `multiple cases with
+                # same expression` (2026-11-06). Said, so the composer refuses it as lost structure
+                # rather than build a different VI
                 self.notes.append("Conditional Disable %s frame %d: condition not read" % (node.get("uid"), len(conds)))
-            conds.append("%s%s%s" % (strs[0], op, strs[1]) if len(strs) == 2 else "Default")
+            conds.append(cond or "Default")
         d_els = []
         for i, fr in enumerate(frames):
             if diagram:

@@ -313,7 +313,9 @@ class Bundle:
         children, so tree() inlines them like any other container; measured on NI's Set and Map
         Collection examples, whose export writes set{string} and map{string.word,uint64.count}
         where the reader said ?115 and ?116 (2026-11-06)."""
-        for td in self.flat:
+        # .iter(): a typedef OF a map or set holds it NESTED, not as an entry of the list - left raw
+        # it read `?TypeDef`, and a control bound to one "changed its type" (issue #293)
+        for td in [e for flat in self.flat for e in flat.iter("TypeDesc")]:
             kind = {"115": "Set", "116": "Map"}.get(td.get("Type"))
             if kind is None or not td.get("File"):
                 continue
@@ -478,6 +480,11 @@ class TypeTable:
             raise RawTypeError("type %s%s%s is stored raw by pylabview and cannot be carried into another VI"
                                % (tree.get("Type"), " %r" % tree.get("Label") if tree.get("Label") else "",
                                   " (from %s)" % tree.get("_origin") if tree.get("_origin") else ""))
+        if tree.get("Type") in COLLECTION_CODES.values() and not tree.get("File"):
+            # a harvested part's map or set, whose element types stayed in the donor's file: written,
+            # it is a type code with nothing behind it, and LabVIEW dies loading it (issue #289)
+            raise RawTypeError("a %s whose element types are not known - the terminal it belongs to needs a wire"
+                               % ("map" if tree.get("Type") == COLLECTION_CODES["Map"] else "set"))
         el = ET.Element("TypeDesc", {k: v for k, v in tree.attrib.items()
                                      if not k.startswith("ref.")})
         if "Format" not in el.attrib:
@@ -521,6 +528,8 @@ class TypeTable:
             if len(raw) % 2:
                 raw += b"\0"
             el.set("HasLabel", "1")
+        if tree.get("Nested") == "True":
+            el.set("Nested", "True")        # a typedef's own type, written inline in the TypeDef
         el.set("_raw", raw.hex())
         return el
 
@@ -554,18 +563,19 @@ class TypeTable:
         sec = ET.Element("Section", {"Index": "0", "Format": "inline"})
         for i, el in enumerate(self.flat):
             el = copy.deepcopy(el)
-            raw = el.attrib.pop("_raw", None)
-            if raw is not None:
+            # the entry itself, or the type NESTED in it - a typedef of a map or set. The nested one
+            # kept its `_raw` and got no File, and the rebuild died in pylabview (issue #293)
+            for k, r in enumerate(e for e in el.iter("TypeDesc") if e.get("_raw") is not None):
                 if out_dir is None:
                     raise RawTypeError("a raw type (a map, a set, a numbered refnum) needs the output folder to write its descriptor")
-                fn = "%s_VCTP_td%04d_%04d.bin" % (base, i, i)
+                fn = "%s_VCTP_td%04d_%04d%s.bin" % (base, i, i, "_%d" % k if k else "")
                 with open(os.path.join(out_dir, fn), "wb") as f:
-                    f.write(bytes.fromhex(raw))
-                el.set("File", fn)
+                    f.write(bytes.fromhex(r.attrib.pop("_raw")))
+                r.set("File", fn)
                 # pylabview reads File before HasLabel - keep its own attribute order
-                if el.attrib.pop("HasLabel", None):
-                    el.set("HasLabel", "1")
-            else:
+                if r.attrib.pop("HasLabel", None):
+                    r.set("HasLabel", "1")
+            if el.get("File") is None:
                 # a label or an enum item is authored text: pylabview writes it as MacRoman,
                 # LabVIEW reads it in CP1252 (lv_text) - `Code Größe` was `Code Grš§e`
                 # until 2026-11-19. A raw type carries its label as CP1252 bytes already.
