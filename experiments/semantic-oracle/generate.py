@@ -888,6 +888,7 @@ PARTS = []                                                                      
 class Program:
     def __init__(self, seed, nodes, only=None):
         self.r, self.uid, self.used, self.maker = random.Random(seed), 5000, [], {}
+        self.seed = seed
         self.types = {}; self.sync = [k for k in PARTS if only and k in only]
         names = [k for k in OPS if not only or k in only]
         self.flat = [k for k in names if k not in STRUCT] or ["Add"]
