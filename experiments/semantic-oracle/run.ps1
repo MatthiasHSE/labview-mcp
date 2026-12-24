@@ -2,7 +2,6 @@
 #   run.ps1 -Dir <folder>          attaches only, starts and stops no LabVIEW
 #   run.ps1 -Dir <folder> -LoadOnly   reads the execution state and runs nothing (foreign VIs)
 param([Parameter(Mandatory=$true)][string]$Dir, [int]$TimeoutMs = 5000, [switch]$LoadOnly)
-if (-not (Get-Process LabVIEW -ErrorAction SilentlyContinue)) { throw 'No LabVIEW is running.' }
 Add-Type -TypeDefinition @'
 using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Oracle {
@@ -20,7 +19,7 @@ public static class Oracle {
   public static string Run(string dir, Dictionary<string, string[]> want, int timeout, bool loadOnly) {
     object lv = Activator.CreateInstance(Type.GetTypeFromProgID("LabVIEW.Application")); var all = new List<string>();
     foreach (var kv in want) {
-      string body; object vi = null;
+      string body; object vi = null; File.WriteAllText(Path.Combine(dir, "last.txt"), kv.Key);   // before it loads: the one that kills LabVIEW is named
       try {
         vi = Do(lv, "GetVIReference", BindingFlags.InvokeMethod, Path.Combine(dir, kv.Key + ".vi"), "", false, 0);
         int st = Convert.ToInt32(Do(vi, "ExecState", BindingFlags.GetProperty));
@@ -36,8 +35,7 @@ public static class Oracle {
       } catch (Exception e) { body = "\"state\":\"error\",\"message\":" + Q(e.Message); }
       if (vi != null) Marshal.FinalReleaseComObject(vi);
       all.Add(Q(kv.Key) + ":{" + body + "}");
-      File.WriteAllText(Path.Combine(dir, "last.txt"), kv.Key);
-      if (System.Diagnostics.Process.GetProcessesByName("LabVIEW").Length == 0) { all.Add("\"_died\":{\"state\":\"LabVIEW gone after " + kv.Key + "\"}"); break; }
+      if (System.Diagnostics.Process.GetProcessesByName("LabVIEW").Length == 0) { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "LabVIEW_*_cur.txt")) try { File.Copy(f, Path.Combine(dir, "crash_" + Path.GetFileName(f)), true); } catch (IOException) { } all.Add("\"_died\":{\"state\":\"LabVIEW gone after " + kv.Key + "\"}"); break; }
     }
     return "{" + string.Join(",\n", all) + "}"; } }
 '@
@@ -49,6 +47,8 @@ foreach ($n in $ok) { $o = @(); if (-not $LoadOnly) { $o = @($exp.$n.outputs.PSO
 # one run at a time: several sessions share the one LabVIEW
 $lock = New-Object Threading.Mutex($false, 'Local\LabVIEWMCP.SemanticOracle')
 try { [void]$lock.WaitOne() } catch [Threading.AbandonedMutexException] { }
+# asked AFTER the wait: with none running, ActiveX would start a LabVIEW of its own and quit it at the end (2026-12-24)
+if (-not (Get-Process LabVIEW -ErrorAction SilentlyContinue)) { $lock.ReleaseMutex(); throw 'No LabVIEW is running.' }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 try { [IO.File]::WriteAllText("$Dir\actual.json", [Oracle]::Run($Dir, $want, $TimeoutMs, [bool]$LoadOnly)) } finally { $lock.ReleaseMutex() }
 "ran $($want.Count) programs in $([int]$sw.Elapsed.TotalSeconds) s"
