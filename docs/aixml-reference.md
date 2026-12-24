@@ -2812,6 +2812,10 @@ Note the difference from an enum, which encodes its labels inside the *type*
 (`uint8{Label A,Label B}`, §5): a Ring keeps `type` plain and lists the labels separately,
 because its values need not be consecutive.
 
+An enum is a plain number to every maths, logic and conversion primitive (`Add` of two uint16 enums
+is a uint16, may leave the items, and `%s` on it breaks the VI); only `Increment` and `Decrement`
+stay the enum and WRAP at its ends. Measured 2026-12-24 (`experiments/semantic-oracle`).
+
 A comma INSIDE an item is `\2C` (`items="0504 0001h \2C comma"`) - never replace it with another
 character. The composer keeps the item text and `values` as written, any character of the
 station's code page included (since 2026-11-19; `docs/aixml-backends.md`, "Text in the

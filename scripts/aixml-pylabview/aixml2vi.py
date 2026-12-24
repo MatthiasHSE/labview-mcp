@@ -2154,6 +2154,20 @@ SAME_ARRAY = {"Split 1D Array", "Interleave 1D Arrays", "Rotate 1D Array", "Sort
 ARRAY_ELEMENT = {"Add Array Elements", "Multiply Array Elements"}
 
 
+def number_of_enum(tree):
+    """An enum - or an array of one - as the plain integer it is stored in; any other type itself.
+    MEASURED 2026-12-24 with `%s` on the result: every maths, logic and conversion primitive answers
+    the plain number for an enum (Add, Divide, Max & Min, And, Not ...); only Increment and Decrement
+    stay the enum. Left out, To Long Integer on an enum kept the donor's int32 ARRAY and the case
+    structure behind it was refused."""
+    t = _as_array(typedef_inner(tree))
+    e = typedef_inner(elem_of(t)) if t.get("Type") == "Array" else t
+    if e.get("Type") not in ENUM_BASE.values():
+        return tree
+    e = plain(unlabel(e))
+    return e if t.get("Type") != "Array" else array_type(e, len(t.findall("Dimension")))
+
+
 def result_type(name, types, aggregate=False, terminal=None):
     """The type of a primitive's result, or None where it is not one of the above or its inputs do
     not settle it. The donor a primitive was cut from wired other types, and what the adaptation
@@ -2164,10 +2178,13 @@ def result_type(name, types, aggregate=False, terminal=None):
         return None
     if name in COMPARISONS:
         return type_tree("bool") if aggregate else elementwise_type(types, type_tree("bool"))
+    numbers = [number_of_enum(t) for t in types]
+    if name in ("Increment", "Decrement") and numbers[0] is not types[0]:
+        return unlabel(types[0])        # the enum itself: the next item, the last one wraps to the first
     if name in SAME_AS_INPUTS:
-        return elementwise_type(types)
+        return elementwise_type(numbers)
     if name in FLOAT_OF_INPUTS:
-        t = elementwise_type(types)
+        t = elementwise_type(numbers)
         if t is None:
             return None
         leaf = elem_of(t) if t.get("Type") == "Array" else t
@@ -2175,7 +2192,7 @@ def result_type(name, types, aggregate=False, terminal=None):
             leaf = type_tree("double")
         return array_type(leaf, len(t.findall("Dimension"))) if t.get("Type") == "Array" else unlabel(leaf)
     if name in Composer.CONVERT_TO:
-        t = elementwise_type(types)
+        t = elementwise_type(numbers)
         if t is None or (elem_of(t) if t.get("Type") == "Array" else t).get("Type") not in NUM_RANK:
             return None
         t = copy.deepcopy(t)
