@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## A turned or mirrored connector pane (fixed 2026-12-24)
+
+- **A turned or mirrored connector pane** (Rotate, Flip) came back upright, silently: conPane `permutation` and the low
+  three bits of the pane code are part of what a caller is linked against, so every caller of the copy was broken
+  (`Bad linkage to subVI`). The reader writes `<?lvmcp paneturn="2"?>` after `</VI>`, the composer both fields.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
