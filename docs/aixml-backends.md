@@ -5427,3 +5427,6 @@ compose again.
   Root and rounding do take one. Open: `Equal?` on an ARRAY of waveforms and a number is broken and not refused.
 - **A queue of ARRAYS** handed its elements out of `Flush Queue`, `Release Queue` and `Get Queue Status` as an array of
   arrays, which LabVIEW does not have; they come in one-field clusters. Run in LabVIEW.
+- **A diagram wider or higher than 32767 px** ended in `OverflowError: int too big to convert` out of the rebuild; it is
+  refused with its width and height now. A chain of 1200 nodes ended in a `RecursionError` before that and composes
+  (the top level wraps into bands). Three diagrams of up to 30420 px ran in LabVIEW.
