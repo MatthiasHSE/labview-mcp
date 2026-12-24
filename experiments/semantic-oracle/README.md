@@ -24,6 +24,6 @@ unsaved in it. `last.txt` names the last program tried; the one that died is the
 **A difference is a suspect, not a verdict.** Of the first ones most were the model's: `exp(-1e6)` is
 0, a locale writes `0,5`, an array of 2D arrays is no LabVIEW type. Settle it in LabVIEW first.
 
-Not modelled: subVI calls, events, queues, files, references, typedefs, classes, disable and in-place
-structures, waveforms, variants, complex and extended numbers, NaN to integer, single with a
+Not modelled: subVI calls, events, queues, files, references, typedefs, classes, Build
+Set, waveform In Place pairs, compound disable conditions, waveforms, complex and extended numbers, NaN to integer, single with a
 32- or 64-bit integer.
