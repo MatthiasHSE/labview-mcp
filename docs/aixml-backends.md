@@ -5369,3 +5369,6 @@ compose again.
 - **A dynamic dispatch call** was written without the marks LabVIEW saves: 0x80 on the node and 0x1000 on each terminal
   the callee's pane has dynamic, in all 48 such calls read from NI's examples. The VI loaded executable, but LabVIEW
   logged `Did not find dynamic input terminal` and repaired it.
+- **An error case whose Default is frame 0** read as `selector=""` there: LabVIEW never writes `SelectDefaultCase` 00, and
+  the rule "absent means frame 0" left error clusters out. Single codes without a `No Error` frame are recognised as
+  codes, too. NI's Simple TCP client and server came out broken by it.
