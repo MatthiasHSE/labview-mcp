@@ -2939,8 +2939,7 @@ Preserve Run-Time Class.vi, wires LabVIEW class objects - another cause.
 
 **Single cases, refused or fixed (2026-11-06).** Three more silent losses are refused by name now,
 each over the census only for the VI it was found in:
-- (read and composed since 2026-12-24, with all clauses joined by `||` or all by `&&`; a mix is still
-  refused) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
+- (read and composed since 2026-12-24, a mix of `||` and `&&` included) a Conditional Disable frame with a COMPOUND condition (`A==B||C==D`, NI's Conditional Disable
   Structure.vi, four clauses): the reader wrote it as `Default`, and the structure got two Default
   frames (`multiple cases with same expression`). The reader notes it now
   (`Conditional Disable <uid> frame <n>: condition not read`) and the composer refuses that note as
@@ -5434,3 +5433,6 @@ compose again.
   names the attribute and lists the instances, spelled as `instance=` takes them.
 - **`Build Set`** had no part and the reader did not read it (`Class0189`). Its template comes from `vi.lib\Array\Remove
   Duplicates From 1D Array.vim` and grows like Build Map. Run in LabVIEW with one to five elements of nine types.
+- **A Conditional Disable condition that mixes `||` and `&&`**, or has parentheses, was refused because the precedence
+  was not measured. LabVIEW parsed eight texts itself (the `Conditions` property): `&&` binds tighter, both join from
+  the left. The composer writes the same trees; the reader puts parentheses only where they are needed.

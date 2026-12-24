@@ -14539,60 +14539,96 @@ class Composer:
                       "TARGET_BITNESS": os.environ.get("LABVIEWMCP_TARGET_BITNESS", "32")}
 
     @staticmethod
-    def _cond_clauses(sel):
-        """A Conditional Disable frame's condition as ([(symbol, `==`|`!=`, value), ...], joint):
-        clauses joined by ONE operator, `||` or `&&` (None for a single clause). ([], None) for the
-        Default frame, None for anything else - a mix of both among them, whose precedence in
-        LabVIEW is not measured."""
+    def _cond_parse(sel):
+        """A Conditional Disable frame's condition as a tree: (`==`|`!=`, symbol, value) or
+        (`||`|`&&`, left, right). () for the Default frame, None for what is no condition. As
+        LabVIEW reads its own text (Conditions property, eight texts, 2026-12-24): && binds
+        tighter than ||, each joins from the left, and parentheses group."""
         s = sel.strip()
         if s in ("Default", ""):
-            return [], None
-        joints = set(re.findall(r"\|\||&&", s))
-        atoms = [re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*([^\s|&]+)\s*", a)
-                 for a in re.split(r"\|\||&&", s)]
-        if len(joints) > 1 or not all(atoms):
+            return ()
+        toks, pos = [], 0
+        for m in re.finditer(r"\s*(\|\||&&|[()]|([A-Za-z_][A-Za-z0-9_]*)\s*(==|!=)\s*([^\s|&()]+))\s*", s):
+            if m.start() != pos:
+                return None
+            pos = m.end()
+            toks.append((m.group(3), m.group(2), m.group(4)) if m.group(2) else m.group(1))
+        if pos != len(s):
             return None
-        return [m.groups() for m in atoms], (joints.pop() if joints else None)
+
+        def joined(op, operand):
+            left = operand()
+            while left is not None and toks and toks[0] == op:
+                toks.pop(0)
+                right = operand()
+                left = None if right is None else (op, left, right)
+            return left
+
+        def primary():
+            tok = toks.pop(0) if toks else None
+            if tok != "(":
+                return tok if isinstance(tok, tuple) else None
+            got = either()
+            return got if toks and toks.pop(0) == ")" else None
+
+        def either():
+            return joined("||", lambda: joined("&&", primary))
+        got = either()
+        return None if toks else got
+
+    @classmethod
+    def _cond_symbols(cls, tree):
+        """The symbols a parsed condition tests, in its order."""
+        if not tree:
+            return []
+        return cls._cond_symbols(tree[1]) + cls._cond_symbols(tree[2]) if tree[0] in ("||", "&&") else [tree[1]]
 
     def _cond_true(self, sel):
         """Whether a Conditional Disable frame's condition holds on that target."""
-        clauses, joint = self._cond_clauses(sel) or ([], None)
-        # an undefined symbol equals nothing
-        holds = [(self.TARGET_SYMBOLS.get(n, "").lower() == v.lower()) == (op == "==") for n, op, v in clauses]
-        return bool(holds) and (all(holds) if joint == "&&" else any(holds))
+        def holds(t):
+            if t[0] in ("||", "&&"):
+                return (any if t[0] == "||" else all)([holds(t[1]), holds(t[2])])
+            # an undefined symbol equals nothing
+            return (self.TARGET_SYMBOLS.get(t[1], "").lower() == t[2].lower()) == (t[0] == "==")
+        tree = self._cond_parse(sel)
+        return bool(tree) and holds(tree)
 
     def _cond_expr(self, sel, el):
         """' RUN_TIME_ENGINE==True ' -> an ExpressionInfo as LabVIEW writes it: the strings, each
         once, in Tag0000 and a binary tree in activeDiag. An element is (Tag0000 = its parent,
         activeDiag = its left child, both hex, activeMarker = its right child, decimal, activePlot
-        = the operator, or a leaf's string): FD ==, FE !=, FB ||, FC &&. A further clause moves the
-        root to the end and becomes the new root's right child - read off NI's Conditional Disable
-        Structure.vi (four clauses) and Caraya's Runner Tests.vi, 2026-12-24."""
+        = the operator, or a leaf's string): FD ==, FE !=, FB ||, FC &&. An operand is written at
+        its slot; an operator after it moves it to the end, takes the slot, and the right operand
+        follows - read off NI's Conditional Disable Structure.vi (four clauses), Caraya's Runner
+        Tests.vi and the mixed conditions LabVIEW parsed itself, 2026-12-24."""
         info = ET.Element("activeDiag", {"class": "ExpressionInfo"})
-        parsed = self._cond_clauses(sel)
+        parsed = self._cond_parse(sel)
         if parsed is None:
-            raise Unsupported("Conditional Disable %s: condition %r is not composable yet - clauses "
-                              "SYMBOL==value or SYMBOL!=value, all joined by || or all by &&"
+            raise Unsupported("Conditional Disable %s: condition %r is not composable - clauses "
+                              "SYMBOL==value or SYMBOL!=value, joined by || and &&, grouped by ( )"
                               % (el.get("uid"), sel.strip()))
-        clauses, joint = parsed
         strings, tree = [], []
+        codes = {"||": 0xFB, "&&": 0xFC, "==": 0xFD, "!=": 0xFE}
 
-        def leaf(text, parent):
-            if text not in strings:
-                strings.append(text)
-            return [parent, 0xFF, -1, strings.index(text)]
+        def put(t, slot, parent):
+            if t[0] in ("||", "&&"):
+                put(t[1], slot, parent)
+                n, moved = len(tree), [slot] + tree[slot][1:]
+                for child in moved[1:3]:
+                    tree[child][0] = n
+                tree.extend([moved, None])
+                put(t[2], n + 1, slot)
+                tree[slot] = [parent, n, n + 1, codes[t[0]]]
+                return
+            tree[slot] = [parent, len(tree), len(tree) + 1, codes[t[0]]]
+            for text in t[1:]:
+                if text not in strings:
+                    strings.append(text)
+                tree.append([slot, 0xFF, -1, strings.index(text)])
 
-        for name, op, value in clauses:
-            code = 0xFE if op == "!=" else 0xFD
-            if not tree:
-                tree += [[0xFF, 1, 2, code], leaf(name, 0), leaf(value, 0)]
-                continue
-            n = len(tree)
-            moved = [0] + tree[0][1:]
-            for child in moved[1:3]:
-                tree[child][0] = n
-            tree += [moved, [0, n + 2, n + 3, code], leaf(name, n + 1), leaf(value, n + 1)]
-            tree[0] = [0xFF, n, n + 1, 0xFC if joint == "&&" else 0xFB]
+        if parsed:
+            tree.append(None)
+            put(parsed, 0, 0xFF)
         strs = ET.SubElement(info, "Tag0000", {"elements": str(len(strings))})
         for x in strings:
             ET.SubElement(strs, "SL__arrayElement").text = x.encode("mac_roman").hex().upper()
@@ -14675,7 +14711,7 @@ class Composer:
                 e.remove(e.find("activeDiag"))
                 e.append(self._cond_expr(sel, el))
                 self.cond_symbols = getattr(self, "cond_symbols", {})
-                for symbol, _, _ in self._cond_clauses(sel)[0]:
+                for symbol in self._cond_symbols(self._cond_parse(sel)):
                     self.cond_symbols.setdefault(symbol, []).append(node)
             elif sel.strip() == "Enabled":
                 enabled = i
