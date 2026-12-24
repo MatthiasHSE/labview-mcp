@@ -1,0 +1,46 @@
+"""The composer's own idea of every wire's type against the model's, with no LabVIEW and nothing
+written: a wrong one is what a later node, tunnel or constant is then built on.
+
+    <bundle>/python.exe nettypes.py <dir> [--part 0/4] [--scripts <aixml-pylabview dir>]
+"""
+import argparse, collections, glob, json, os, re, sys
+
+NAMES = {"NumFloat64": "double", "NumFloat32": "single", "Boolean": "bool", "String": "string",
+         **{"Num%sInt%d" % (u, b): "%sint%d" % (u.lower(), b) for u in ("", "U") for b in (8, 16, 32, 64)}}
+
+
+def shape(tree, fields):
+    k = tree.get("Type")
+    if k in ("Array", "SubArray"):
+        n = len(tree.findall("Dimension"))
+        return "array%s{%s}" % (".%d" % n if n > 1 else "", shape(fields(tree)[0], fields))
+    if k == "Cluster": return "cluster{%s}" % ",".join(shape(f, fields) for f in fields(tree))
+    if k == "TypeDef": return shape(fields(tree)[0], fields)
+    return NAMES.get(k, k)
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("dir"); ap.add_argument("--part", default="0/1"); ap.add_argument("--show", type=int, default=30)
+    ap.add_argument("--scripts", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts", "aixml-pylabview"))
+    a = ap.parse_args(); sys.path.insert(0, os.path.abspath(a.scripts))
+    import aixml2vi as A
+    k, n = map(int, a.part.split("/")); exp = json.load(open(os.path.join(a.dir, "expected.json")))
+    seen, wrong, first, refused = 0, collections.Counter(), {}, collections.Counter()
+    for name in sorted(exp)[k::n]:
+        c = A.Composer(A.OWN_PARTS); c.search_dirs = [a.dir]; c.caller_file = os.path.join(a.dir, name + ".vi")
+        try: c.compose(os.path.join(a.dir, name + ".xml"))
+        except A.Unsupported as e: refused[re.sub(r"\d+", "#", str(e))[:110]] += 1
+        for net, want in exp[name]["types"].items():
+            got = c.net_type.get(net)
+            if got is None: continue
+            seen += 1; want = re.sub(r"\.([A-Z]|[me]\d)\b", "", want); got = shape(got, A.fields)
+            if got != want:
+                key = "%-28s %s, not %s" % (exp[name]["makers"].get(net, "tunnel, constant or control"), got, want)
+                wrong[key] += 1; first.setdefault(key, "%s net %s" % (name, net))
+    print("%d wires, %d mistyped; %d programs refused" % (seen, sum(wrong.values()), sum(refused.values())))
+    for key, m in wrong.most_common(a.show): print("%4d  %s   (%s)" % (m, key, first[key]))
+    for key, m in refused.most_common(8): print("%4d  refused: %s" % (m, key))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,51 @@
+# Run every composed program once in the running LabVIEW over ActiveX and write actual.json.
+#   run.ps1 -Dir <folder>          attaches only, starts and stops no LabVIEW
+#   run.ps1 -Dir <folder> -LoadOnly   reads the execution state and runs nothing (foreign VIs)
+param([Parameter(Mandatory=$true)][string]$Dir, [int]$TimeoutMs = 5000, [switch]$LoadOnly)
+if (-not (Get-Process LabVIEW -ErrorAction SilentlyContinue)) { throw 'No LabVIEW is running.' }
+Add-Type -TypeDefinition @'
+using System; using System.Collections; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Reflection; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class Oracle {
+  static object Do(object o, string n, BindingFlags f, params object[] a) {
+    try { return o.GetType().InvokeMember(n, f, null, o, a, CultureInfo.InvariantCulture); }
+    catch (TargetInvocationException e) { throw e.InnerException ?? e; } }
+  static string Q(string s) { var b = new StringBuilder("\""); foreach (char c in s) { if (c == '"' || c == '\\') b.Append('\\').Append(c); else if (c < 32 || c > 126) b.AppendFormat("\\u{0:x4}", (int)c); else b.Append(c); } return b.Append('"').ToString(); }
+  static string J(object v) {
+    if (v == null) return "null"; if (v is string) return Q((string)v); if (v is bool) return (bool)v ? "true" : "false";
+    if (v is double) { double d = (double)v; return double.IsNaN(d) ? "\"nan\"" : double.IsInfinity(d) ? (d > 0 ? "\"inf\"" : "\"-inf\"") : d.ToString("R", CultureInfo.InvariantCulture); }
+    if (v is float) return J((double)(float)v);
+    if (v is Array && ((Array)v).Rank == 2) { var m = (Array)v; var rows = new List<string>(); for (int i = m.GetLowerBound(0); i <= m.GetUpperBound(0); i++) { var c = new List<string>(); for (int k = m.GetLowerBound(1); k <= m.GetUpperBound(1); k++) c.Add(J(m.GetValue(i, k))); rows.Add("[" + string.Join(",", c) + "]"); } return "[" + string.Join(",", rows) + "]"; }
+    if (v is Array) { var l = new List<string>(); foreach (object x in (Array)v) l.Add(J(x)); return "[" + string.Join(",", l) + "]"; }
+    return Convert.ToString(v, CultureInfo.InvariantCulture); }
+  public static string Run(string dir, Dictionary<string, string[]> want, int timeout, bool loadOnly) {
+    object lv = Activator.CreateInstance(Type.GetTypeFromProgID("LabVIEW.Application")); var all = new List<string>();
+    foreach (var kv in want) {
+      string body; object vi = null;
+      try {
+        vi = Do(lv, "GetVIReference", BindingFlags.InvokeMethod, Path.Combine(dir, kv.Key + ".vi"), "", false, 0);
+        int st = Convert.ToInt32(Do(vi, "ExecState", BindingFlags.GetProperty));
+        if (st == 0) body = "\"state\":\"broken\"";
+        else if (loadOnly) body = "\"state\":\"executable\"";
+        else {
+          Do(vi, "Run", BindingFlags.InvokeMethod, true); int t0 = Environment.TickCount; bool late = false;
+          while (Convert.ToInt32(Do(vi, "ExecState", BindingFlags.GetProperty)) > 1) { if (Environment.TickCount - t0 > timeout) { Do(vi, "Abort", BindingFlags.InvokeMethod); late = true; break; } Thread.Sleep(2); }
+          var l = new List<string>();
+          foreach (string o in kv.Value) { string x; try { x = J(Do(vi, "GetControlValue", BindingFlags.InvokeMethod, o)); } catch (Exception e) { x = "{\"error\":" + Q(e.Message) + "}"; } l.Add(Q(o) + ":" + x); }
+          body = "\"state\":" + (late ? "\"timeout\"" : "\"ran\"") + ",\"outputs\":{" + string.Join(",", l) + "}";
+        }
+      } catch (Exception e) { body = "\"state\":\"error\",\"message\":" + Q(e.Message); }
+      if (vi != null) Marshal.FinalReleaseComObject(vi);
+      all.Add(Q(kv.Key) + ":{" + body + "}");
+      File.WriteAllText(Path.Combine(dir, "last.txt"), kv.Key);
+      if (System.Diagnostics.Process.GetProcessesByName("LabVIEW").Length == 0) { all.Add("\"_died\":{\"state\":\"LabVIEW gone after " + kv.Key + "\"}"); break; }
+    }
+    return "{" + string.Join(",\n", all) + "}"; } }
+'@
+$Dir = (Resolve-Path $Dir).Path
+$exp = if (-not $LoadOnly) { Get-Content "$Dir\expected.json" -Raw | ConvertFrom-Json }
+$ok = (Get-Content "$Dir\composed.json" -Raw | ConvertFrom-Json).ok
+$want = New-Object 'System.Collections.Generic.Dictionary[string,string[]]'
+foreach ($n in $ok) { $o = @(); if (-not $LoadOnly) { $o = @($exp.$n.outputs.PSObject.Properties.Name) }; $want[$n] = [string[]]$o }
+$sw = [Diagnostics.Stopwatch]::StartNew()
+[IO.File]::WriteAllText("$Dir\actual.json", [Oracle]::Run($Dir, $want, $TimeoutMs, [bool]$LoadOnly))
+"ran $($want.Count) programs in $([int]$sw.Elapsed.TotalSeconds) s"
