@@ -5372,3 +5372,6 @@ compose again.
 - **An error case whose Default is frame 0** read as `selector=""` there: LabVIEW never writes `SelectDefaultCase` 00, and
   the rule "absent means frame 0" left error clusters out. Single codes without a `No Error` frame are recognised as
   codes, too. NI's Simple TCP client and server came out broken by it.
+- **A library member whose `.lvlib` lies in a subfolder** was written as a loose VI, silently but for a NOTE, and its
+  callers lost it (`SubVI is missing`). It stays a member where an item of the library names this very file; LabVIEW
+  counts an item's URL from the library FILE, so `../X.vi` lies beside it.
