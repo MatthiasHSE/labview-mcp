@@ -5415,3 +5415,8 @@ compose again.
   cluster. The selector table holds the codes as they are - a code, a closed range, an open end - beside `No Error`,
   read off three of NI's examples. Run in LabVIEW with 13 codes, both ends of every range, and a code without
   `status`, which takes `No Error`. A frame for every error (`Error`) beside such frames is refused: write `Default`.
+- **`Index Array` on an array of three or more dimensions** was refused. The terminals run as on a 2D array; the index
+  flags are `0x200000` for the first dimension, `0x400000` for the last, neither between. Cell, line, column, depth and
+  page of a 3D and two cuts of a 4D array ran right. Two silent errors went with it: `index (col)` written before
+  `index (row)` read the transposed cell, and an index declared other than it is wired ran with another value - LabVIEW
+  enables an index by its WIRE, a group with none wired repeats the group before it. The second is refused by name.
