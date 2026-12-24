@@ -40,6 +40,9 @@ writes the `.lvclass` files with no LabVIEW and no project (spec `k_s<seed>.json
 LabVIEW keeps every class it loaded: never run a directory twice, and run the edit route on a set whose original was not run.
 Not modelled there: object fields, interfaces, private scope, class property nodes, To More Generic Class.
 
+OPEN (2026-12-24): some class programs end LabVIEW 2026 on LOADING, before anything runs (seed 165040, nodes 8).
+Every construct of it alone, and every member called alone, loads and runs.
+
 Not modelled: DQMH, network streams, timed loops, XNodes, NaN to integer.
 The topic files model queues, notifiers, events, references, typedefs, disable, in-place and map/set
 structures, waveforms, variants, complex and extended numbers; each names its own gaps: Build Set, waveform In Place pairs and compound disable conditions among them.
