@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## An event data field inside a cluster (2026-12-24)
+
+- **An Event Data Node reading a field INSIDE a payload's cluster** was read as the bare field name and refused as "no
+  field". It is written by its path now, `Settings.Signal Type`, as on Unbundle By Name; a bare name still composes
+  where only one field has it.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
