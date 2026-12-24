@@ -5327,3 +5327,7 @@ compose again.
   and in a chart also in its history buffer (`histTD`); a clean part of the same kind is retyped in those places.
   Ten types loaded and ran in LabVIEW, two charts through 2000 updates (the buffer holds 1024). A type the graph
   cannot show (a string array) still comes out plain, as before.
+- **`LabVIEW Object` as a constant** (a queue of objects) was refused. It has no `.lvclass` and no link record; its
+  value is five zero bytes. Its object also needs `objFlags` bit `0x200000`, on the panel as well: the front-panel
+  case composed since the entry above, but LabVIEW loaded that VI BROKEN until the bit was set. Constant, control
+  and indicator run now. A class that IS named but not found near the VI is now reported as that.
