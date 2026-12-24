@@ -2765,12 +2765,81 @@ def split_items(s):
         i = j + 1
 
 
-def parse_literal(s):
+class Leaf(str):
+    """A literal item at a SCALAR position of its type: still escaped, and never a list."""
+
+
+def _shape(tree):
+    """The nesting a type's literal has: a list of shapes (a cluster), ("arr", shape), or None."""
+    if tree is None:
+        return None
+    tree = typedef_inner(tree)
+    if tree.get("Type") == "Cluster":
+        return [_shape(f) for f in fields(tree)]
+    if tree.get("Type") == "Array":
+        inner = _shape(elem_of(tree))
+        for _ in tree.findall("Dimension"):
+            inner = ("arr", inner)
+        return inner
+    return None
+
+
+def _typed_item(s, i, shape):
+    """(value, end) of the item starting at s[i], or ValueError. A bracket is structure only
+    where the TYPE has a list: in a string, `[x`, `{` and `}` are text - NI's exporter escapes
+    `,` and `]` and leaves those raw (vi2aixml.escape_value)."""
+    k = i
+    while k < len(s) and s[k] == " ":
+        k += 1
+    if shape is not None and k < len(s) and s[k] == "[":
+        items, k = [], k + 1
+        if s.startswith("]", k):
+            k += 1
+        else:
+            while True:
+                if isinstance(shape, list) and len(items) >= len(shape):
+                    raise ValueError
+                item, k = _typed_item(s, k, shape[len(items)] if isinstance(shape, list) else shape[1])
+                items.append(item)
+                if s.startswith(",", k):
+                    k += 1
+                    continue
+                if s.startswith("]", k):
+                    k += 1
+                    break
+                raise ValueError
+        while k < len(s) and s[k] == " ":
+            k += 1
+        return items, k
+    close = _quote_end(s, k, True) if s.startswith('"', k) else None
+    if close is not None:
+        a = close + 1
+        while a < len(s) and s[a] == " ":
+            a += 1
+        return Verbatim(s[k + 1:close]), a
+    j = i
+    while j < len(s) and s[j] not in ",]":
+        j += 1
+    return Leaf(s[i:j]), j
+
+
+def parse_literal(s, tree=None):
     """An AIXML compound value - '[7,true]', '[1,2,3]', '[[1,2],[3,4]]', '[false,0,]' - into
     nested lists of still-escaped scalar strings. Commas inside a string arrive as \\2C, or the
     item is written in double quotes and taken verbatim (`["a,b",c]` is two strings)."""
-    if isinstance(s, Verbatim):
+    if isinstance(s, (Verbatim, Leaf)):
         return s
+    # by the TYPE first: split by brackets alone, `["{","}"]` was ONE string `{,}` and an element
+    # starting with `[` was refused (2026-12-24). A literal the type does not explain - a `]`
+    # written raw inside a string - is split by its brackets as before
+    shape = _shape(tree)
+    if shape is not None and (s or "").strip().startswith("["):
+        try:
+            value, end = _typed_item(s.strip(), 0, shape)
+            if end == len(s.strip()):
+                return value
+        except ValueError:
+            pass
     # a SCALAR keeps its spaces - `[ Close? ,1]` composed "Close?" until 2026-11-29 while the run
     # tool (ComValues.Literal) kept " Close? "; numbers, booleans and enums strip for themselves
     if not (s or "").strip().startswith("["):
@@ -2804,7 +2873,7 @@ def _flat(tree, value):
         raise Unsupported("a %s value with entries is not composable yet - leave it empty and "
                           "fill it on the diagram (Insert Into Map, Insert Into Set)" % t.lower())
     if t == "Cluster":
-        vals = parse_literal(value) if isinstance(value, str) else value
+        vals = parse_literal(value, tree) if isinstance(value, str) else value
         if not isinstance(vals, list):
             if vals.strip() not in ("", "0"):   # `0`: the reader's default for a cluster until 2026-10
                 raise _bad_literal(tree, value, "a cluster is written [field,field,...]")
@@ -2814,7 +2883,7 @@ def _flat(tree, value):
             raise _bad_literal(tree, value, "%d items for %d fields" % (len(vals), len(fs)))
         return "".join(_flat(f, vals[i] if i < len(vals) else "") for i, f in enumerate(fs))
     if t == "Array":
-        vals = parse_literal(value) if isinstance(value, str) else value
+        vals = parse_literal(value, tree) if isinstance(value, str) else value
         if not isinstance(vals, list):
             if vals.strip() not in ("", "0"):   # `0`: as for a cluster, the reader's old default
                 raise _bad_literal(tree, value, "an array is written [item,item,...]")
@@ -5058,7 +5127,7 @@ class Composer:
         self.used_uids.discard(old)
         dco.find("ConstValue").text = const_value(tree, el.get("value"))
         if ddo.get("class") == "stdClust":
-            vals = parse_literal(el.get("value"))
+            vals = parse_literal(el.get("value"), tree)
             self._fit_cluster(ddo, name, tree, vals if isinstance(vals, list) else [])
             if (aixml_type or "").replace(" ", "") == self.ERROR_CLUSTER_TYPE:
                 self._error_constant_look(ddo)
@@ -5075,7 +5144,7 @@ class Composer:
         diag.placed.append((ddo, el))
         count = None
         if ddo.get("class") == "indArr" and (aixml_type or "").replace(" ", "").startswith("array{"):
-            vals = parse_literal(el.get("value") or "[]")
+            vals = parse_literal(el.get("value") or "[]", tree)
             count = len(vals) if isinstance(vals, list) else 0
         self.tidy_consts.append((ddo, count, label_shown(el)))
         for _, net in pairs(el.get("outputs")):
@@ -8167,6 +8236,34 @@ class Composer:
         del el.attrib["dimensions"]
         return el
 
+    def _grow_scan_args(self, node, tl, by_key, count):
+        """Scan From String's arguments 2..count, each a copy of the template's first: the input
+        term carries the dco and lists both terminals, the output term refers to it. Each one row
+        lower, the node as much taller."""
+        first_in, first_out = by_key["default value 1"], by_key["output 1"]
+        dl = node.find("dcoList")
+        top, left, bottom, right = lvheap.parse_bounds(first_in.find("dco/termBounds").text)
+        pitch = bottom - top
+        after = first_out
+        for k in range(2, count + 1):
+            pair = ET.Element("pair")
+            pair.extend([copy.deepcopy(first_in), copy.deepcopy(first_out)])
+            lvheap.renumber(pair, self.alloc)
+            t_in, t_out = list(pair)
+            t_in.set("aixml", "default value %d" % k)
+            t_out.set("aixml", "output %d" % k)
+            dco = t_in.find("dco")
+            dco.find("termBounds").text = lvheap.fmt_bounds((top + (k - 1) * pitch, left, bottom + (k - 1) * pitch, right))
+            at = list(tl).index(after)
+            tl.insert(at + 1, t_in)
+            tl.insert(at + 2, t_out)
+            after = t_out
+            ET.SubElement(dl, "SL__arrayElement", {"uid": dco.get("uid")})
+            by_key["default value %d" % k], by_key["output %d" % k] = t_in, t_out
+        dl.set("elements", str(len(dl)))
+        b = lvheap.parse_bounds(node.find("bounds").text)
+        node.find("bounds").text = lvheap.fmt_bounds((b[0], b[1], b[2] + (count - 1) * pitch, b[3]))
+
     def add_template_node(self, el):
         """A node rebuilt from a harvested template whose terminals carry their AIXML names.
         The template must have the element's terminals; a growable node (Merge Errors,
@@ -8199,6 +8296,15 @@ class Composer:
             if len(chunks) > 1:
                 later = {key for c in chunks[1:] for key, _ in c.values()}
                 want_in = [k for k in want_in if k not in later]
+        # Scan From String grows by ARGUMENTS: `default value k` and `output k` are one heap
+        # dco with two terminals, and the harvested template has one. The others are cloned
+        # from it below (a node with two or more outputs was refused until 2026-12-24)
+        args, match_out = 0, want_out
+        if name == "Scan From String":
+            later = {k for k in want_in + want_out if re.match(r"(default value|output) ([2-9]|\d\d+)$", k)}
+            args = max([int(k.rsplit(" ", 1)[1]) for k in later] or [1])
+            want_in = [k for k in want_in if k not in later]
+            match_out = [k for k in want_out if k not in later]
         best = None
         for key, t_in, t_out in self._templates(name):
             if dims_node and el.get("dimensions"):
@@ -8206,7 +8312,7 @@ class Composer:
                 # index (col)); NI's export says how many in `dimensions`
                 if sum(1 for k in t_in if "index" in k) != int(el.get("dimensions")):
                     continue
-            if not set(want_out) <= set(t_out):
+            if not set(match_out) <= set(t_out):
                 continue
             if set(want_in) <= set(t_in):
                 score = len(t_in) - len(want_in)
@@ -8236,6 +8342,8 @@ class Composer:
         by_key = {t.get("aixml"): t for t in tl if t.get("aixml")}
         if len(chunks) > 1:
             self._clone_replace_chunks(node, tl, by_key, chunks)
+        if args > 1:
+            self._grow_scan_args(node, tl, by_key, args)
         # the template's repeated inputs, per kind, before any is cloned or removed: their
         # stacking is re-laid below (_restack_growable)
         grown = {}
@@ -12128,7 +12236,10 @@ class Composer:
                 if kind == "string":
                     if it.get("Type") != "String":
                         raise Unsupported("Case Structure %s: string selectors on a %s wire" % (el.get("uid"), it.get("Type")))
-                    strs = sorted({x[1:-1] for its in items for x in its if x.startswith('"') and ".." not in x},
+                    # a RANGE has its two dots outside the quotes ("a".."c", ..'"c"'); "a..c" and
+                    # ".." are one string each, and were refused as ranges until 2026-12-24
+                    ranged = re.compile(r'(".*")?\.\.(".*")?$').match
+                    strs = sorted({x[1:-1] for its in items for x in its if x.startswith('"') and not ranged(x)},
                                   key=lvheap.value_bytes)
                     strings = strs
                     value = lambda x: strs.index(x[1:-1])
@@ -12174,7 +12285,7 @@ class Composer:
                             a, b = x.split("..", 1)
                             s, st_t = (value(a), 1) if a else (lo, 3)
                             e, et_t = (value(b), 1) if b else (hi, 3)
-                        elif ".." in x:
+                        elif kind == "string" and ranged(x):
                             raise Unsupported("Case Structure %s: string ranges are not composable yet" % el.get("uid"))
                         else:
                             s = e = value(x)

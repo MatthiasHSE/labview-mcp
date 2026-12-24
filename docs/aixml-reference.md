@@ -778,6 +778,8 @@ delimiter is **silent** — the file parses into one column of zeros with no err
 So a library-qualified call target is written `MyLib.lvlib\3AHelper.vi`, and a nested
 property is `Front Panel Window\3ACloseable`.
 
+Inside a string element of an array or cluster, `[`, `{` and `}` are text: the pylabview composer splits a literal by its TYPE, so only a list the type has opens with a bracket (until 2026-12-24 `[{,}]` composed as one string `{,}`, and an element starting with `[` was refused). Write `]` as `\5D` there.
+
 ### Write AIXML with a file tool, never through a shell
 
 A backslash escape is exactly what every shell and most string literals also want to consume.
@@ -1166,6 +1168,8 @@ with `value="[0,0,[],[],[],[0,0,0,0]]"` generated an empty Image Data constant f
 frame. And a terminal whose **name embeds its default value** must be spelled out in full inside
 `inputs`: `Error Cluster From Error Code.vi` takes `error code (0)` and
 `error message (&quot;&quot;)`, quotes included.
+
+A quoted case string may hold two dots (`"a..c"`, `".."`); only dots outside the quotes make a range (refused until 2026-12-24).
 
 #### Case selector label
 
@@ -1865,7 +1869,7 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Swap Values` | `y`, `?(T)`, `x` | `y'`, `x'` |
 | `Cluster To Array` | `cluster` | `array` |
 | `Split 1D Array` | `array`, `index` | `first subarray`, `second subarray` |
-| `Scan From String` | `input string`, `initial scan location`, `error in`, `default value 1`, `format string` (4/5) | `remaining string`, `offset past scan`, `error out`, `output 1` (4/5) |
+| `Scan From String` | `input string`, `initial scan location`, `error in`, `default value 1`, `format string` (4/5) | `remaining string`, `offset past scan`, `error out`, `output 1` (4/5); further arguments are `default value N` / `output N` pairs, any number (refused on pylabview until 2026-12-24) |
 | `Flatten To JSON` | `anything`, `error in (no error)`, `enable LabVIEW extensions? (T)` | `JSON string`, `error out` |
 | `DataSocket Open` | `URL`, `mode`, `ms timeout (10000)`, `error in (no error)` | `connection id`, `error out` |
 | `DataSocket Read` | `connection in`, `type (Variant)`, `ms timeout (10000)`, `error in (no error)`, `wait for updated value (T)` | `status`, `quality`, `timestamp`, `connection out`, `data`, `timed out`, `error out` |
@@ -1960,6 +1964,8 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Multiply Array Elements` | `numeric array` | `product` |
 | `Script Node` | `error in` (1/2) | `2-D Array of Real`, `error out` (1/2) |
 <!-- END generated: node terminals -->
+
+On `Search and Replace String`, `TRUE` on `case sensitive?` IGNORES case and unwired or `FALSE` is case sensitive (run on LabVIEW 2026, 2026-12-24); the name is the one the export uses.
 
 ### `New VI Object` needs `style` or `path` wired (issue #203)
 
