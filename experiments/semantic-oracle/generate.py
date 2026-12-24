@@ -935,6 +935,7 @@ class Program:
         if t == "string": return r.choice(["", "a", "Ab", "x y", "42", "Zebra", "apple", "q_1"])
         if t == "double": return r.choice([0.0, 1.0, -1.0, 0.5, 2.5, -3.5, 1e6, round(r.uniform(-100, 100), 3)])
         if t == "single": return r.choice([0.0, 1.0, 0.5, -2.25, 1024.0])
+        if t not in INTS: raise Skip()      # a topic file's own type (path, time stamp, variant ...): not across a subVI's pane
         bits, sg = INTS[t]
         lo, hi = (-(1 << bits - 1), (1 << bits - 1) - 1) if sg else (0, (1 << bits) - 1)
         return r.choice([0, 1, 2, 3, 5, 7, 9, lo, hi, r.randint(max(lo, -50), min(hi, 50))])

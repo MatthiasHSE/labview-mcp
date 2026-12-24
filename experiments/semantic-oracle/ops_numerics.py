@@ -243,12 +243,15 @@ def flat(t, v, top=True):
 
 
 def sized(t):
-    return t in FMT
+    """A type `flat` knows: another topic's (a path, an enum, a variant) has no model here."""
+    if is_arr(t): return sized(t[1])
+    if is_clu(t): return all(sized(x) for _, x in t[1])
+    return t in FMT or t in ("bool", "string")
 
 
 @op("Flatten To String")
 def flatten(d, name):
-    a, ta = d.pick(lambda t: True)
+    a, ta = d.pick(sized)
     if ta == "string": data = lambda v: v.encode("latin-1")              # a top-level string keeps no length
     else: data = lambda v: flat(ta, v)
     s = put(d, "Flatten To String", [("anything", a)], [("data string", "!string")], lambda v: (data(v),))[0]
