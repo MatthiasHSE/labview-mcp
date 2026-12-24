@@ -40,8 +40,8 @@ class Ctl:
     """A panel object of this session's own: its state in the model."""
     def __init__(self, p, t, name=None, ring=None, xml=None, uid="root", attrs="", ind=None, value=None):
         r = p.r; self.t, self.ring, self.p = t, ring, p; u = p.new(); self.name = name or "%s%d" % (r.choice(["c", "In ", "x_"]), u)
-        self.val = self.dflt = value if value is not None else r.randrange(len(t[1])) if is_enum(t) else r.randrange(len(ring)) if ring else p.value(t)
-        self.vis, self.dis, self.items = True, 0, list(ring or (t[1] if is_enum(t) else []))
+        self.val = self.dflt = value if value is not None else r.randrange(len(t[-1])) if is_enum(t) else r.randrange(len(ring)) if ring else p.value(t)
+        self.vis, self.dis, self.items = True, 0, list(ring or (t[-1] if is_enum(t) else []))
         self.ind = r.random() < .3 if ind is None else ind; self.uid = u; self.term = "%d.v" % u; self.desc = r.choice(["", "", "what it is"])
         if ring: attrs += ' style="Ring" items="%s"' % ",".join(ring)
         if self.desc: attrs += ' description="%s"' % self.desc
@@ -63,7 +63,7 @@ def shown(d, n, t):
 def feed(d, t):
     """A net that may be written to a control of type t, and the coercion."""
     if is_enum(t):
-        n, u = "%d.v" % d.p.new(), d.p.new(); v = d.p.r.randrange(len(t[1]))
+        n, u = "%d.v" % d.p.new(), d.p.new(); v = d.p.r.randrange(len(t[-1]))
         d.xml.append('<Constant _name="k%d" type=%s uid="%d" uid_parent="%s" value="%d" outputs="value:%s"/>' % (u, quoteattr(spell(t)), u, d.uid, v, n))
         d.ops.append(lambda e: e.__setitem__(n, v)); return n, lambda x: x
     try: n, y = d.pick(lambda q: q == t or (t in NUM and q in NUM))
@@ -372,7 +372,7 @@ def cased(b, sel, st, labels, regs_in, body, extra):
     b.xml.append('<Structure _name="Case Structure" selectin="%s" uid="%d" uid_parent="%s">%s</Structure>' % (sel, u, b.uid, "\n".join(xs))); p.used.append("Case Structure")
 
     def run(e):
-        v = e[sel]; v = st[1][v] if is_enum(st) else v
+        v = e[sel]; v = st[-1][v] if is_enum(st) else v
         fr = next((x for x in frames if x[0] and v in x[0]), None) or next(x for x in frames if x[0] is None)
         q = dict(zip(fr[2], [e[n] for n, _ in regs_in])); fr[1].run(q); e.update(zip(on, [q[n] for n in fr[3]]))
     b.ops.append(run); return on
