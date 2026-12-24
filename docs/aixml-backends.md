@@ -5351,3 +5351,5 @@ compose again.
   A LEAD, not tried: arrays of VISA sessions are refused because they "killed LabVIEW on load" (2026-11-08), and
   their part is one of the seven. Their element also lacks the `stdTag` inside its `stdRefNum`, so lifting the
   refusal needs that first, and a load on its own.
+- **A ring without `values` came back with one** (`[0,1,2]`): the composer wrote the sequential list out, where
+  LabVIEW writes none. Same values, but a change on every edit of such a VI.
