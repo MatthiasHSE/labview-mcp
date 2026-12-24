@@ -2271,6 +2271,9 @@ def result_type(name, types, aggregate=False, terminal=None):
     tunnel, Index Array or case the composer built NEXT was typed from it or refused (2026-12-24)."""
     if not types:
         return None
+    if name == "Scan String For Tokens":
+        return None     # its two token lists are arrays, its results are not: an int32 array for `offset past
+                        # token` broke NI's Parse Postfix (RPN) String.vi (2026-12-25)
     if name in NUMBER_TO_STRING or (terminal or "").startswith("offset past "):
         # one string per number, and an `offset past ...` an int32 per string: neither follows the
         # `default` or the `precision` beside it, whose type the donor's happened to share (2026-12-24)
