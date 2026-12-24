@@ -2160,6 +2160,11 @@ def result_type(name, types, aggregate=False, terminal=None):
         return None
     if name in COMPARISONS:
         return type_tree("bool") if aggregate else elementwise_type(types, type_tree("bool"))
+    if name in ("And", "Or", "Exclusive Or", "Not"):
+        # an ERROR CLUSTER on a logic function is its status: Not of one answered the wire a
+        # cluster, and the tunnel or shift register behind it was built as one (2026-12-24)
+        types = [type_tree("bool") if [f.get("Type") for f in fields(typedef_inner(t))] == ["Boolean", "NumInt32", "String"]
+                 and typedef_inner(t).get("Type") == "Cluster" else t for t in types]
     if name in SAME_AS_INPUTS:
         return elementwise_type(types)
     if name in FLOAT_OF_INPUTS:
