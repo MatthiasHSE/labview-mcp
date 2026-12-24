@@ -1521,25 +1521,21 @@ def names_for(cls, n):
 def condition_text(strings, tree):
     """A Conditional Disable frame's condition as text, from its ExpressionInfo's strings and
     (left child hex, right child decimal, operator) elements - the tree aixml2vi's _cond_expr
-    writes. None for one it does not know, and for || and && in ONE condition, which the composer
-    does not write."""
-    joints = set()
-
+    writes. None for one it does not know. && binds tighter than || and each joins from the left,
+    so an operand is put in parentheses where the text would be read as another tree."""
     def text(i):
         left, right, plot = tree[i]
         code = int(plot or "0", 16)
         if int(right or 0) < 0:
-            return strings[code]
-        op = {0xFB: "||", 0xFC: "&&", 0xFD: "==", 0xFE: "!="}[code]
-        if code in (0xFB, 0xFC):
-            joints.add(op)
-        return text(int(left or "0", 16)) + op + text(int(right))
+            return strings[code], 4
+        op, rank = {0xFB: ("||", 1), 0xFC: ("&&", 2), 0xFD: ("==", 3), 0xFE: ("!=", 3)}[code]
+        (a, ra), (b, rb) = text(int(left or "0", 16)), text(int(right))
+        return ("(%s)" % a if ra < rank else a) + op + ("(%s)" % b if rb <= rank else b), rank
 
     try:
-        out = text(0)
+        return text(0)[0]
     except (KeyError, IndexError, ValueError, RecursionError):
         return None
-    return out if len(joints) < 2 else None
 
 
 class _Owners(dict):
