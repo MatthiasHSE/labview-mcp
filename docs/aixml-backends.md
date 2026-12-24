@@ -5300,3 +5300,10 @@ compose again.
   its next value when it has one.
 - **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
   a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
+
+## Constructs refused on the edit route (fixed 2026-12-24)
+
+- **An uninitialized Feedback Node inside a Case, Event or Sequence frame** was refused ("only at the top level or
+  directly in a loop"): 11 of the first 156 refused examples, DQMH's `Obtain Request Events.vi` among them. Its heap
+  form is the top level's. Run in LabVIEW: five iterations through a case on even `i` count 1, 2, 3. One WITH an
+  initializer in a frame is still refused - its border terminal was not measured there.
