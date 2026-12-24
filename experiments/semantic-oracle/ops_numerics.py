@@ -344,7 +344,9 @@ def cplx(d, name):
     scal = "single" if single else "extended" if pres == "complexextended" else "double"
     ht = lambda t: "!array{%s}" % t if isarr else "!" + t
     lv = lambda f, *v: [f(*q) for q in zip(*v)] if isarr else f(*v)
-    sn = lambda z: complex(f32(z.real), f32(z.imag)) if single else z
+    # bound per operation: `single` changes when a double joins, and the earlier ops ran in single
+    rounder = lambda s: (lambda z: complex(f32(z.real), f32(z.imag))) if s else (lambda z: z)
+    sn = rounder(single)
     if isarr:
         a, _ = d.pick(lambda t: t == arr("double") or t == arr("int32"))
         b, _ = d.pick(lambda t: t == arr("double") or t == arr("int32"))
@@ -354,13 +356,13 @@ def cplx(d, name):
     # parts converted to the matching precision first
     tn = {"single": ("To Single Precision Float", "single precision float"), "extended": ("To Extended Precision Float", "extended precision float"),
           "double": ("To Double Precision Float", "double precision float")}[scal]
-    ca = put(d, tn[0], [("number", a)], [(tn[1], ht(scal))], lambda v: (lv(lambda q: f32(q) if single else float(q), v),))[0]
-    cb = put(d, tn[0], [("number", b)], [(tn[1], ht(scal))], lambda v: (lv(lambda q: f32(q) if single else float(q), v),))[0]
+    ca = put(d, tn[0], [("number", a)], [(tn[1], ht(scal))], lambda v, c=f32 if single else float: (lv(c, v),))[0]
+    cb = put(d, tn[0], [("number", b)], [(tn[1], ht(scal))], lambda v, c=f32 if single else float: (lv(c, v),))[0]
     if r.random() < .6:
-        z = put(d, "Re/Im To Complex", [("x", ca), ("y", cb)], [("x + iy", ht(pres))], lambda x, y: (lv(lambda p, q: sn(complex(p, q)), x, y),))[0]
+        z = put(d, "Re/Im To Complex", [("x", ca), ("y", cb)], [("x + iy", ht(pres))], lambda x, y, sn=sn: (lv(lambda p, q: sn(complex(p, q)), x, y),))[0]
     else:
         z = put(d, "Polar To Complex", [("r", ca), ("theta", cb)], [("r * e^(i*theta)", ht(pres))],
-                lambda x, y: (lv(lambda p, q: sn(cfin(p * cmath.exp(1j * q))), x, y),))[0]
+                lambda x, y, sn=sn: (lv(lambda p, q: sn(cfin(p * cmath.exp(1j * q))), x, y),))[0]
     for _ in range(r.randint(0, 3)):
         k = r.choice(["Add", "Multiply", "Subtract", "Divide", "Negate", "Complex Conjugate", "Square", "Increment", "Add Real"])
         if k in ("Add", "Multiply", "Subtract", "Divide"):
@@ -368,16 +370,16 @@ def cplx(d, name):
             y = cst(d, pres, "%r%s%ri" % (c.real, "+" if c.imag >= 0 else "", c.imag), c)
             o = {"Add": "x+y", "Multiply": "x*y", "Subtract": "x-y", "Divide": "x/y"}[k]
             f = {"Add": lambda p, q: p + q, "Multiply": lambda p, q: p * q, "Subtract": lambda p, q: p - q, "Divide": lambda p, q: p / q}[k]
-            z = put(d, k, [("x", z), ("y", y)], [(o, ht(pres))], lambda x, c, f=f: (lv(lambda p: sn(f(p, c)), x),))[0]
+            z = put(d, k, [("x", z), ("y", y)], [(o, ht(pres))], lambda x, c, f=f, sn=sn: (lv(lambda p: sn(f(p, c)), x),))[0]
         elif k == "Add Real":
             s, st = d.pick(lambda t: t in ("double", "int32"))
-            if single and st == "double": pres, single, scal = "complexdouble", False, "double"   # precision: the widest float
-            z = put(d, "Add", [("x", z), ("y", s)], [("x+y", ht(pres))], lambda x, s: (lv(lambda p: sn(p + s), x),))[0]
+            if single and st == "double": pres, single, scal, sn = "complexdouble", False, "double", rounder(False)   # precision: the widest float
+            z = put(d, "Add", [("x", z), ("y", s)], [("x+y", ht(pres))], lambda x, s, sn=sn: (lv(lambda p: sn(p + s), x),))[0]
         else:
             tm, o, f = {"Negate": ("Negate", "-x", lambda p: -p), "Complex Conjugate": ("Complex Conjugate", "x - iy", lambda p: p.conjugate()),
                         "Square": ("Square", "x^2", lambda p: p * p), "Increment": ("Increment", "x+1", lambda p: p + 1)}[k]
             tin = "x + iy" if k == "Complex Conjugate" else "x"
-            z = put(d, tm, [(tin, z)], [(o, ht(pres))], lambda x, f=f: (lv(lambda p: sn(f(p)), x),))[0]
+            z = put(d, tm, [(tin, z)], [(o, ht(pres))], lambda x, f=f, sn=sn: (lv(lambda p: sn(f(p)), x),))[0]
     end = r.choice(["reim", "polar", "abs"])
     out = arr("double") if isarr else "double"
     if end == "reim":
@@ -528,9 +530,7 @@ def a3d(d, name):
     a = put(d, "Initialize Array", [("element", e)] + [("dimension size", x) for x in ns],
             [("initialized array", "!array.3{%s}" % t)], lambda v, p, r, c: ((v, p, r, c),))[0]
     d.node("Array Size", [("array", a)], [("size(s)", arr("int32"))], lambda q: (list(q[1:]),))
-    i = [d.const("int32", d.p.r.randint(0, 2))[0] for _ in range(3)]
-    d.node("Index Array", [("array", a), ("index (page)", i[0]), ("index (row)", i[1]), ("index (col)", i[2])], [("element", t)],
-           lambda q, p, r, c: (q[0] if p < q[1] and r < q[2] and c < q[3] else default(t),))
+    # Index Array of a 3D array is refused by the composer (1D and 2D only): not modelled
 
 
 # --- timestamps ----------------------------------------------------------------------------------
