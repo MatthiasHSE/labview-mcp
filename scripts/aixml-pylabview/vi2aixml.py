@@ -1551,10 +1551,13 @@ class Reader:
             for row in csv.reader((l for l in f if not l.startswith("#")), delimiter="\t"):
                 if row and row[0] != "primResID":
                     self.prim_name[row[0]] = html.unescape(row[1])
-        extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), "primitive-names-extra.tsv")
-        if os.path.exists(extra):
-            for row in aixml2vi._tsv(extra):
-                self.prim_name.setdefault(row[0], aixml2vi.unescape(html.unescape(row[1])))
+        # LabVIEW's own names last, as the composer reads them: Rotate String and Octal String
+        # To Number composed and read back as `?primResID N`, so an edit was refused (2026-12-24)
+        for table in ("primitive-names-extra.tsv", "primitive-names-labview.tsv"):
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), table)
+            if os.path.exists(path):
+                for row in aixml2vi._tsv(path):
+                    self.prim_name.setdefault(row[0], aixml2vi.unescape(html.unescape(row[1])))
         self.out = ET.Element("VI")
         self.term_owner = _Owners()    # heap term uid -> (aixml element, terminal name, is_sink)
         self.notes = []
