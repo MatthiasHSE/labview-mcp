@@ -5021,7 +5021,7 @@ queue that went in, whatever element was wired beside it.
 
 **A conversion of an ENUM answers the plain number.** `To Long Integer` on an enum wire kept the
 donor's int32 array until later that day, and a case behind it was refused as `an integer case on a
-Array wire`. ARITHMETIC directly on an enum is not derived yet: the donor's type stays.
+Array wire`.
 
 **A double may select an integer case.** LabVIEW coerces it to int32, rounding to the nearest even:
 1.5 and 2.5 take `2`, 0.5 takes `0`, 1e12 takes `2147483647`; the selector inside the frame is that
