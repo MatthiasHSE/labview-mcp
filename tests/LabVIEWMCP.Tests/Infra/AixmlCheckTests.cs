@@ -895,20 +895,43 @@ public sealed class AixmlCheckTests
             """, AixmlCheck.PanePolicy.NewVi), f => f.Code == AixmlCheck.ErrorInNotRequired);
 
     [Fact]
-    public void ANewVisFlagsAreREPAIRED_errorInToRequired_outputToRecommended()
+    public void ANewVisFlagsAreREPAIRED_omittedErrorInToRequired_outputToRecommended()
     {
-        var fixedUp = AixmlCheck.Fix(FlagsPresentButWrong, AixmlCheck.PanePolicy.NewVi);
+        var fixedUp = AixmlCheck.Fix(FlagsPresentButWrong.Replace(
+            "conIdx=\"11\" connection=\"optional\"", "conIdx=\"11\""), AixmlCheck.PanePolicy.NewVi);
 
         Assert.Single(fixedUp.Repairs, r => r.Code == "outputTerminalIsRequired");
         Assert.Single(fixedUp.Repairs, r => r.Code == AixmlCheck.ErrorInNotRequired);
 
-        Assert.DoesNotContain("connection=\"optional\"", fixedUp.Xml, StringComparison.Ordinal);
-        Assert.Matches("_name=\"error in\" conIdx=\"11\" connection=\"required\"", fixedUp.Xml);
+        Assert.Matches("_name=\"error in\"[^>]* connection=\"required\"", fixedUp.Xml);
         Assert.Matches("_name=\"error out\" conIdx=\"15\" connection=\"recommended\"", fixedUp.Xml);
 
         // Repaired means gone from what is left, or the caller sees the same fault twice.
         Assert.DoesNotContain(fixedUp.Remaining, f => f.Code == "outputTerminalIsRequired");
         Assert.DoesNotContain(fixedUp.Remaining, f => f.Code == AixmlCheck.ErrorInNotRequired);
+    }
+
+    /// <summary>
+    /// A flag the author WROTE on the error input is kept, whatever the input is called: reported,
+    /// never changed, and never a reason to refuse the VI (issue #294).
+    /// </summary>
+    [Theory]
+    [InlineData("error in", "recommended")]
+    [InlineData("error in", "optional")]
+    [InlineData("Error In", "recommended")]
+    public void AStatedConnectionOnTheErrorInputIsKept(string label, string connection)
+    {
+        var fixedUp = AixmlCheck.Fix($"""
+            <VI _name="Error Only.vi" description="Passes the error on.">
+              <Control _name="{label}" type="cluster{"{"}bool.status,int32.code,string.source{"}"}" uid="5000" uid_parent="root" value="[false,0,]" conIdx="8" connection="{connection}" outputs="value:5000.value"/>
+              <Indicator _name="error out" type="cluster{"{"}bool.status,int32.code,string.source{"}"}" uid="5030" uid_parent="root" value="[false,0,]" conIdx="0" connection="recommended" inputs="value:5000.value"/>
+            </VI>
+            """, AixmlCheck.PanePolicy.NewVi);
+
+        Assert.Contains($"connection=\"{connection}\" outputs=", fixedUp.Xml, StringComparison.Ordinal);
+        Assert.Empty(fixedUp.Repairs);
+        Assert.DoesNotContain(fixedUp.Remaining, f => f.Severity == AixmlCheck.Severity.Error);
+        Assert.Single(fixedUp.Remaining, f => f.Code == AixmlCheck.ErrorInNotRequired);
     }
 
     private const string NoErrorInNothingRequired = """

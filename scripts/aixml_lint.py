@@ -621,7 +621,7 @@ def check_required_input(elements: list[_El]) -> list[Finding]:
     `noRequiredInput`. An ERROR because only the author knows which input is the most important,
     so nothing repairs it; an input with no `connection` counts as required, as LabVIEW reads it."""
     inputs = [e for e in elements if e.tag == "Control" and e.el.get("conIdx") is not None]
-    if not inputs or any(e.name == "error in" for e in inputs):
+    if not inputs or any((e.name or "").lower() == "error in" for e in inputs):
         return []
     if any(e.el.get("connection") in (None, "required") for e in inputs):
         return []
@@ -678,7 +678,7 @@ def check_terminal_flags(elements: list[_El], new_vi: bool = False) -> list[Find
         if (
             new_vi
             and e.tag == "Control"
-            and e.name == "error in"
+            and (e.name or "").lower() == "error in"
             and e.el.get("conIdx") is not None
             and e.el.get("connection") not in (None, "required")
         ):
@@ -691,7 +691,7 @@ def check_terminal_flags(elements: list[_El], new_vi: bool = False) -> list[Find
                     e.path,
                     'error in carries connection="%s"; a VI generated completely new makes it '
                     '"required", so no caller can drop the VI on a diagram and forget it. '
-                    "lvai_check_aixml fix: true sets it." % e.el.get("connection"),
+                    "A written flag is kept (issue #294)." % e.el.get("connection"),
                 )
             )
             continue

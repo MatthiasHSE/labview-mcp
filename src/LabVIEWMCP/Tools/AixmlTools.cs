@@ -214,8 +214,8 @@ internal sealed class AixmlTools
         `fix` writes a missing value literal for a Control/Indicator but NEVER for a Constant (the
         literal is data), never repairs a timestamp, and writes a missing net only where the document
         decides it (empty net if nothing reads it, the net if exactly one thing does).
-        newVi (default): `error in` must be connection="required" (`errorInNotRequired`, repaired by
-        fix); without `error in` the most important input must be required (`noRequiredInput`, never
+        newVi (default): `error in` should be connection="required": fix writes it where none is
+        given, a written flag is kept (`errorInNotRequired`, a warning); without `error in` the most important input must be required (`noRequiredInput`, never
         repaired). Pass newVi: false for a VI that ALREADY EXISTS - then no pane flag is checked or
         repaired.
         """)]

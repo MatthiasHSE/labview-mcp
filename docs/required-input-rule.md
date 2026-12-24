@@ -13,11 +13,17 @@ An existing VI's flag changes only when the user asks for exactly that (2026-12-
 with `pylv_apply` `{"op":"connection"}`, never as part of another edit and never to retrofit this
 rule - `docs/connector-pane-repair.md`, "Required / recommended / optional, changed in place".
 
+**A `connection=` that is WRITTEN on the error input is kept (issue #294, 2026-12-24).** The rule fills
+in what is missing: no `connection` becomes `required`. `recommended` or `optional` on `error in` (or
+`Error In`) stays, with the warning `errorInNotRequired`, and does not refuse the VI. Until then a
+written `recommended` was overruled, `Error In` was refused with `noRequiredInput`, and only
+`measureDiagram: false` got round it - which also skips the check and the layout.
+
 ## Where it is enforced
 
 | | new VI | existing VI |
 |---|---|---|
-| `lvai_check_aixml` | `newVi: true` (default): `errorInNotRequired` (warning, repaired by `fix`), `noRequiredInput` (error, never repaired) | `newVi: false`: nothing about `error in`, `fix` touches no flag |
+| `lvai_check_aixml` | `newVi: true` (default): `errorInNotRequired` (a warning for a written flag, which is kept; an omitted one is set to `required` by `fix`), `noRequiredInput` (error, never repaired) | `newVi: false`: nothing about `error in`, `fix` touches no flag |
 | `lvai_generate_vi` | target file does not exist AND the diagram is measured (a deliverable) | target file exists: no flag touched, output repairs included |
 | `scripts/aixml_lint.py` | `--new-vi`: `conn-error-in-not-required`, `no-required-input` | without the flag |
 | helpers, carriers, class methods | not ruled - the author's flags stand (`PanePolicy.Authored`) | |
@@ -29,7 +35,7 @@ deliverable.
 
 **Probe, `C:\temp\RequiredInputProbe`, four arms over stdio:**
 
-- A new VI whose `error in` was `recommended` came out `required` (repaired).
+- A new VI whose `error in` was `recommended` came out `required` (repaired - no longer, see above).
 - Regenerating the same document onto that now existing path left the flags as they were.
 - A new VI with no `error in` and no required input was refused with `noRequiredInput`, and no
   file was written.

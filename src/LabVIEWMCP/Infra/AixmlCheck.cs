@@ -1043,14 +1043,14 @@ internal static class AixmlCheck
                     + "at the CALL SITE, so every caller that leaves it unwired is Error 1003 "
                     + "while this VI compiles, runs and exports perfectly. Write "
                     + "\"recommended\".", uid));
-            else if (policy == PanePolicy.NewVi && kind == "Control" && IsHouseErrorIn(name)
+            else if (policy == PanePolicy.NewVi && kind == "Control" && IsErrorInput(element)
                      && !IsRequired(connection))
                 findings.Add(new Finding(Severity.Warning, ErrorInNotRequired,
-                    $"`error in` is connection=\"{connection}\"; a VI generated completely new has "
-                    + "it REQUIRED (the user's rule of 2026-10-31), so every caller has to put it "
-                    + "into the error chain - no VI is dropped on a diagram and forgotten. "
-                    + "`fix: true` sets it. A VI that already exists keeps its flags: check it "
-                    + "with newVi: false.", uid));
+                    $"\"{name}\" is connection=\"{connection}\" and stays so: a flag that is written is "
+                    + "kept. The house rule for a VI generated completely new is \"required\" (the user's, "
+                    + "2026-10-31), so every caller has to put it into the error chain - no VI is dropped "
+                    + "on a diagram and forgotten. Omit `connection` or write \"required\" for that. A VI "
+                    + "that already exists: check it with newVi: false.", uid));
         }
     }
 
@@ -1059,7 +1059,8 @@ internal static class AixmlCheck
 
     /// <summary>
     /// A NEW VI with inputs on its pane and none of them required. Only where there is no house
-    /// `error in` - that one IS the default and is repaired to required. Without it the choice is
+    /// `error in` - that one IS the default, and required unless its `connection` says otherwise
+    /// (issue #294: an error input of any label that states its flag is the author's choice). Without it the choice is
     /// the author's (the most important input), so this is an ERROR that is never repaired: an
     /// input picked by position would be a guess. A VI with no input on its pane has nothing to
     /// require. An input with NO `connection` counts as required, because LabVIEW reads it so.
@@ -1071,7 +1072,7 @@ internal static class AixmlCheck
             .Where(e => (string?)e.Attribute("conIdx") is { Length: > 0 })
             .ToList();
         if (inputs.Count == 0) return;
-        if (inputs.Any(e => IsHouseErrorIn(e.Attribute("_name")?.Value ?? ""))) return;
+        if (inputs.Any(IsErrorInput)) return;
         if (inputs.Any(e => (string?)e.Attribute("connection") is not { Length: > 0 } c || IsRequired(c)))
             return;
         findings.Add(new Finding(Severity.Error, NoRequiredInput,
@@ -1091,6 +1092,17 @@ internal static class AixmlCheck
     private static bool IsHouseErrorIn(string name) =>
         string.Equals(name, "error in", StringComparison.Ordinal);
 
+
+    /// <summary>The VI's error input: the house label, or an error cluster labelled
+    /// the same in another case (<c>Error In</c>, issue #294).</summary>
+    private static bool IsErrorInput(XElement control)
+    {
+        var name = (string?)control.Attribute("_name") ?? "";
+        return IsHouseErrorIn(name)
+            || name.Equals("error in", StringComparison.OrdinalIgnoreCase)
+               && ((string?)control.Attribute("type") ?? "").Replace(" ", "")
+                  .StartsWith("cluster{bool.status,int32.code,string.source}", StringComparison.Ordinal);
+    }
 
     private static bool IsRequired(string connection) =>
         string.Equals(connection, "required", StringComparison.OrdinalIgnoreCase);
@@ -2081,8 +2093,9 @@ internal static class AixmlCheck
                 + "it unwired.", (string?)indicator.Attribute("uid")));
         }
 
-        // A NEW VI's `error in` IS `required`, AND THIS IS REPAIRABLE FOR THE SAME REASON THE OUTPUT
-        // CASE IS: the rule already decides it, so there is no author intent to guess at. Narrow on
+        // A NEW VI's `error in` WITH NO `connection` IS `required`: the rule decides it, and LabVIEW
+        // reads the omission so. One that STATES a flag keeps it (issue #294) - until 2026-12-24 a
+        // written `recommended` was overruled here, and the author had no way to get it. Narrow on
         // purpose - only a Control labelled exactly `error in`, a terminal WE named; a callee's
         // `error in (no error)` is not ours. The user's rule of 2026-10-31, which REPLACED the one
         // this repair enforced before (`recommended`, 2026-09-16): a required error input makes
@@ -2093,13 +2106,11 @@ internal static class AixmlCheck
                      .Where(e => e.Name.LocalName == "Control")
                      .Where(e => (string?)e.Attribute("conIdx") is { Length: > 0 })
                      .Where(e => IsHouseErrorIn(e.Attribute("_name")?.Value ?? ""))
-                     .Where(e => (string?)e.Attribute("connection") is not { Length: > 0 } c
-                                 || !IsRequired(c)))
+                     .Where(e => (string?)e.Attribute("connection") is not { Length: > 0 }))
         {
-            var was = (string?)control.Attribute("connection") ?? "(none)";
             control.SetAttributeValue("connection", "required");
             repairs.Add(new Repair(ErrorInNotRequired,
-                $"`error in` was connection=\"{was}\"; set to \"required\" - a VI generated completely "
+                "`error in` had no connection; set to \"required\" - a VI generated completely "
                 + "new makes its error input required, so every caller has to put it into the error "
                 + "chain (the user's rule of 2026-10-31).",
                 (string?)control.Attribute("uid")));

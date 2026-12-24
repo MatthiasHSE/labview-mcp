@@ -586,7 +586,7 @@ If you are building from scratch, read `lvai_aixml_reference` for the element gr
   flow (or a constant in front of it, where that is the logical implementation). With no
   `error in` (a supplied panel without one), mark the MOST IMPORTANT input `required` - you choose
   which; `lvai_check_aixml` / `lvai_generate_vi` refuse a new VI with inputs and none required
-  (`noRequiredInput`) and repair a non-required `error in` (`errorInNotRequired`). Outputs stay
+  (`noRequiredInput`) and warn about a non-required `error in` (`errorInNotRequired`). Outputs stay
   `recommended`. **This holds ONLY for a VI generated completely new** - `lvai_generate_vi` decides
   it by whether the target file already exists - and its CALLERS you build must then wire
   `error in`, which validation enforces.
