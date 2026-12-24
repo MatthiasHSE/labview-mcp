@@ -5012,6 +5012,11 @@ int32. It was refused as `an integer case on a NumFloat64 wire`. **The caseSel T
 typed int32**: with the double on it and a range among the frames (`1..3`, `8..`) LabVIEW dies on
 load - `Fatal insanities(0x00020000)`, DAbort 0x1A7102DF, `fpsane.cpp(560)`.
 
+## The parts of a complex waveform (2026-12-24)
+
+- **Complex To Re/Im and To Polar of a waveform** answer waveforms of doubles; typing them from their input as a plain
+  number stopped the composer with `KeyError: 'MeasureData'`.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
