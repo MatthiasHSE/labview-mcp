@@ -4976,6 +4976,11 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   the composer named it by its payload, `Calibrate DAQ Argument`, or `#5` where that is a typedef: "no registration
   carries the user event". Field and datatype label are found through tunnels too, also for Create User Event.
 
+## Register a user event under the name its Event Structure uses (2026-12-24)
+
+- **A user event a SubVI hands out** is registered under that terminal's name where the Event Structure names it so
+  (`Logging Event`, whose payload is called LogRecord), also when the registration goes straight to the dynamic terminal.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
