@@ -419,7 +419,7 @@ public sealed class ComposerEditRouteTests
             </VI>
             """);
         var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
-            [xml, tree.PathOf("Probe.vi"), "--labview-root", root, "--keep", tree.PathOf("stamped")], 300, default);
+            [xml, tree.PathOf("Probe.vi"), "--labview-root", root, "--keep", tree.PathOf("bundle")], 300, default);
         Assert.True(run.ExitCode == 0, run.StdErr);
         var node = XDocument.Load(tree.PathOf("bundle/Probe_BDHb.xml")).Descendants().Single(e => e.Attribute("class")?.Value == "dynIUse");
         Assert.Equal(0x80, (int)node.Element("objFlags")! & 0x80);
