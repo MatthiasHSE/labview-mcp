@@ -428,7 +428,7 @@ def scan(d, name):
             v = r.randint(0, 999) if k == "uint32" else r.randint(-999, 999); s, spec, t = str(v), "%d", k
         sep = r.choice([" ", " "] + ([] if k == "string" else [";", "|", ", ", " : "])) if i < len(kinds) - 1 else ""
         text += s + sep; specs += spec + sep; vals.append(v); types.append(t)
-    bad = r.random() < .2
+    bad = r.random() < .2 and not (kinds[0] == "string" and not lead)      # a leading %s reads the # too (s199155)
     rest = r.choice(["", "", " tail", " 9 9", "\r\nnext"])
     text += rest
     fmt = "%.;" + lead + specs

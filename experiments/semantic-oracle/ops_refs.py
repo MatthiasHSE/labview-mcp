@@ -46,6 +46,7 @@ class Ctl:
         self.val = self.dflt = value if value is not None else r.randrange(len(t[-1])) if is_enum(t) else r.randrange(len(ring)) if ring else p.value(t)
         self.vis, self.dis, self.items = True, 0, list(ring or (t[-1] if is_enum(t) else []))
         self.ind = r.random() < .3 if ind is None else ind; self.uid = u; self.term = "%d.v" % u; self.desc = r.choice(["", "", "what it is"])
+        if spell(t) == "cluster{bool.status,int32.code,string.source}": self.desc = "what it is"   # without one it keeps the palette's own text (s199114)
         if ring: attrs += ' style="Ring" items="%s"' % ",".join(ring)
         if t[0] == "obj": attrs += p.decor(t, self.val)     # its class
         if self.desc: attrs += ' description="%s"' % self.desc
