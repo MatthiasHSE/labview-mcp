@@ -4970,6 +4970,11 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Give an error cluster no description the original does not have (2026-12-25)
+
+- **An error cluster with no description says `description=""`** (2026-12-25), and the composer then takes off the text its palette
+  part brings (NI's Trivial One Page Web Server.vi). Without the attribute the palette's text stays, as before.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
