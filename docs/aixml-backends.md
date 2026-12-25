@@ -4987,6 +4987,12 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   (`lvai_generate_vi` finds a constant by its label), one with no label, an array typedef, a typedef inside a plain
   cluster, a file that is not there, inside an `.llb` container FILE (none in the examples) or not named `.ctl`.
 
+## Tell the caller which typedefs an export did not carry (2026-12-24)
+
+- **`typedefNotCarried`** in the answer of `lvai_convert_vi_to_aixml` (and per row of `lvai_convert_vis_to_aixml`) lists the
+  typedef instances the export does not name, with `typedefNote` saying what to do; until then they stood only in a comment
+  of the file. Absent when there is none. NI's own exports served from the cache carry no such comment.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
