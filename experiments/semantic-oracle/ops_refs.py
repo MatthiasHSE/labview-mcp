@@ -28,6 +28,9 @@ DISABLED = enum("Enabled", "Disabled", "Disabled and Grayed Out")
 WORDS = ["Idle", "Init", "Run", "Fault", "Exit", "Load", "Cool"]
 
 
+no_obj = lambda t: "'obj'" not in repr(t)     # an object's control has no reference to compose, and a constant holding one names its class in a trailer only
+
+
 def cls(t, ring=False):
     if ring: return "LV.Ring"
     if is_enum(t): return "LV.Enum"
@@ -43,7 +46,9 @@ class Ctl:
         self.val = self.dflt = value if value is not None else r.randrange(len(t[-1])) if is_enum(t) else r.randrange(len(ring)) if ring else p.value(t)
         self.vis, self.dis, self.items = True, 0, list(ring or (t[-1] if is_enum(t) else []))
         self.ind = r.random() < .3 if ind is None else ind; self.uid = u; self.term = "%d.v" % u; self.desc = r.choice(["", "", "what it is"])
+        if spell(t) == "cluster{bool.status,int32.code,string.source}": self.desc = "what it is"   # without one it keeps the palette's own text (s199114)
         if ring: attrs += ' style="Ring" items="%s"' % ",".join(ring)
+        if t[0] == "obj": attrs += p.decor(t, self.val)     # its class
         if self.desc: attrs += ' description="%s"' % self.desc
         self.rest = 'type=%s uid="%d"' % (quoteattr(spell(t)), u), 'value=%s%s' % (quoteattr(lit(t, self.val)), attrs)
         if xml is not None: self.place(xml, uid)
@@ -184,7 +189,7 @@ def ctype(d, wide=True):
     r = d.p.r; k = r.random()
     if k < .15: return etype(r), None
     if k < .25: return "uint16", r.sample(WORDS, r.randint(2, 5))
-    return d.pick(lambda q: wide or not is_clu(q))[1], None
+    return d.pick(lambda q: no_obj(q) and (wide or not is_clu(q)))[1], None
 
 
 @op("Panel")
@@ -255,7 +260,7 @@ def panel_events(d, name):
     err = noerr(d); refs = {}; ues = []; reg = None
     if r.random() < .4:
         for k in range(r.randint(1, 2)):
-            t = d.pick(lambda q: True)[1]; nm = "Ev%d%s" % (tag, "XY"[k]); n = konst(d, spell(t), 0, lit(t, default(t)), nm)
+            t = d.pick(no_obj)[1]; nm = "Ev%d%s" % (tag, "XY"[k]); n = konst(d, spell(t), 0, lit(t, default(t)), nm)
             ref, err = raw(d, "Create User Event", [("user event datatype", n), ("error in", err)], [("user event", None, "wire"), ERR], lambda *_: (0, 0)); ues.append((nm, t, ref))
         reg, err = raw(d, "Register For Events", [(NOERR, err)] + [("event source", x[2]) for x in ues], [("event registration refnum", None, "wire"), ERR], lambda *_: (0, 0))
     log = []; d.ops.append(lambda e: log.clear()); start = err
@@ -442,7 +447,7 @@ def consumer(d, name):
     """A producer loop beside a consumer that decides per command and stops on Exit; what is left stays in the queue."""
     if d.depth: raise Skip()
     r, p = d.p.r, d.p; names = r.sample([w for w in WORDS if w != "Exit"], r.randint(1, 4)) + ["Exit"]
-    st = enum(*names) if r.random() < .5 else "string"; pt = d.pick(lambda t: not is_a2(t))[1]; val = lambda w: names.index(w) if is_enum(st) else w
+    st = enum(*names) if r.random() < .5 else "string"; pt = d.pick(lambda t: no_obj(t) and not is_a2(t))[1]; val = lambda w: names.index(w) if is_enum(st) else w
     rec = ("clu", (("Cmd", st), ("Data", pt))); seq = [(val(r.choice(names[:-1])), p.value(pt)) for _ in range(r.randint(0, 6))] + [(val("Exit"), p.value(pt))] + [(val(r.choice(names)), p.value(pt)) for _ in range(r.randint(0, 2))]
     cmds = konst(d, "array{%s}" % spell(rec), seq, lit(arr(rec), seq)); sample = konst(d, spell(rec), 0, lit(rec, default(rec)))
     Q, err = raw(d, "Obtain Queue", [("element data type", sample), (NOERR, noerr(d))], [("queue out", None, "wire"), ERR], lambda *_: ({"q": []}, 0))
@@ -484,7 +489,7 @@ def consumer(d, name):
 def stopped(d, name):
     """A second loop polls a notifier or a stop flag's local variable until the first loop is done."""
     if d.depth: raise Skip()
-    r, p = d.p.r, d.p; by = r.choice(["notifier", "local"]); s, t = d.pick(lambda q: True); err = noerr(d); X = ERR
+    r, p = d.p.r, d.p; by = r.choice(["notifier", "local"]); s, t = d.pick(lambda q: q[0] == "obj" or "'obj'" not in repr(q)); err = noerr(d); X = ERR
     flag = Ctl(p, "bool", name="stop%d" % p.new(), value=False, ind=r.random() < .5); res = Ctl(p, t, name="res%d" % p.new(), ind=True)
     if by == "notifier": N, err = raw(d, "Obtain Notifier", [("notification data type", s), (NOERR, err)], [("notifier out", None, "wire"), X], lambda *_: (0, 0))
     # first loop: some work, then the word
