@@ -4984,6 +4984,11 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   for its one of each. The method itself loaded executable, but LabVIEW took the whole XControl for "not fully defined" and
   broke every VI holding one (Run Dual Mode Thermometer XControl.vi, whose own copy was right all along).
 
+## Compose a ring control bound to its typedef (2026-12-25)
+
+- **A ring control bound to a typedef is composed bound** (2026-12-25, 14 controls in 6 of NI's examples):
+  its holder and body are NI's own shape. A slide of `uint8` no longer shows the caption "File Progress" of the part it was cut from.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
