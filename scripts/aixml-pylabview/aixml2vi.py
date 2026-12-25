@@ -3867,6 +3867,13 @@ class Parts:
             ddo = heap.find("ddo")
             if ddo is not None:
                 _set_obj_flags(ddo, FP_HIDDEN_BIT | FP_DISABLED_MASK, 0)
+                # nor a CAPTION it shows in place of its label: every uint8 slide indicator read "File
+                # Progress", an RFSA, System Configuration or DAQmx terminal control its example's (2026-12-25)
+                label, caption = _label_parts(ddo)
+                if label is not None and caption is not None and not int(caption.findtext("objFlags") or 0) & FP_HIDDEN_BIT:
+                    ddo.find("partsList").remove(caption)
+                    ddo.find("partsList").set("elements", str(len(ddo.find("partsList"))))
+                    _set_flag(label, FP_HIDDEN_BIT, False)
         images = {int(i.get("index")): i.text for i in root.find("images")} if root.find("images") is not None else {}
         if images:
             heap.set("_images", json.dumps(images))   # carried to instantiate(), removed there
