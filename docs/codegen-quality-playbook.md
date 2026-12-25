@@ -104,6 +104,26 @@ served documentation, with nothing built or checked; then built and run with two
 - The one refusal was the short form of `<FixedConst>`, which the server did not complete.
 - Limits: clear descriptions, small VIs, one draft per task, one model.
 
+## Edits of existing VIs (2026-12-25)
+
+23 changes described in words on NI's shipping examples (`experiments/semantic-oracle/edit_tasks.py`): exported, the AIXML
+changed, composed at the original's own place, run with 41 input sets. The untouched original's answers are the reference for
+everything the change does not name.
+
+| 23 edits | upstream `0d012f2e` | with the fixes |
+|---|---|---|
+| change right and the rest as it was | 19 | 23 |
+| refused, the export without any edit as well | 4 | 0 |
+| broken, or a wrong value | 0 | 0 |
+
+- **The values survive an edit; what a developer SEES partly does not.** `edit_run.py losses` reads that in the file: tab
+  controls come back as a plain enum, free text on the panel and the names of nodes are gone, the icon is a default one
+  (`lvai_generate_vi` puts it back, not measured here).
+- **The control has to be run every time**: five falsified edits must be noticed (`--as wrong`). When three of them came
+  out right, LabVIEW was running the code of the file before (`docs/pylabview-stale-compiled-code.md`).
+- Limits: the edits are written by hand, so an agent's skill is not in the numbers; the script route only, without layout
+  and panel clean-up; waveforms, maps and variants cannot be read over ActiveX; no VI that waits for a user.
+
 ## Playbook for one finding
 
 1. **Reproduce** from the seed, on the UNCHANGED composer (`compose.py --scripts <base>`).
@@ -128,8 +148,7 @@ served documentation, with nothing built or checked; then built and run with two
 ## Next, by expected yield
 
 1. **What an edit loses in silence**: attributes nobody reads, typedefs in an `.llb`, array typedefs.
-2. **An agent's CHANGES to existing VIs**: the same kind of task on NI's examples, with a check that everything not
-   asked for stayed as it was. New VIs from a description are measured above.
+2. **An AGENT's changes to existing VIs**: the tasks of `edit_tasks.py`, drafted by a model instead of by hand.
 3. **Classes and dynamic dispatch**: scope, interfaces, object fields; begun in `ops_classes.py`.
 4. **DQMH and Actor Framework message flow**, with a scripted sequence and an expected trace.
 5. **A nightly run** on a station with LabVIEW: new seeds each night, a failing seed is the report.
