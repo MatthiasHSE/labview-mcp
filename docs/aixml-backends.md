@@ -5516,3 +5516,9 @@ compose again.
   `IsOnBD?` (GObject), `BGColor` (text), `Owner` (wire, Event Structure), `Top` (Event Structure), `FrameCount` (Case
   Structure), `InputCnt` (Build Array), `TermVis` (subVI), and the application's method `Save All`. Codes and types were
   harvested from those installed VIs (`harvest_parts.py --props`), none is inferred.
+- **A polymorphic VI stays polymorphic.** Its panel is 0 x 0, which the reader wrote as `width="-17"` (the scroll bars
+  taken off) and the composer refused. Allowing the size alone would have written an ORDINARY VI with loose calls, so
+  the reader now writes `<?lvmcp polymorph uids= id= menu= selector=?>` after `</VI>` - the instances in menu order, the
+  PolyVI type's number, the names in the menu (`CPST`) and in the selector (`CPSP`) - and the composer writes instrument
+  type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
+  other panel below 1 px keeps its place and drops its size.
