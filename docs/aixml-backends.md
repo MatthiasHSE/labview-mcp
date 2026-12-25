@@ -5611,18 +5611,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **A labelled empty string constant** is exported as `<Constant type="string" value="">` with its name, which a
   `<FixedConst>` cannot carry; Create User Event names the event by it and was refused.
 
-- **A typedef with a typedef as a FIELD is bound in the file, with the inner link** (`Module Data--cluster.ctl`; until
-  2026-12-25 it was composed plain and left to LabVIEW's Replace, `typedefNotBound`). LabVIEW saves the inner one as a
-  `typeDef` holder of its own inside the outer's body, and its `TDCC` record in LIfp/LIbd carries `TypedLinkFlags`
-  2048 where every holder it names is such an inner one (0 as soon as one is not), as does the `VICC` in LIvi: so in all
-  525 DQMH VIs. An array typedef inside, or a nested `.ctl` that is not found, is still left to Replace.
-- **A call of a polymorphic VI stays one.** With `instance=` the composer called the instance itself, so 20 of 525 DQMH
-  VIs lost the choice on every `Enqueue Message`, `Search and Replace Pattern` and `Trim Whitespace`. LabVIEW saves the
-  node as `polyIUse` on the INSTANCE's pane, its connectorTM a cluster of the PolyVI type and that pane, and links both:
-  `VIVI`/`IUVI` to the instance, `VIPV`/`PUPV` to the polymorphic VI. `preferredInstIndex` is `FF` for automatic
-  (`adapt="true"`), else the instance's place in hex, counted in the polymorphic VI's root `nodeList` (not in its link
-  records); absent is the first one. Where the polymorphic VI is not found, the instance is still called directly and
-  the report says so. The selector ring LabVIEW can show under the node (`instanceSelector`) is not carried.
 - **An automatic selector keeps the instance the document names.** LabVIEW chooses by the WIRED inputs: `Read Key.vi` with
   `instance="...Read Key (Double).vi" adapt="true"` and `default value` open became `Read Key (Boolean).vi`, the first in
   the list, on load, and the VI was broken - an agent's first draft, which had run while the instance was called directly.
@@ -5642,16 +5630,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   NI's examples 10 `TDCC` hold 12 for a library of 14.0.0.0, as some `IUVI` do, their `VICC` the current one. Class
   links (`APILinkLibVersion`) were right already, all of 416 measured. An XControl's `XCXI` and `HXCI` hold 1 whatever
   version the `.xctl` has (45 `XCXI` with another version, such as 2.0.0.0), and stay 1.
-- **Scripting members seven DQMH VIs use** were not in the table: the properties `Find Callers` (project item), `UID` and
-  `IsOnBD?` (GObject), `BGColor` (text), `Owner` (wire, Event Structure), `Top` (Event Structure), `FrameCount` (Case
-  Structure), `InputCnt` (Build Array), `TermVis` (subVI), and the application's method `Save All`. Codes and types were
-  harvested from those installed VIs (`harvest_parts.py --props`), none is inferred.
-- **A polymorphic VI stays polymorphic.** Its panel is 0 x 0, which the reader wrote as `width="-17"` (the scroll bars
-  taken off) and the composer refused. Allowing the size alone would have written an ORDINARY VI with loose calls, so
-  the reader now writes `<?lvmcp polymorph uids= id= menu= selector=?>` after `</VI>` - the instances in menu order, the
-  PolyVI type's number, the names in the menu (`CPST`) and in the selector (`CPSP`) - and the composer writes instrument
-  type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
-  other panel below 1 px keeps its place and drops its size.
 - **Not A Refnum into Register For Events** unregisters that event of the registration wired in; it was refused for its type,
   and so was every wire from the constant to a node that does not name its own refnum type. Measured: the event fired
   afterwards does not arrive and the Event Structure times out, with the event wired instead it does.
