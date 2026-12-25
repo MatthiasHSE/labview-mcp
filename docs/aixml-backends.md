@@ -4975,6 +4975,12 @@ again. Not measured: a cluster inside a refnum control (left as it was).
 - **Delete From Array of a COLUMN** is composed (it was refused), and without a length the portion is a row or column: it
   was typed as one element.
 
+## Give Delete From Array both indices on a 2D array (2026-12-25)
+
+- **Delete From Array on ROWS of a 2D array has both index terminals** (2026-12-25), as NI's Customizing Shortcut Menus.vi: row
+  0x200000, disabled column 0x410000. It kept the 1D template's one index, which loaded but was read back as a 1D node.
+  An Index Array whose input is typed `SubArray` (fed by a node that hands one on) is read with its dimensions.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
