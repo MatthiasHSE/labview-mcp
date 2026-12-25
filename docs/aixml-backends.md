@@ -5704,3 +5704,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   event terminal had no type (`Tunnel 569: the type of '569.value' is not known`) and then no source, because both were set
   only for a structure with a frame for a dynamic event. A DQMH API tester (`Test TestStand Manager_DQMH API.vi`) round trips
   unchanged; an own program with such a structure ran in LabVIEW 2026: timeout taken, no error after Unregister For Events.
+- **A class's Property Node with nothing wired to `reference`** (2026-12-25): no wire says the class, so the export names it
+  (`<?lvmcp classes uid=... names="Motor.lvclass"?>`), read from the terminal's type. The DQMH VI that showed it
+  (`Delacor_lib_QMH_Property Node (DQMH Error Debug).vi`) is still refused, now by the class's name: its node names
+  `Message Queue.lvclass`, which that library no longer has under this name, and LabVIEW calls the original broken too.
