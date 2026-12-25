@@ -328,8 +328,8 @@ def typedef_body(holder):
 # body, and linked like the outer one (2026-12-25, read off the 525 VIs of four DQMH projects):
 #   TypedLinkFlags is 2048 on a TDCC whose holders are ALL nested, 0 once one of them is a control or
 #   constant itself; the .ctl's VICC is 2048 when either of its TDCC is.
-# Bound here: a typedef .ctl of exactly the terminal's type. A typedef that is only the data of a
-# REFNUM draws no panel object and gets no holder. A LIBRARY's typedef is linked by its
+# Bound here: a typedef .ctl of exactly the terminal's type. The data of a queue, notifier or user
+# event REFNUM is an object inside it, so a typedef there is such a field too. A LIBRARY's typedef is linked by its
 # qualified name, as a member VI is (2026-12-24: every typedef of a DQMH module is one, so a module
 # read and composed again lost all of them). Anything else is composed plain and left to LabVIEW's Replace (reported as
 # typedefNotBound, read by lvai_generate_vi). Not measured: a STRICT typedef, whose look LabVIEW
@@ -495,16 +495,23 @@ def _type_shape(tree, top=True):
     return (attrs, kids)
 
 
-def _with_typedefs_of(tree, model):
+def _with_typedefs_of(tree, model, files):
     """`tree` with the typedefs `model` has inside its refnums, the fields as `tree` has them: the .ctl of an
-    event cluster keeps the copy of an argument typedef it was saved with, which can be older than the VI's.
+    event cluster keeps the copy of an argument typedef it was saved with, which can be older than the VI's - then
+    the argument's own .ctl says what is a typedef in it, and `files` (nested_typedef_files) gets that .ctl's too.
     None where the two differ anywhere else."""
     if model.get("Type") == "TypeDef":
         plain = copy.deepcopy(tree)
         plain.set("Nested", "True")
         plain.attrib.pop("Format", None)
         inner = next(c for c in model if c.tag == "TypeDesc")
-        inside = _with_typedefs_of(plain, inner)
+        inside = _with_typedefs_of(plain, inner, files)
+        own = files.get(_typedef_names(model)) if inside is None else None
+        td = ctl_typedef(own)[0] if own else None
+        if td is not None:
+            for name, f in nested_typedef_files(own).items():
+                files.setdefault(name, f)
+            inside = _with_typedefs_of(plain, next(c for c in td if c.tag == "TypeDesc"), files)
         out = ET.Element("TypeDesc", {k: v for k, v in model.attrib.items() if k != "Nested"})
         out.append(inside if inside is not None else plain)
         out.extend(copy.deepcopy(l) for l in model.findall("Label"))
@@ -515,7 +522,7 @@ def _with_typedefs_of(tree, model):
     out = copy.deepcopy(tree)
     at = [i for i, c in enumerate(out) if c.tag == "TypeDesc"]
     for i, a, b in zip(at, mine, its):
-        inside = _with_typedefs_of(a, b)
+        inside = _with_typedefs_of(a, b, files)
         if inside is None:
             return None
         out[i] = inside
@@ -523,9 +530,9 @@ def _with_typedefs_of(tree, model):
 
 
 def _shown_typedefs(tree):
-    """The typedefs inside a type that a panel object shows - one inside a refnum is only its data type."""
+    """The typedefs inside a type that a panel object shows, the data of a refnum included."""
     for c in tree:
-        if c.tag == "TypeDesc" and c.get("Type") != "Refnum":
+        if c.tag == "TypeDesc":
             if c.get("Type") == "TypeDef":
                 yield c
             yield from _shown_typedefs(c)
@@ -4293,11 +4300,6 @@ class Composer:
         if inner is None:
             return no("the typedef wraps no type")
         files = nested_typedef_files(path)
-        for t in _shown_typedefs(inner):
-            if _typedef_names(t) not in files:
-                return no("it holds %s, whose .ctl was not found" % ":".join(_typedef_names(t)))
-            if any(c.get("Type") == "Array" for c in t if c.tag == "TypeDesc"):
-                return no("it holds an array typedef, which is not composed bound yet")
         if inner.get("Type") == "Array":
             return no("an array typedef is not composed bound yet")
         body = copy.deepcopy(tree)
@@ -4307,11 +4309,16 @@ class Composer:
                 model.attrib.pop(k, None)
                 if k in tree.attrib:
                     model.set(k, tree.get(k))
-            body = _with_typedefs_of(tree, model)
+            body = _with_typedefs_of(tree, model, files)
         elif _type_shape(inner) != _type_shape(tree):
             body = None
         if body is None:
             return no("its type is not the terminal's")
+        for t in _shown_typedefs(body):
+            if _typedef_names(t) not in files:
+                return no("it holds %s, whose .ctl was not found" % ":".join(_typedef_names(t)))
+            if any(c.get("Type") == "Array" for c in t if c.tag == "TypeDesc"):
+                return no("it holds an array typedef, which is not composed bound yet")
         inst = ET.Element("TypeDesc", {k: v for k, v in td.attrib.items() if k != "Format"})
         body.set("Nested", "True")
         inst.append(body)
@@ -4320,14 +4327,17 @@ class Composer:
         self.report.append(TYPEDEF_BOUND_REPORT + "%s|%s|%s" % (kind, name, path))
         return inst
 
-    def _nested_typedef_binds(self, where, ddo, tree, files):
+    def _nested_typedef_binds(self, where, ddo, tree, files, in_ref=False):
         """typedef_binds entries for the typedefs INSIDE a control's type, innermost first, and each cluster
         and array on the way to one typed with it."""
         fields = [c for c in tree if c.tag == "TypeDesc"]
         if tree.get("Type") == "Cluster":
             objs = {e.get("uid"): (p, e) for p in ddo.iterfind("paneHierarchy/zPlaneList") for e in p}
             at = [objs.get(e.get("uid")) for e in (ddo.find("ddoList") if ddo.find("ddoList") is not None else [])]
-        elif tree.get("Type") == "Array":
+        elif tree.get("Type") == "Array" or (tree.get("Type") == "Refnum" and len(fields) == 1 and ddo.find("ddo") is not None):
+            # a queue's, notifier's or user event's data is an object inside it, and a typedef there a holder as
+            # anywhere else: 534 of 534 in the DQMH VIs. Left plain until 2026-12-25, the cluster around the
+            # refnum named a typedef its field did not have, and LabVIEW logged `Insane Cluster {value}`
             at = [(ddo, ddo.find("ddo"))]
         else:
             return
@@ -4335,12 +4345,13 @@ class Composer:
             raise Unsupported("the %s holding a typedef has %d fields and %d objects" % (tree.get("Type"), len(fields), len(at)))
         for (parent, obj), t in zip(at, fields):
             if t.get("Type") != "TypeDef":
-                if t.get("Type") != "Refnum" and next(_shown_typedefs(t), None) is not None:
-                    yield from self._nested_typedef_binds(where, obj, t, files)
+                if next(_shown_typedefs(t), None) is not None:
+                    yield from self._nested_typedef_binds(where, obj, t, files, in_ref or tree.get("Type") == "Refnum")
                     obj.find("typeDesc").text = "TypeID(%d)" % self.heap_tid(t)
                 continue
-            yield from self._nested_typedef_binds(where, obj, next(c for c in t if c.tag == "TypeDesc"), files)
-            yield where, parent, obj, t, files[_typedef_names(t)], True
+            in_data = in_ref or tree.get("Type") == "Refnum"
+            yield from self._nested_typedef_binds(where, obj, next(c for c in t if c.tag == "TypeDesc"), files, in_data)
+            yield where, parent, obj, t, files[_typedef_names(t)], "refnum" if in_data else True
 
     def bind_typedef_instances(self):
         """Each instance _typedef_binding bound becomes LabVIEW's typedef holder, after layout so
@@ -4472,10 +4483,11 @@ class Composer:
             if fp and stamp:
                 ET.SubElement(holder, "stamp").text = "%08X" % stamp
             # True only where the value IS the .ctl's own, as LabVIEW writes it; of a nested one only
-            # the case where everything is the type's own default is known
+            # the case where everything is the type's own default is known. A refnum's data has no value
+            # to differ in, and LabVIEW writes True there
             value = value if any(value) else b""
             ET.SubElement(holder, "kSLHDefaultValueMatchesCtlVI").text = \
-                "True" if value == ctl_default(ctl) and not (nested and value) else None
+                "True" if nested == "refnum" or (value == ctl_default(ctl) and not (nested and value)) else None
             self.typedef_links.setdefault(os.path.normcase(ctl), (ctl, td, [], []))[
                 2 if fp else 3].append((int(holder.get("uid")), nested))
 
