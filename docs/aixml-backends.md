@@ -3843,6 +3843,18 @@ with Error Terminals`; `primitive-names-extra.tsv` names the other three the sam
 reader and composer alike. Suite t268: two waveforms built from `[1,2,3]` and `[10,20,30]`,
 combined four ways and read back (`[11,22,33]`, `[9,18,27]`, `[10,40,90]`, `[10,10,10]`).
 
+**The error terminals exist only for waveform with waveform** (2026-12-25; until then a waveform and a number with the error
+wired composed a broken VI). Execution state on LabVIEW 2026, the same for all four operations and both orders:
+
+| operands | error unwired | `error in` or `error out` wired |
+|---|---|---|
+| waveform or array of waveforms, both | runs | runs |
+| any pair with a number or an array of numbers | runs | broken, refused by name |
+
+Comparisons, measured the same way, all six (`Greater?` and kin refuse two waveforms, see `ONE_WAVEFORM`): an array of
+waveforms with a single number is broken, with an array of numbers it runs. With `aggregate="true"` an array against a single
+value and waveforms against an array of numbers are broken. `refuse_operands` names each.
+
 ### Node templates LabVIEW wires itself (2026-12-10)
 
 `harvest_templates.py --corpus` cuts a node template only where an NI example WIRES the node: it
