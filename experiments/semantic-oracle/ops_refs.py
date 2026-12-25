@@ -294,7 +294,7 @@ def panel_events(d, name):
     frames = {}
     for kind, g in kinds:
         f = p.new(); fb = Diagram(p, str(f), 2); st = [fb.net(x[1]) for x in regs]; fe = "%d.v" % p.new()
-        fe0 = fe; frame_tunnels(fb, f, [fe] + st, "In"); pay = []; who = fb.const("string", {"q": "quit", "t": "timeout"}.get(kind, "u%s" % g))[0]
+        fe0 = fe; frame_tunnels(fb, f, [fe] + st, "In"); pay = []; who = fb.const("string", {"q": "quit", "t": "timeout"}.get(kind, "u%s" % (g[0].name if isinstance(g, list) else g)))[0]
         if ri: fb.xml.append('<Tunnel _id="In%d" outputs="value:" uid="%d" uid_parent="%d"/>' % (len(regs) + 2, p.new(), f))
         if kind == "u":
             nm, t, _ = ues[g]; pay = [(fn, fb.net(ft), None) for fn, ft in t[1]] if is_clu(t) else [(nm, fb.net(t), None)]; sel = " <%s>\\3A User Event " % nm
