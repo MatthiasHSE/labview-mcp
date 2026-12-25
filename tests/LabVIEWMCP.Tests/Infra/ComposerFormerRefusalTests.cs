@@ -174,4 +174,19 @@ public sealed class ComposerFormerRefusalTests
         Assert.Contains("User Event \"", vi.Read);
         Assert.Contains("fields=\"Msg\"", vi.Read);
     }
+
+    [Fact]
+    public async Task A_method_of_a_parent_class_is_composed_on_the_subclass()
+    {
+        // NI's Create Data Image.vi: Get Image was cut from every graph but the XY graph. Run: a 24 bit image, no error
+        if (await ComposeAsync("""
+            <Constant _name="depth" type="int32" uid="4201" uid_parent="root" value="24" outputs="value:4201.v"/>
+            <Indicator _name="XY" type="cluster{array{int32},array{double}}" style="graph21716" uid="4202" uid_parent="root" value="[[],[]]" inputs="value:"/>
+            <Node _name="Invoke Node" uid="4210" uid_parent="root" target="Get Image" type="{LV.XYGraph}" link="XY" inputs="image depth:4201.v" outputs="image data:4210.d,error out:"/>
+            """) is not { } vi) return;
+        var node = vi.Heap.Descendants().Single(e => e.Attribute("class")?.Value == "invokeNode");
+        Assert.Equal("\"XYGraph\"", node.Element("nodeName")!.Value);
+        Assert.Equal("104012812", node.Element("methCode")!.Value);
+        Assert.Contains("target=\"Get Image\" type=\"{LV.XYGraph}\"", vi.Read);
+    }
 }

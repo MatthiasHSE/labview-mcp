@@ -5532,3 +5532,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **A user event a SubVI hands out** is registered under that terminal's name where the Event Structure names it so
   (`Logging Event`, whose payload is called LogRecord), also when the registration goes straight to the dynamic terminal.
 - **An unnamed user event** (` User Event `) is the registration's only one.
+- **A method harvested on a parent class** composes on the subclass: `Get Image` on an XY graph has the methCode every
+  graph has. Measured: a 24 bit image, no error.
