@@ -5672,3 +5672,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   because LabVIEW's helper finds a constant by its label, though the composer binds each by element. 55 of NI's examples, state
   machines mostly: 340 constants named where 37 were, 338 bound in the copy, 46 of 46 that compose load executable in LabVIEW
   2026. `lvai_generate_vi` refuses two alike no longer; one the composer leaves unbound fails the `controlLook` step by name.
+- **An unwired fixed terminal is read whatever else its flags say** (2026-12-25): LabVIEW sets 0x4 or 0x8 beside the role bits on some,
+  and `reference:` or `event registration refnum:` was missing from the export of 5 of NI's examples. A Call By Reference slot bound
+  to a typedef is named by the label inside it: read `?`, it was left out unwired (2 examples) and refused the document wired (1).
