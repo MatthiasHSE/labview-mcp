@@ -131,8 +131,7 @@ def faces(p, stem):
         i = Cls(stem + x, None, [], True); CLASSES[i.name] = i
         if p.faces and r.random() < .4: i.faces = p.faces[:1]
         p.faces.append(i); c = r.choice(p.classes)
-        for o in [i] + i.faces:
-            if o not in c.line(): c.faces.append(o)
+        if i not in c.line(): c.faces.append(i)
 
 
 generate.SETUP.append(setup)
@@ -226,7 +225,7 @@ def dynamic(p, name, scope=1, face=None):
     r = p.r; sig = pane(p); need = [r.random() < .5 for _ in sig[0]]
     if face: member(p, face, name + ".vi", True, sig, need, scope)
     for c in p.classes:
-        first = face in c.faces if face else c.parent is None
+        first = face in c.line() and not (c.parent and face in c.parent.line()) if face else c.parent is None    # also through a child interface
         if first or (face is None or face in c.line()) and r.random() < .6: member(p, c, name + ".vi", True, sig, need, scope)
 
 
