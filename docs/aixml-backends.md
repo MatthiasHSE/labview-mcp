@@ -4981,6 +4981,13 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   `<Structure>`, `<CaseFrame>`, `<Diagram>`, `<Tunnel>`, `<ShiftReg>`, `<Left>`, `<Right>` and `<Condition>`. `timeout=` for
   `timeoutin=` composed an Event Structure that waits for ever, `indexing=` for `mode=` a plain tunnel, without a word. An
   EMPTY unknown attribute (`iter=""`) asks for nothing and passes. No export of the 1607 examples nor of 844 cached ones is refused.
+## A For Loop's `i` and `N` had one net name (fixed 2026-12-24)
+
+The reader named the nets of a loop's `count=` (the iteration terminal) and `maxout=` (the inner `N`)
+both `<uid>.value`. Where both are wired, the composer kept the later source and every reader of `i` got
+the count: NI's 3D Scatter Graph.vi divides `i` by `N`, and its edited copy divided `N` by `N` -
+executable, and wrong in silence. It was in 12 of the first 697 NI examples. The second net is `<uid>.value2` now, and the composer REFUSES a document in which two
+outputs name one net, which exports made before that day can still hold: export the VI again.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
