@@ -124,4 +124,13 @@ public sealed class ComposerFormerRefusalTests
         Assert.Contains("FixedConst _name=\"E\"", vi.Read);
         Assert.Contains("4005BF0A8B145769", vi.Heap.ToString());
     }
+
+    [Fact]
+    public async Task A_combo_box_item_may_hold_a_quote()
+    {
+        if (await ComposeAsync("""
+            <Control _name="cb" type="string" style="Combo Box" items="plain,&quot;quoted&quot;,a&quot;b" uid="4201" uid_parent="root" value="plain" outputs="value:"/>
+            """) is not { } vi) return;
+        Assert.Contains("items=\"plain,&quot;quoted&quot;,a&quot;b\"", vi.Read);
+    }
 }

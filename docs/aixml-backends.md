@@ -5528,3 +5528,4 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   node with a cluster operand was refused for its result type. Measured in LabVIEW 2026.
 - **A number-to-string node on a cluster** answers a cluster of strings.
 - **The constant e** (`<FixedConst _name="E"/>`, value index 0A) is composed; it read back 2.718281828.
+- **A combo box item may hold a quote**: the refusal was a precaution, the item comes back whole.
