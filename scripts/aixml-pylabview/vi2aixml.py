@@ -5585,6 +5585,8 @@ def main(argv):
     try:
         reader = Reader(main_xml, vi_path=None if src.lower().endswith(".xml") else os.path.abspath(src))
         root = reader.read()
+        # read here: a link block pylabview leaves binary is a FILE of the folder removed below
+        owner_links = reader.owner_links()
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -5687,7 +5689,7 @@ def main(argv):
         if lp and lp[1]:
             text += '\n<?lvmcp calllink uid="%s" tp="%d" path="%s"?>' % (
                 el.get("uid"), lp[0], html.escape("|".join(lp[1]), quote=True))
-    for name, comps in reader.owner_links().items():
+    for name, comps in owner_links.items():
         text += '\n<?lvmcp ownerlink name="%s" path="%s"?>' % (html.escape(name, quote=True), html.escape("|".join(comps), quote=True))
     for uid, digest in getattr(reader, "express_calls", {}).items():
         # an EXPRESS VI's CONFIGURATION is a VI of its own inside the caller (VINS), far too big for a

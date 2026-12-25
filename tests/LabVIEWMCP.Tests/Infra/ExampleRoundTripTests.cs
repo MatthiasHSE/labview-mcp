@@ -139,4 +139,17 @@ public sealed class ExampleRoundTripTests
         Assert.NotEqual(0, Count(t.Before, named));
         Assert.Equal(Count(t.Before, named), Count(t.After, named));
     }
+
+    [Theory]
+    [InlineData(@"File IO\TDMS\Advanced Read and Write\In Memory Network Read and Write\TDMS In Memory Read from Network.vi")]
+    [InlineData(@"Connectivity\Dot NET Core\support\Callback - DNCoreEventHappened.vi")]
+    public async Task A_VI_whose_links_stay_binary_is_read(string example)
+    {
+        // the class links were looked up in a folder already removed: the reader ended with FileNotFoundError
+        if (AixmlComposer.Locate(out _) is not { } setup || ShippingExamples.Find(example) is not { } original) return;
+        using var tree = new TempTree("lvmcp-roundtrip-");
+        var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "vi2aixml.py"),
+            [original, tree.PathOf("export.xml")], 300, default);
+        Assert.True(run.ExitCode == 0, run.StdErr);
+    }
 }
