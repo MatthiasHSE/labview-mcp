@@ -5512,3 +5512,7 @@ compose again.
   (`adapt="true"`), else the instance's place in hex, counted in the polymorphic VI's root `nodeList` (not in its link
   records); absent is the first one. Where the polymorphic VI is not found, the instance is still called directly and
   the report says so. The selector ring LabVIEW can show under the node (`instanceSelector`) is not carried.
+- **Scripting members seven DQMH VIs use** were not in the table: the properties `Find Callers` (project item), `UID` and
+  `IsOnBD?` (GObject), `BGColor` (text), `Owner` (wire, Event Structure), `Top` (Event Structure), `FrameCount` (Case
+  Structure), `InputCnt` (Build Array), `TermVis` (subVI), and the application's method `Save All`. Codes and types were
+  harvested from those installed VIs (`harvest_parts.py --props`), none is inferred.
