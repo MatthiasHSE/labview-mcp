@@ -5022,6 +5022,10 @@ load - `Fatal insanities(0x00020000)`, DAbort 0x1A7102DF, `fpsane.cpp(560)`.
 - **`offset past token` of Scan String For Tokens** is one int32; its operator list, an array, made it an array of them
   and broke NI's Parse Postfix (RPN) String.vi.
 
+## Turn a cluster of numbers into a cluster of strings (2026-12-24)
+
+- **A number-to-string node on a cluster** answers a cluster of strings.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
