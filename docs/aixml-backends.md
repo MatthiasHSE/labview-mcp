@@ -4970,6 +4970,11 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Delete a column from a 2D array (2026-12-24)
+
+- **Delete From Array of a COLUMN** is composed (it was refused), and without a length the portion is a row or column: it
+  was typed as one element.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
