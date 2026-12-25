@@ -4970,6 +4970,11 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Keep Build Array's concatenate mode (2026-12-24)
+
+- **Build Array changed its mode in an edit.** The composer marked the first input as `concat="true"` whenever it was an
+  array and never when it was an element, so `array, element` came back with the attribute and `element, array` lost it.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
