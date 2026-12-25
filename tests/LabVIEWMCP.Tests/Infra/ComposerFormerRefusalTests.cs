@@ -277,4 +277,29 @@ public sealed class ComposerFormerRefusalTests
         Assert.True(run.ExitCode == 0, run.StdErr);
         Assert.Matches("<Constant _name=\"Item\" type=\"string\"", await File.ReadAllTextAsync(back));
     }
+
+    [Fact]
+    public async Task Not_A_Refnum_unregisters_an_event()
+    {
+        // run in LabVIEW: the event fired afterwards does not arrive, the Event Structure times out
+        if (await ComposeAsync("""
+            <FixedConst _name="NREF" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+            <Constant _name="Tick" type="int32" uid="4202" uid_parent="root" value="7" outputs="value:4202.v"/>
+            <Node _name="Create User Event" uid="4211" uid_parent="root" inputs="user event datatype:4202.v" outputs="user event:4211.u"/>
+            <Node _name="Register For Events" uid="4212" uid_parent="root" inputs="event source:4211.u" outputs="event registration refnum:4212.r"/>
+            <Node _name="Register For Events" uid="4213" uid_parent="root" inputs="event registration refnum:4212.r,event source:4201.v" outputs="event registration refnum:4213.r"/>
+            """) is not { } vi) return;
+        Assert.Matches("uid=\"4213\"[^>]*event source:4201.value", vi.Read);
+    }
+
+    [Fact]
+    public async Task A_registration_refnum_may_hold_clusters_of_user_events()
+    {
+        const string type = "ref{EventReg}{cluster{ref{UserEvent}{bool.Stop}.Stop,ref{UserEvent}{double.Count}.Count}.Worker Events}";
+        if (await ComposeAsync($$"""
+            <Control _name="reg" type="{{type}}" uid="4201" uid_parent="root" value="" outputs="value:4201.v"/>
+            <Indicator _name="reg out" type="{{type}}" uid="4202" uid_parent="root" value="" inputs="value:4201.v"/>
+            """) is not { } vi) return;
+        Assert.Contains($"_name=\"reg out\" type=\"{type}\"", vi.Read);
+    }
 }

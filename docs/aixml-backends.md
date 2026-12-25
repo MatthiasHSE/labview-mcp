@@ -5617,3 +5617,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   PolyVI type's number, the names in the menu (`CPST`) and in the selector (`CPSP`) - and the composer writes instrument
   type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
   other panel below 1 px keeps its place and drops its size.
+- **Not A Refnum into Register For Events** unregisters that event of the registration wired in; it was refused for its type,
+  and so was every wire from the constant to a node that does not name its own refnum type. Measured: the event fired
+  afterwards does not arrive and the Event Structure times out, with the event wired instead it does.
+- **A registration refnum of clusters of user events** is composed on a panel, with the code of a single user event.
