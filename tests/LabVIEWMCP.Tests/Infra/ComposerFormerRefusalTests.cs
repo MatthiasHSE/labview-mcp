@@ -13,13 +13,6 @@ namespace LabVIEWMcp.Tests.Infra;
 /// </summary>
 public sealed class ComposerFormerRefusalTests
 {
-    /// <summary>One of NI's shipping examples, of either bitness; null where none is installed or LabVIEW is hidden.</summary>
-    private static string? ExampleVi(string relative) =>
-        LabViewPresence.Hidden ? null
-            : new[] { InstalledLabView.Ni, @"C:\Program Files\National Instruments" }.Where(Directory.Exists)
-                .SelectMany(d => Directory.EnumerateDirectories(d, "LabVIEW 20*"))
-                .Select(d => Path.Combine(d, "examples", relative)).LastOrDefault(File.Exists);
-
     /// <summary>Composes a VI of these elements; answers its block diagram and what the reader makes of it.</summary>
     private static async Task<(XDocument Heap, XDocument Main, string Read)?> ComposeAsync(string elements, string trailer = "")
     {
@@ -221,7 +214,7 @@ public sealed class ComposerFormerRefusalTests
     {
         // NI's `<vilib>|...|X.ctl` links were dropped with no word: 75 bindings in 56 shipping examples
         if (AixmlComposer.Locate(out _) is not { } setup) return;
-        var vi = ExampleVi(example);
+        var vi = ShippingExamples.Find(example);
         if (vi is null) return;
         using var tree = new TempTree("lvmcp-reader-");
         var back = tree.PathOf("back.xml");
@@ -269,7 +262,7 @@ public sealed class ComposerFormerRefusalTests
     {
         // it names the user event NI's Pre Launch Init.vi creates from it; <FixedConst> has no place for a label
         if (AixmlComposer.Locate(out _) is not { } setup) return;
-        var vi = ExampleVi(@"Design Patterns\Actor Framework\Classes\Customer\Pre Launch Init.vi");
+        var vi = ShippingExamples.Find(@"Design Patterns\Actor Framework\Classes\Customer\Pre Launch Init.vi");
         if (vi is null) return;
         using var tree = new TempTree("lvmcp-reader-");
         var back = tree.PathOf("back.xml");
