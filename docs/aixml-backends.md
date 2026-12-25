@@ -5514,3 +5514,5 @@ compose again.
 - **A Feedback Node's delay** was neither read nor written: `delay="5"` came back as 1 with no word. Its initializer may be
   wired from inside the loop or in any frame now - it sits on the node then, as in Light a Scene.vi - which was refused.
   Measured: delays 1, 2, 3 and 300, an array initializer.
+- **Delete From Array of a COLUMN** is composed (it was refused), and without a length the portion is a row or column: it
+  was typed as one element.
