@@ -5637,3 +5637,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   and so was every wire from the constant to a node that does not name its own refnum type. Measured: the event fired
   afterwards does not arrive and the Event Structure times out, with the event wired instead it does.
 - **A registration refnum of clusters of user events** is composed on a panel, with the code of a single user event.
+- **An attribute a structure does not have is refused**, with the ones it takes, as a node's unknown mode is: on
+  `<Structure>`, `<CaseFrame>`, `<Diagram>`, `<Tunnel>`, `<ShiftReg>`, `<Left>`, `<Right>` and `<Condition>`. `timeout=` for
+  `timeoutin=` composed an Event Structure that waits for ever, `indexing=` for `mode=` a plain tunnel, without a word. An
+  EMPTY unknown attribute (`iter=""`) asks for nothing and passes. No export of the 1607 examples nor of 844 cached ones is refused.
