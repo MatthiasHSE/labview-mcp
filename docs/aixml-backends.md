@@ -4978,6 +4978,10 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   and in a chart also in its history buffer (`histTD`); a clean part of the same kind is retyped in those places.
   Ten types loaded and ran in LabVIEW, two charts through 2000 updates (the buffer holds 1024). A type the graph
   cannot show (a string array) still comes out plain, as before.
+## Compose a parent class's method on the subclass (2026-12-24)
+
+- **A method harvested on a parent class** composes on the subclass: `Get Image` on an XY graph has the methCode every
+  graph has. Measured: a 24 bit image, no error.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
