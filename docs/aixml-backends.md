@@ -5687,3 +5687,8 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   uid|file`). Compared in the files, 30 of the 75 examples came back unchanged, 2 differed and 43 were still refused
   (most often a channel endpoint on the panel, or a tunnel fed by one). NOT measured: loading such a VI in LabVIEW, which may
   generate instances in the user's documents. So it is off by default and the composer refuses the call as before.
+- **A Feedback Node's Enable Terminal and P of a parallel For Loop are read and composed** (2026-12-25): `enable:` among the
+  node's inputs, `workersin=` / `workersout=` on the loop. Three of NI's examples were refused for them ("touches an unread
+  terminal"). Run in LabVIEW 2026: with `enable` False from the fourth iteration on, 100, 102, 104, 106 stays 106 where the
+  node without it goes on to 110; P wired to 3 answers 3 instances. `error in` of a property node was missing from one export
+  as well (a third flag bit, 0x100, beside its role).
