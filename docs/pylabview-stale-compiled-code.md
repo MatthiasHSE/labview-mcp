@@ -81,6 +81,25 @@ same LabVIEW instance:
 The fixed file shrank from 11 312 to 9 064 bytes. The fixed B was then opened in the IDE and both
 fixed VIs rendered; the only two DWarn events in the log are the two control files'.
 
+## A replaced VI runs the code of the one before it (2026-12-25)
+
+**Symptom.** A constant changed from 2 to 5, the VI composed again and run: LabVIEW answers with 2. No error, execution
+state right, the file correct. Five values in a row, composed over the same file and run at once: `12, 12, 12, 12, 12`
+instead of `12, 15, 13, 17, 14`.
+
+**Rule, measured on LabVIEW 2026 64-bit.** For a source-only VI LabVIEW takes the code it compiled for the file before when
+**path and size are the same and the modification times lie 16 s or less apart** (either direction). 17 s, or 16 bytes, and it
+compiles. The content does not count: new `Signature`, `Guid`, `Field50Hash`, `Field78Hash`, `Field90`, `HIST` and `MUID` changed
+nothing. Neither did deleting the file first, 12 s of waiting, or another VI run in between. A copy under another name is right.
+
+An edit that keeps the size is common: another digit in a constant, two wires swapped.
+
+**Fix.** Whatever writes over a VI makes it 17 s younger than the file it replaces: `replace_file` of the composer,
+`GuardedFile.Copy`, `Move` and `MakeYounger` of the server. After several quick writes the time lies some seconds in the future.
+Not covered: a VI deleted first and then written, and files other programs write (git, an editor's copy).
+
+Tests: `ReplacedViFileTimeTests`.
+
 ## A byte grep for VICD is not the check (2026-10-17)
 
 An AF message's `Do.vi`, made by NI's Message Maker through `lvai_create_message_class`, contains

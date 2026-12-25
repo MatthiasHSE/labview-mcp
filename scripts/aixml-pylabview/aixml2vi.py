@@ -19383,10 +19383,19 @@ def retarget_version(bdir, base, major, bound_types=()):
 
 def replace_file(src, dst, attempts=40, pause=0.05):
     """os.replace, retried while another process (LabVIEW loading the old file) has dst open
-    without delete sharing - Windows refuses the rename for that moment (PermissionError)."""
+    without delete sharing - Windows refuses the rename for that moment (PermissionError).
+    The new file is 17 s younger than the one it replaces: LabVIEW runs the code it compiled for
+    the old one when path and size are the same and the times lie 16 s or less apart (measured
+    2026-12-25, docs/pylabview-stale-compiled-code.md). Same rule: Infra/GuardedFile.cs."""
+    was = os.path.getmtime(dst) if os.path.exists(dst) else None
     for n in range(attempts):
         try:
             os.replace(src, dst)
+            if was is not None and -17 < was - os.path.getmtime(dst) < 3600:
+                try:
+                    os.utime(dst, (was + 17, was + 17))
+                except OSError:      # the VI is written; only its time is not
+                    pass
             return
         except PermissionError:
             if n == attempts - 1:
