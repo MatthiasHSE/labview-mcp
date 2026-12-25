@@ -5505,3 +5505,10 @@ compose again.
   `typeDef` holder of its own inside the outer's body, and its `TDCC` record in LIfp/LIbd carries `TypedLinkFlags`
   2048 where every holder it names is such an inner one (0 as soon as one is not), as does the `VICC` in LIvi: so in all
   525 DQMH VIs. An array typedef inside, or a nested `.ctl` that is not found, is still left to Replace.
+- **A call of a polymorphic VI stays one.** With `instance=` the composer called the instance itself, so 20 of 525 DQMH
+  VIs lost the choice on every `Enqueue Message`, `Search and Replace Pattern` and `Trim Whitespace`. LabVIEW saves the
+  node as `polyIUse` on the INSTANCE's pane, its connectorTM a cluster of the PolyVI type and that pane, and links both:
+  `VIVI`/`IUVI` to the instance, `VIPV`/`PUPV` to the polymorphic VI. `preferredInstIndex` is `FF` for automatic
+  (`adapt="true"`), else the instance's place in hex, counted in the polymorphic VI's root `nodeList` (not in its link
+  records); absent is the first one. Where the polymorphic VI is not found, the instance is still called directly and
+  the report says so. The selector ring LabVIEW can show under the node (`instanceSelector`) is not carried.
