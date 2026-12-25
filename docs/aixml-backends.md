@@ -5647,3 +5647,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   load executable with the original's default values. The other lines: a constant sharing its label with another
   (`lvai_generate_vi` finds a constant by its label), one with no label, an array typedef, a typedef inside a plain
   cluster, a file that is not there, inside an `.llb` container FILE (none in the examples) or not named `.ctl`.
+- **`typedefNotCarried`** in the answer of `lvai_convert_vi_to_aixml` (and per row of `lvai_convert_vis_to_aixml`) lists the
+  typedef instances the export does not name, with `typedefNote` saying what to do; until then they stood only in a comment
+  of the file. Absent when there is none. NI's own exports served from the cache carry no such comment.
