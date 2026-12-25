@@ -4992,6 +4992,10 @@ uint32 is uint32). `NUM_RANK` had the signed one winning. `Divide` of any two in
 int32. It was refused as `an integer case on a NumFloat64 wire`. **The caseSel TERMINAL must be
 typed int32**: with the double on it and a range among the frames (`1..3`, `8..`) LabVIEW dies on
 load - `Fatal insanities(0x00020000)`, DAbort 0x1A7102DF, `fpsane.cpp(560)`.
+## Type TDMS List Contents by its group name input (2026-12-24)
+
+- **TDMS List Contents with `group name` wired** answers a 1D array of channel names and a string; it was typed as the 2D
+  array of the unwired node, and an Index Array behind it refused.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
