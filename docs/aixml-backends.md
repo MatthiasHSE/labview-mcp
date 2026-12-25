@@ -5650,3 +5650,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **`typedefNotCarried`** in the answer of `lvai_convert_vi_to_aixml` (and per row of `lvai_convert_vis_to_aixml`) lists the
   typedef instances the export does not name, with `typedefNote` saying what to do; until then they stood only in a comment
   of the file. Absent when there is none. NI's own exports served from the cache carry no such comment.
+- **An XControl method's signature (`VIMS`) leaves out the states LabVIEW hands it** also where they are BOUND typedefs, whose
+  label is on the type inside the TypeDef: composed again, NI's Convert C to F.vi named five parameters and no return value
+  for its one of each. The method itself loaded executable, but LabVIEW took the whole XControl for "not fully defined" and
+  broke every VI holding one (Run Dual Mode Thermometer XControl.vi, whose own copy was right all along).
