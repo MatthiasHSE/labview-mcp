@@ -5675,3 +5675,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **An unwired fixed terminal is read whatever else its flags say** (2026-12-25): LabVIEW sets 0x4 or 0x8 beside the role bits on some,
   and `reference:` or `event registration refnum:` was missing from the export of 5 of NI's examples. A Call By Reference slot bound
   to a typedef is named by the label inside it: read `?`, it was left out unwired (2 examples) and refused the document wired (1).
+- **The unit a number is shown in is carried as `unit=`** (2026-12-25, `docs/aixml-reference.md` "Unit"): after an edit `ft` read `m`
+  and `degC` read `K`, and a constant's unit was hidden, in 13 of NI's 16 examples with units, without a word. A new indicator of
+  `double{Cdeg}` took the display format `%.2f` of the part it was cut from (5 examples); it gets the default now.

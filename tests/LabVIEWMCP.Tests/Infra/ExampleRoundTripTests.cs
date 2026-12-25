@@ -50,4 +50,36 @@ public sealed class ExampleRoundTripTests
         if (await RoundTripAsync(Channels + "Bubble Sort Person Array Using Refnum.vi") is not { } t) return;
         Assert.DoesNotMatch("[\",][?]:", t.Before);
     }
+
+    [Theory]
+    [InlineData(@"Controls and Indicators\Numeric\Numeric with Units.vi", "unit=\"ft\"", 4)]
+    [InlineData(@"Malleable VIs\Class Adaptation\Compressor Cooler\Read Temperature.vi", "unit=\"degC\"", 1)]
+    [InlineData(@"Malleable VIs\Class Adaptation\Compressor Cooler\Read Temperature.vi", "unit=\"Cdeg\"", 1)]
+    public async Task The_unit_a_number_is_shown_in_survives(string example, string unit, int times)
+    {
+        // feet came back as metres and degC as K, a constant's unit hidden, and no export said so
+        if (await RoundTripAsync(example) is not { } t) return;
+        Assert.Equal(times, Count(t.Before, unit));
+        Assert.Equal(times, Count(t.After, unit));
+        Assert.Equal(Count(t.Before, "format="), Count(t.After, "format="));
+    }
+
+    [Theory]
+    [InlineData("double", "ft")]
+    [InlineData("double{m}", "")]
+    public async Task A_unit_no_number_can_show_is_refused(string type, string unit)
+    {
+        if (AixmlComposer.Locate(out _) is not { } setup) return;
+        using var tree = new TempTree("lvmcp-roundtrip-");
+        var xml = tree.PathOf("probe.xml");
+        await File.WriteAllTextAsync(xml, $"""
+            <VI _name="Probe.vi" description="Probe.">
+              <Control _name="x" type="{type}" unit="{unit}" uid="4201" uid_parent="root" value="0" outputs="value:"/>
+            </VI>
+            """);
+        var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "aixml2vi.py"),
+            [xml, tree.PathOf("Probe.vi")], 300, default);
+        Assert.Contains("UNSUPPORTED", run.StdErr);
+        Assert.Contains("unit=", run.StdErr);
+    }
 }
