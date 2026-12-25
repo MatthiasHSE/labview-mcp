@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Keep a Feedback Node's delay and its initializer inside a loop (2026-12-24)
+
+- **A Feedback Node's delay** was neither read nor written: `delay="5"` came back as 1 with no word. Its initializer may be
+  wired from inside the loop or in any frame now - it sits on the node then, as in Light a Scene.vi - which was refused.
+  Measured: delays 1, 2, 3 and 300, an array initializer.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
