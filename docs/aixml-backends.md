@@ -5692,3 +5692,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **Terminal names that come from a type's label are written with it** (2026-12-25): an Unbundle whose fields the document calls
   `element` types its input without field names, and the reference terminals of an XML parser node carry the document's name
   (`DOM document out`) where they said `reference` or the name in the part. 5 of NI's examples; only names differed.
+- **A control's FIXED-POINT default is read** (2026-12-25): it was decoded inside a cluster only, so NI's Fixed-Point Cast.vi came
+  back with 0 for its five values and no export said so. A default of a type the reader cannot decode (digital data, digital
+  waveform) is now named in a note, as a constant's was.

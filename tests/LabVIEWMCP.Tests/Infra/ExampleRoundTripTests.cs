@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using LabVIEWMcp.Infra;
 using LabVIEWMcp.Tests.Support;
 using Xunit;
@@ -151,5 +152,17 @@ public sealed class ExampleRoundTripTests
         var run = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "vi2aixml.py"),
             [original, tree.PathOf("export.xml")], 300, default);
         Assert.True(run.ExitCode == 0, run.StdErr);
+    }
+
+    [Fact]
+    public async Task A_fixed_point_default_survives()
+    {
+        // decoded inside a cluster only: the export said nothing and the copy started with 0
+        if (await RoundTripAsync(@"Numerics\Fixed-Point Cast.vi") is not { } t) return;
+        static List<string> Values(string xml) => XDocument.Parse(xml).Descendants()
+            .Where(e => ((string?)e.Attribute("type"))?.StartsWith("fixed{") == true)
+            .Select(e => e.Attribute("_name")!.Value + "=" + e.Attribute("value")!.Value).Order().ToList();
+        Assert.Contains("<+/-\\2C 6\\2C 3>=-4", Values(t.Before));
+        Assert.Equal(Values(t.Before), Values(t.After));
     }
 }
