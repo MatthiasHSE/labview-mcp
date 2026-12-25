@@ -24,8 +24,8 @@ unsaved in it. `last.txt` names the last program tried; the one that died is the
 `error` state in `actual.json`, and NI's log names it. Foreign VIs: `-LoadOnly`, never run them.
 
 **Two files at one path need different times.** LabVIEW runs the code of the file before when path and size are the same
-and the times lie 16 s or less apart (`docs/pylabview-stale-compiled-code.md`). A composer older than 2026-12-25 does not
-see to it: compose into a fresh folder, or wait. `edit_run.py place` sets the time itself.
+and the times lie 16 s or less apart (`docs/labview-state.md` 6). The server sees to it (`StaleLoads`); the scripts called
+directly do not. `compose.py` and `edit_run.py place` set the time themselves, `aixml2vi.py` alone does not.
 
 **A difference is a suspect, not a verdict.** Of the first ones most were the model's: `exp(-1e6)` is
 0, a locale writes `0,5`, an array of 2D arrays is no LabVIEW type. Settle it in LabVIEW first.

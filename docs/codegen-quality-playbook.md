@@ -120,7 +120,7 @@ everything the change does not name.
   controls come back as a plain enum, free text on the panel and the names of nodes are gone, the icon is a default one
   (`lvai_generate_vi` puts it back, not measured here).
 - **The control has to be run every time**: five falsified edits must be noticed (`--as wrong`). When three of them came
-  out right, LabVIEW was running the code of the file before (`docs/pylabview-stale-compiled-code.md`).
+  out right, LabVIEW was running the code of the file before (`docs/labview-state.md` 6).
 - Limits: the edits are written by hand, so an agent's skill is not in the numbers; the script route only, without layout
   and panel clean-up; waveforms, maps and variants cannot be read over ActiveX; no VI that waits for a user.
 
