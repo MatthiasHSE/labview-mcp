@@ -4998,11 +4998,14 @@ class Composer:
         """A control's or indicator's description (its tip strip and Context Help text): a
         cLStrObj on the ddo, before its typeDesc, the text quoted as pylabview writes it - read
         off vi.lib's Trim Whitespace (string).vi. The parts carry an EMPTY one ([NULL]) from
-        their donors; the text replaces that."""
+        their donors; the text replaces that. A WRITTEN empty text takes it off: the error cluster's
+        part brings NI's own (Trivial One Page Web Server.vi has none, 2026-12-25)."""
+        d = ddo.find("description")
+        if text == "" and d is not None:
+            ddo.remove(d)
         if not text:
             return
         text = unescape(text)
-        d = ddo.find("description")
         if d is None:
             d = ET.Element("description", {"class": "cLStrObj", "uid": str(self.alloc())})
             td = ddo.find("typeDesc")

@@ -2110,6 +2110,9 @@ class Reader:
             text = heap_text(raw).rstrip(" \t\r\n")
             if text:
                 el.set("description", escape_description(text))
+            elif (t or "").replace(" ", "") == aixml2vi.Composer.ERROR_CLUSTER_TYPE:
+                # said, or the composer's error cluster brings NI's palette text (2026-12-25)
+                el.set("description", "")
             # style, as NI's exports write it: latched (a boolean's mechanical action, ddo
             # objFlags 0x20000 - NI's Stop buttons carry 0x60000), Ring (a stdRing on a plain
             # number, items from its multiLabel buf) and Table (a tableControl)

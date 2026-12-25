@@ -5695,3 +5695,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **A control's FIXED-POINT default is read** (2026-12-25): it was decoded inside a cluster only, so NI's Fixed-Point Cast.vi came
   back with 0 for its five values and no export said so. A default of a type the reader cannot decode (digital data, digital
   waveform) is now named in a note, as a constant's was.
+- **An error cluster with no description says `description=""`** (2026-12-25), and the composer then takes off the text its palette
+  part brings (NI's Trivial One Page Web Server.vi). Without the attribute the palette's text stays, as before.

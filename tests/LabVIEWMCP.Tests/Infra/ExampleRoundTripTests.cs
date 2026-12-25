@@ -165,4 +165,13 @@ public sealed class ExampleRoundTripTests
         Assert.Contains("<+/-\\2C 6\\2C 3>=-4", Values(t.Before));
         Assert.Equal(Values(t.Before), Values(t.After));
     }
+
+    [Fact]
+    public async Task An_error_cluster_without_a_description_gets_none()
+    {
+        // the composer's error cluster brought the text of NI's palette control
+        if (await RoundTripAsync(@"Controls and Indicators\Web Browser\Trivial One Page Web Server.vi") is not { } t) return;
+        Assert.Equal(2, Count(t.Before, "description=\"\""));
+        Assert.DoesNotContain("can accept error information", t.After);
+    }
 }
