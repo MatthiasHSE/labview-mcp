@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Unregister an event with Not A Refnum (2026-12-24)
+
+- **Not A Refnum into Register For Events** unregisters that event of the registration wired in; it was refused for its type,
+  and so was every wire from the constant to a node that does not name its own refnum type. Measured: the event fired
+  afterwards does not arrive and the Event Structure times out, with the event wired instead it does.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
