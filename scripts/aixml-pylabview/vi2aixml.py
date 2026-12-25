@@ -762,6 +762,17 @@ _RESOLVER = None
 _CALLEE_SLOTS = {}
 
 
+def installed_file(comps):
+    """An anchored link's path as it is SPELLED on this machine - through an .llb container, where
+    link_file answers the member extracted to a temporary folder - or None."""
+    global _RESOLVER
+    import resolve
+    if _RESOLVER is None:
+        _RESOLVER = resolve.Resolver()
+    return next((p for p in (os.path.join(d, *comps[1:]) for a, d in _RESOLVER.roots if a == comps[0])
+                 if resolve.exists(p)), None)
+
+
 def link_file(path, caller_file):
     """A link's path -> the callee's file on this machine, or None: an anchored one through the
     installation's and the LVAddons' trees (resolve.py), a relative one from the caller's file."""
@@ -1039,10 +1050,15 @@ def typedef_links_by_uid(main, vi_file):
             comps = [s.text or "" for s in pref.findall("String")]
             kind = int(pref.get("TpVal") or 0)
             path = link_target_text((kind, comps), vi_file)
-            if not path.lower().endswith(".ctl"):
-                continue
             if kind == 0 and len(comps) > 1 and len(comps[0]) == 1:
                 path = comps[0] + ":\\" + "\\".join(comps[1:])
+            if kind == 0 and comps and comps[0].startswith("<"):
+                # a typedef of the INSTALLATION, `<vilib>|_xctls|Container State.ctl`: the anchor was taken
+                # for a folder, the file not found, and the binding dropped with no word - which no
+                # round trip shows, since both sides are read alike (2026-12-25)
+                # - one inside an .llb the same, which LabVIEW 2026 ships as FOLDERS: 171 links in 124 of
+                # NI's examples (2026-12-25)
+                path = installed_file(comps) or path
             if not os.path.isfile(path):
                 path = ctl_beside(path, vi_file) or path
             for off in tdcc.findall("LinkOffsetList/Offset"):
@@ -1053,26 +1069,52 @@ def typedef_links_by_uid(main, vi_file):
     return out
 
 
-def set_typedef_ctls(root, main, vi_file):
+def set_typedef_ctls(root, bundle, vi_file):
     """`ctl=` on every exported Control, Indicator and labelled Constant that is a typedef
     instance in the file, so export -> edit -> lvai_generate_vi binds it again (controlLook)
     instead of composing an unbound copy (request of 2026-11-28, point 9: "drops typedef
-    bindings on panes"). A Constant only with a label no other Constant carries - it is found by
-    its label - and only where the .ctl exists."""
-    links = typedef_links_by_uid(main, vi_file)
+    bindings on panes"). Answers a line for each binding of an exported element it could NOT name,
+    with the reason - until 2026-12-25 they were left out without a word, 1 in 3 of NI's examples'."""
+    links = typedef_links_by_uid(bundle.main, vi_file)
     if not links:
-        return
-    import collections
-    labels = collections.Counter(e.get("_name") for e in root.iter("Constant") if e.get("_name"))
-    for el in root.iter():
-        if el.tag not in ("Control", "Indicator", "Constant") or el.get("ctl"):
+        return []
+    import resolve
+    tags = ("Control", "Indicator", "Constant")
+    exported = {e.get("uid"): e for e in root.iter() if e.tag in tags}
+    lost, unbound = [], []
+    for uid, path in links.items():
+        el = exported.get(uid)
+        if el is None:
+            unbound.append(uid)
             continue
-        path = links.get(el.get("uid") or "")
-        if not path or not el.get("_name") or not os.path.isfile(path):
+        if el.get("ctl"):
             continue
-        if el.tag == "Constant" and labels[el.get("_name")] != 1:
-            continue
-        el.set("ctl", path.replace("\\", "\\5C"))
+        what = "%s %s is an instance of %s" % (el.tag, "'%s'" % el.get("_name") if el.get("_name") else "uid " + uid, path)
+        if not os.path.isfile(path):
+            lost.append(what + (", which is inside an .llb container file" if resolve.exists(path) else ", which is not there"))
+        elif not path.lower().endswith(".ctl"):
+            lost.append(what + ", which is not named .ctl")
+        elif not el.get("_name") and el.tag != "Constant":
+            # a CONSTANT needs no label of its own: the composer binds it by element (2026-12-25; until then
+            # 299 constants of NI's examples were named only as lost, for sharing one)
+            lost.append(what + ", and has no label to find it by")
+        elif (el.get("type") or "").startswith("array"):
+            # NI's RealMatrix.ctl: ctl= on an array names its ELEMENT's typedef, and lvai_generate_vi
+            # put a whole matrix in the place of one element (`typeKept: false`, 2026-12-25)
+            lost.append(what + ", an array typedef, which the attribute cannot name (it names the element's)")
+        else:
+            el.set("ctl", path.replace("\\", "\\5C"))
+    # a typedef INSIDE a control or constant: a bound one carries it in its .ctl, a plain cluster cannot
+    parents = {c: p for heap in (bundle.fp, bundle.bd) if heap is not None and unbound for p in heap.iter() for c in p}
+    at = {e.get("uid"): e for e in parents if e.get("class") == "typeDef"}
+    for uid in unbound:
+        e = parents.get(at.get(uid))
+        while e is not None and e.get("uid") not in exported:
+            e = parents.get(e)
+        if e is not None and not exported[e.get("uid")].get("ctl"):
+            el = exported[e.get("uid")]
+            lost.append("%s '%s' holds an instance of %s" % (el.tag, el.get("_name") or "uid " + el.get("uid"), links[uid]))
+    return list(dict.fromkeys(lost))
 
 
 def read_files_at_once(files, read):
@@ -5353,13 +5395,14 @@ def main(argv):
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
-    if not src.lower().endswith(".xml"):
-        set_typedef_ctls(root, reader.b.main, os.path.abspath(src))
+    lost_typedefs = [] if src.lower().endswith(".xml") else set_typedef_ctls(root, reader.b, os.path.abspath(src))
     if dots_json:
         write_coercion_dots(reader, root, dots_json)
     escape_illegal_xml_chars(root)
     ET.indent(root, "  ")
     text = ET.tostring(root, encoding="unicode")
+    for line in lost_typedefs:
+        text += "\n<!-- vi2aixml: typedef not carried: %s -->" % html.escape(line, quote=False).replace("--", "- -")
     pane = getattr(reader, "pane_id", None)
     if pane is not None:
         # the connector pane PATTERN, which AIXML has no attribute for: it is part of a subVI's

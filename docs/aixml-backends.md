@@ -5057,6 +5057,35 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   label is on the type inside the TypeDef: composed again, NI's Convert C to F.vi named five parameters and no return value
   for its one of each. The method itself loaded executable, but LabVIEW took the whole XControl for "not fully defined" and
   broke every VI holding one (Run Dual Mode Thermometer XControl.vi, whose own copy was right all along).
+## Name the installation's typedefs in an export (2026-12-24)
+
+- **`ctl=` for a typedef of the installation** (`<vilib>|...|Message Priority.ctl`): the reader took the anchor for a folder
+  and dropped the binding with no word - 75 of them in 56 of 1431 examples, 18 times the Actor Framework's Message Priority.
+  No round trip shows such a loss, both sides are read alike. An ARRAY that is itself the instance (RealMatrix.ctl) gets no
+  `ctl=`, which would name its element's typedef; the export ends with `<!-- vi2aixml: typedef not carried: ... -->`. A
+  typedef inside an `.llb` is still dropped.
+
+## Name a typedef inside an .llb, and every binding an export cannot carry (2026-12-24)
+
+- **A typedef inside an `.llb` is named with `ctl=`**, and every binding of an exported control or constant that cannot be is
+  a line `typedef not carried: ... ` after `</VI>`, with the reason. LabVIEW 2026 ships its `.llb`s as FOLDERS, so the files are
+  there: 171 links in 124 of the 1607 examples were dropped without a word. 92 VIs name one, 87 of them compose, and all 87
+  load executable with the original's default values. The other lines: a constant sharing its label with another
+  (`lvai_generate_vi` finds a constant by its label), one with no label, an array typedef, a typedef inside a plain
+  cluster, a file that is not there, inside an `.llb` container FILE (none in the examples) or not named `.ctl`.
+
+## Tell the caller which typedefs an export did not carry (2026-12-24)
+
+- **`typedefNotCarried`** in the answer of `lvai_convert_vi_to_aixml` (and per row of `lvai_convert_vis_to_aixml`) lists the
+  typedef instances the export does not name, with `typedefNote` saying what to do; until then they stood only in a comment
+  of the file. Absent when there is none. NI's own exports served from the cache carry no such comment.
+
+## Keep the typedef of constants that share a label or have none (2026-12-24)
+
+- **Typedef constants that share a label, or have none, keep their typedef** (2026-12-25): the export left their `ctl=` out,
+  because LabVIEW's helper finds a constant by its label, though the composer binds each by element. 55 of NI's examples, state
+  machines mostly: 340 constants named where 37 were, 338 bound in the copy, 46 of 46 that compose load executable in LabVIEW
+  2026. `lvai_generate_vi` refuses two alike no longer; one the composer leaves unbound fails the `controlLook` step by name.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
