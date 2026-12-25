@@ -133,4 +133,26 @@ public sealed class ComposerFormerRefusalTests
             """) is not { } vi) return;
         Assert.Contains("items=\"plain,&quot;quoted&quot;,a&quot;b\"", vi.Read);
     }
+
+    [Theory]
+    [InlineData("&lt;Logging Event&gt;: User Event")]
+    [InlineData("&lt;LogRecord&gt;: User Event")]
+    public async Task A_user_event_is_registered_under_the_name_the_event_structure_gives_it(string selector)
+    {
+        // A logger in the shipping examples: a SubVI hands the event out as `Logging Event`, its payload is called LogRecord
+        if (await ComposeAsync($"""
+            <Control _name="Logging Event" type="ref{"{UserEvent}{string.LogRecord}"}" uid="4201" uid_parent="root" value="" outputs="value:4201.v"/>
+            <Node _name="Register For Events" uid="4202" uid_parent="root" inputs="event registration refnum:,error in (no error):,event source:4201.v" outputs="event registration refnum:4202.r,error out:"/>
+            <Structure _name="Event Structure" uid="4203" uid_parent="root">
+              <Tunnel _id="In1" uid="4204" uid_parent="4203" inputs="value:4202.r"/>
+              <CaseFrame selector="{selector}" uid="4205" uid_parent="4203">
+                <Tunnel _id="In1" uid="4206" uid_parent="4205" outputs="value:"/>
+                <Node _name="Event Data Node" uid="4207" uid_parent="4205" fields="LogRecord" outputs="LogRecord:4207.d"/>
+                <Indicator _name="last" type="string" uid="4208" uid_parent="4205" value="" inputs="value:4207.d"/>
+              </CaseFrame>
+            </Structure>
+            """) is not { } vi) return;
+        Assert.Contains(selector.Replace(": ", "\\3A "), vi.Read);
+        Assert.Contains("LogRecord\" outputs=\"LogRecord:", vi.Read);
+    }
 }

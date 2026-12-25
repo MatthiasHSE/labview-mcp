@@ -5529,3 +5529,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **A number-to-string node on a cluster** answers a cluster of strings.
 - **The constant e** (`<FixedConst _name="E"/>`, value index 0A) is composed; it read back 2.718281828.
 - **A combo box item may hold a quote**: the refusal was a precaution, the item comes back whole.
+- **A user event a SubVI hands out** is registered under that terminal's name where the Event Structure names it so
+  (`Logging Event`, whose payload is called LogRecord), also when the registration goes straight to the dynamic terminal.
