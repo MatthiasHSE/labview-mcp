@@ -154,7 +154,9 @@ def in_file(vi):
         for f in os.listdir(d):
             q = re.search(r"_(FPHb|BDHb)\w*\.xml$", f)
             if q:
-                s = text(J(d, f)); shown = [un(z.strip()) for z in re.findall(r"<text>(.*?)</text>", s, re.S) if "CDATA" not in z]
+                s = re.sub(r'class="label"[^>]*>\s*<objFlags>(\d+)</objFlags>(?:(?!</label>|</SL__arrayElement>).)*?</text>',
+                           lambda m: "" if int(m[1]) & 8 else m[0], text(J(d, f)), flags=re.S)      # a hidden label is no loss
+                shown = [un(z.strip()) for z in re.findall(r"<text>(.*?)</text>", s, re.S) if "CDATA" not in z]
                 out["texts " + q[1]] = collections.Counter(z[:90] for z in shown if len(z) > 3)
                 out["objects " + q[1]] = collections.Counter(re.findall(r'class="(tabControl|page|stdGraph|stdClust|stdNum|stdString|stdBool|stdRing|indArr)"', s))
             if re.search(r"_icl8\w*\.png$", f):
@@ -165,7 +167,7 @@ def in_file(vi):
 
 def losses(a):
     w = Worker(a, OWN); b = load(a.dir, a.name, "built.json"); res = {}; tmp = J(a.dir, a.name)
-    trailer = lambda s: collections.Counter(re.sub(r'\s*\buids?="[^"]*"', "", x) for x in re.findall(r"<\?lvmcp (?!linkcheck|express|calllink|paneflags).*?\?>", s[s.rindex("</VI>"):]))
+    trailer = lambda s: collections.Counter(re.sub(r'\s*\b(?:uids?|net)="[^"]*"', "", x) for x in re.findall(r"<\?lvmcp (?!linkcheck|express|calllink|paneflags).*?\?>", s[s.rindex("</VI>"):]))
     notes = lambda s: collections.Counter(re.sub(r"\d+", "#", x)[:200] for x in re.findall(r"<!-- vi2aixml: (.*?) -->", s, re.S))
     for t in picked(a):
         n = t["id"]; here = J(a.dir, t["tree"], t["vi"]); x = [J(tmp, n + e) for e in (".was.xml", ".want.xml", ".is.xml")]

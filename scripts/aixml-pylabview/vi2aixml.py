@@ -5707,6 +5707,17 @@ def main(argv):
         # the net the RIGHT dynamic event terminal drives - sourceless in AIXML, named after its
         # first consumer; the composer makes that terminal its source again
         text += '\n<?lvmcp dynout uid="%s" net="%s"?>' % (uid, html.escape(net, quote=True))
+    import wire_labels
+    for sig in reader.b.bd.iter() if reader.b.bd is not None else ():
+        # the label a wire SHOWS; LabVIEW saves a hidden one on many more
+        shown = wire_labels.text_of(sig) if sig.get("class") == "signal" else None
+        if shown and shown.strip():
+            net = next((n for n in (reader.term_net.get(t.get("uid")) for t in sig.find("termList")) if n), None)
+            if net:
+                text += '\n<?lvmcp wirelabel net="%s" text="%s"?>' % (html.escape(net, quote=True), html.escape(shown, quote=True))
+            else:
+                text += "\n<!-- vi2aixml: wire label not carried: %s - its wire is in no net of this export -->" % (
+                    html.escape(shown.replace("--", "- -")))
     for uid, nets in sorted(reader.dyn_frame_nets.items()):
         # the two dynamic event terminals INSIDE a frame: the registration it reads, and the one it hands
         # on - a re-registration, as in every DQMH API tester
