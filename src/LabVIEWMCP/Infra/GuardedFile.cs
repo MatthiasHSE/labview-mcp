@@ -47,37 +47,10 @@ internal static class GuardedFile
     public static Task WriteAllTextAsync(string path, string? text, Encoding encoding, CancellationToken ct = default) => IoFile.WriteAllTextAsync(Guard(path), text, encoding, ct);
 
     public static void Copy(string from, string to) => IoFile.Copy(Guard(from), Guard(to));
-    public static void Copy(string from, string to, bool overwrite) => Younger(to, () => IoFile.Copy(Guard(from), Guard(to), overwrite));
+    public static void Copy(string from, string to, bool overwrite) => IoFile.Copy(Guard(from), Guard(to), overwrite);
     public static void Move(string from, string to) => IoFile.Move(Guard(from), Guard(to));
-    public static void Move(string from, string to, bool overwrite) => Younger(to, () => IoFile.Move(Guard(from), Guard(to), overwrite));
+    public static void Move(string from, string to, bool overwrite) => IoFile.Move(Guard(from), Guard(to), overwrite);
     public static void Delete(string path) => IoFile.Delete(Guard(path));
-
-    /// <summary>
-    /// LabVIEW runs the code it compiled for the OLD file when a replaced VI has the same path and
-    /// size and the times lie 16 s or less apart - in silence (measured 2026-12-25,
-    /// docs/pylabview-stale-compiled-code.md). So a VI written over another is 17 s younger than it.
-    /// The composer's replace_file (aixml2vi.py) does the same.
-    /// </summary>
-    private static void Younger(string to, Action write)
-    {
-        var was = TimeOfVi(to);
-        write();
-        MakeYounger(to, was);
-    }
-
-    /// <summary>For a writer that is no copy: the time of the VI about to be written over, null when there is none.</summary>
-    internal static DateTime? TimeOfVi(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".vi" or ".vim" or ".vit" or ".ctl" or ".ctt" && Exists(path)
-            ? IoFile.GetLastWriteTimeUtc(path) : null;
-
-    /// <summary>... and, after the write, the file made younger than that one.</summary>
-    internal static void MakeYounger(string to, DateTime? before)
-    {
-        if (before is not { } was || (was - IoFile.GetLastWriteTimeUtc(to)).TotalSeconds is <= -17 or >= 3600) return;
-        // the file is written; only its time is not
-        try { IoFile.SetLastWriteTimeUtc(to, was.AddSeconds(17)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
 }
 
 /// <summary>What `Directory` means in this project - see <see cref="GuardedFile"/>.</summary>

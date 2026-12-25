@@ -145,10 +145,8 @@ internal sealed class MalleableTools
                     + $"kept at {bundleDirectory}.", bundleDirectory);
 
             // ---------------------------------------------------------------- 5. rebuild
-            var was = File.TimeOfVi(vim);
             var rebuild = await PyLabview.RunAsync(bundleTool, bundleTool.ReadRsrcPy,
                 ["-c", "-m", mainXml, "-i", vim], Rpc.ClampToolWait(timeoutSeconds), ct);
-            if (rebuild.ExitCode == 0) File.MakeYounger(vim, was);
             steps.Add(new JsonObject
             {
                 ["step"] = "rebuild",

@@ -242,7 +242,6 @@ internal sealed class PyLabviewTools
                 return Json.Error("badArguments", $"No file at mainXmlPath '{mainXmlPath}'.");
 
             var existed = File.Exists(viPath);
-            var was = File.TimeOfVi(viPath);
             var wait = Rpc.ClampToolWait(timeoutSeconds);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var run = await PyLabview.RunAsync(bundle, bundle.ReadRsrcPy, ["-c", "-m", mainXmlPath, "-i", viPath], wait, ct);
@@ -258,7 +257,6 @@ internal sealed class PyLabviewTools
             if (run.ExitCode != 0)
                 return Json.Error(FileBusy(run.StdErr) ? "fileBusy" : "rebuildFailed",
                     $"pylabview exited {run.ExitCode}.", new { stderr = run.StdErr });
-            File.MakeYounger(viPath, was);
 
             var warnings = new JsonArray();
             foreach (var w in run.Warnings) warnings.Add(w);
