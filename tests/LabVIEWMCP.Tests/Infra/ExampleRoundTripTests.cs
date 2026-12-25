@@ -82,4 +82,16 @@ public sealed class ExampleRoundTripTests
         Assert.Contains("UNSUPPORTED", run.StdErr);
         Assert.Contains("unit=", run.StdErr);
     }
+
+    [Theory]
+    [InlineData(@"Design Patterns\Registration Map\Do Cleaning Service.vi")]                                // shift registers
+    [InlineData(@"Collections\Map Collection - Comparing Test Results.vi")]                                // a tunnel
+    [InlineData(@"Performance\Variant Attribute Lookup Table\Lookup Or Add Variant Attribute.vi")]         // in-place nodes
+    public async Task A_comment_stays_on_what_it_is_attached_to(string example)
+    {
+        // the text came back as a free label
+        if (await RoundTripAsync(example) is not { } t) return;
+        Assert.Equal(Count(t.Before, "<FreeLabel"), Count(t.After, "<FreeLabel"));
+        Assert.Equal(Count(t.Before, " comment="), Count(t.After, " comment="));
+    }
 }

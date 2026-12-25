@@ -5678,3 +5678,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **The unit a number is shown in is carried as `unit=`** (2026-12-25, `docs/aixml-reference.md` "Unit"): after an edit `ft` read `m`
   and `degC` read `K`, and a constant's unit was hidden, in 13 of NI's 16 examples with units, without a word. A new indicator of
   `double{Cdeg}` took the display format `%.2f` of the part it was cut from (5 examples); it gets the default now.
+- **A comment attached to a shift register, a tunnel or a node of an In Place Element Structure stays attached** (2026-12-25, 5 of
+  NI's examples): it came back as a free label. The object named is the DCO on the structure's border, as in NI's files.
