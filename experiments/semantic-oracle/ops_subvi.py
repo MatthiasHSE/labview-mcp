@@ -25,7 +25,7 @@ def setup(p, d):
         if r.random() < .3: d.const(arr(e))
     if r.random() < .6:
         c = [t for _, t in d.nets if is_enum(t)] + [p.clu, "double", "int32", "string", ("clu", (("A", e), ("N", "int32"), ("L", arr("double"))))]
-        for t in set(r.sample(c, r.randint(1, 3))):
+        for t in dict.fromkeys(r.sample(c, r.randint(1, 3))):   # not a set: its order changes per process
             n = "t_s%d_%d" % (p.seed, len(p.ctls)); p.ctls[t] = n
             p.files[n] = '<VI _name="%s.vi" description="A typedef."><Control _name="%s" type=%s uid="5001" uid_parent="root" value=%s outputs="value:"/></VI>' % (
                 n, r.choice(["Mode", "Settings"]), quoteattr(spell(t)), quoteattr(lit(t, default(t))))

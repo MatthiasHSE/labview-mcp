@@ -112,8 +112,9 @@ PATTERNS = [("a", "a"), ("[0-9]+", "[0-9]+"), ("b*", "b*"), (" +", " +"), ("^a",
 
 
 def mp(s, off, pat):
-    m = re.compile(pat, re.DOTALL).search(s, off) if off < len(s) else None
-    if m and pat.startswith("^"): m = m if m.start() == off else None
+    # a leading ^ anchors at the OFFSET, not at the start of the string (LabVIEW 2026, seed 197017)
+    at = re.compile(pat.lstrip("^"), re.DOTALL)
+    m = (at.match if pat.startswith("^") else at.search)(s, off) if off < len(s) else None
     if not m or (off >= len(s) and off > 0): return s, "", "", -1
     return s[:m.start()], m.group(0), s[m.end():], m.end()
 

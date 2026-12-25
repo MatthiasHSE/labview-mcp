@@ -4,6 +4,13 @@ cluster arrays and 3D arrays. Types ActiveX cannot carry (extended, complex, tim
 import cmath, math, struct
 import generate
 from generate import *
+
+
+def phase(p):
+    """The angle; that of a zero hangs on the signs of its parts, which are not modelled (seed 197033)."""
+    if p == 0 and (math.copysign(1, p.real) < 0 or math.copysign(1, p.imag) < 0): raise Skip()
+    return cmath.phase(p)
+
 from xml.sax.saxutils import quoteattr
 
 BITS = {t: b for t, (b, _) in INTS.items()}
@@ -394,7 +401,7 @@ def cplx(d, name):
                    lambda v: (lv(lambda p: p.real, v), lv(lambda p: p.imag, v)))
     elif end == "polar":
         x, y = put(d, "Complex To Polar", [("r * e^(i*theta)", z)], [("r", ht(scal)), ("theta", ht(scal))],
-                   lambda v: (lv(lambda p: (f32 if single else float)(abs(p)), v), lv(lambda p: (f32 if single else float)(cmath.phase(p)), v)))
+                   lambda v: (lv(lambda p: (f32 if single else float)(abs(p)), v), lv(lambda p: (f32 if single else float)(phase(p)), v)))
     else:
         x = put(d, "Absolute Value", [("x", z)], [("abs(x)", ht(scal))], lambda v: (lv(lambda p: (f32 if single else float)(abs(p)), v),))[0]
         y = None
