@@ -5012,6 +5012,12 @@ load - `Fatal insanities(0x00020000)`, DAbort 0x1A7102DF, `fpsane.cpp(560)`.
 - **Complex To Re/Im and To Polar of a waveform** answer waveforms of doubles; typing them from their input as a plain
   number stopped the composer with `KeyError: 'MeasureData'`.
 
+## Type arithmetic on clusters field by field (2026-12-24)
+
+**Eight more small refusals and one silent loss** (2026-12-25), from NI's shipping examples:
+- **Arithmetic on clusters** is typed field by field - with a scalar, another cluster, or an array of clusters - where a
+  node with a cluster operand was refused for its result type. Measured in LabVIEW 2026.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
