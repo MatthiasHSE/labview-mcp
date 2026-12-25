@@ -5376,6 +5376,10 @@ on siblings B and C of A: a method of B behind each of the three is `Wire: Class
 runs, and LabVIEW's own save types all three A. The composer gave the wire the class of the first
 object it saw, so a node typed by that wire was built on the wrong class.
 
+A common class wins over a common INTERFACE; an interface counts when it is the only nearest one they
+share, and with several and no common class the document is refused, because LabVIEW breaks the VI
+(NI's `Basic Interfaces\2. Class and Interface Coercion Rules.vi`, whose three pairs the test repeats).
+
 ## A bracket in an enum item or a field name (fixed 2026-12-25)
 
 A `]` in a name is written `\5D` and a `[` raw, NI's spelling, and the composer counted brackets as structure:

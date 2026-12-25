@@ -604,6 +604,45 @@ class Resolver:
             cur = nxt
         return out
 
+    def class_interfaces(self, cls_file, depth=8):
+        """The INTERFACE files a .lvclass implements or inherits, itself first when it is one:
+        {normalized path: (file, set of the interfaces IT inherits)} - so the nearest of a set are
+        those no other member of the set inherits."""
+        out = {}
+
+        def flag(f):
+            try:
+                root = ET.parse(materialize(f) or f).getroot()
+            except (OSError, ET.ParseError):
+                return None, False
+            return root, any(p.get("Name") == "NI.LVClass.IsInterface" and (p.text or "").strip().lower() == "true"
+                             for p in root.iter("Property"))
+
+        def walk(f, left):
+            key = os.path.normcase(os.path.abspath(f))
+            if key in out:
+                return out[key][1] | {key}
+            root, iface = flag(f)
+            above = set()
+            for item in root.iter("Item") if root is not None and left else ():
+                url = item.get("URL") if item.get("Type") == "Parent" else None
+                if not url:
+                    continue
+                if url.startswith("/<"):
+                    anchor, _, rest = url[1:].partition("/")
+                    hits = [os.path.join(d, *rest.split("/")) for a, d in self.roots if a == anchor]
+                else:
+                    hits = [os.path.normpath(os.path.join(f, *url.split("/")))]
+                up = next((h for h in hits if exists(h)), None)
+                if up:
+                    above |= walk(up, left - 1)
+            if iface:
+                out[key] = (f, above)
+                return above | {key}
+            return above
+        walk(cls_file, depth)
+        return out
+
     def _parent_by_link_info(self, root, cls_file):
         """The parent of a class written before the Parent item (LabVIEW 2019 and older), whose link is only in
         NI.LVClass.ParentClassLinkInfo: DQMH's Cloneable Module Admin.lvclass, so `External Launch`, declared by
