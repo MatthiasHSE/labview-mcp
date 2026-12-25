@@ -5546,3 +5546,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   catalogue, which refused it on a plain string; a harvested part now counts as proof. Measured: `a` + `bc` reads `abc`.
 - **TDMS List Contents with `group name` wired** answers a 1D array of channel names and a string; it was typed as the 2D
   array of the unwired node, and an Index Array behind it refused.
+- **A labelled empty string constant** is exported as `<Constant type="string" value="">` with its name, which a
+  `<FixedConst>` cannot carry; Create User Event names the event by it and was refused.
