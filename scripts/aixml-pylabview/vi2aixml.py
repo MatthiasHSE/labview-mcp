@@ -1090,11 +1090,9 @@ def set_typedef_ctls(root, bundle, vi_file):
     links = typedef_links_by_uid(bundle.main, vi_file)
     if not links:
         return []
-    import collections
     import resolve
     tags = ("Control", "Indicator", "Constant")
     exported = {e.get("uid"): e for e in root.iter() if e.tag in tags}
-    labels = collections.Counter(e.get("_name") for e in exported.values() if e.tag == "Constant")
     lost, unbound = [], []
     for uid, path in links.items():
         el = exported.get(uid)
@@ -1108,11 +1106,10 @@ def set_typedef_ctls(root, bundle, vi_file):
             lost.append(what + (", which is inside an .llb container file" if resolve.exists(path) else ", which is not there"))
         elif not path.lower().endswith(".ctl"):
             lost.append(what + ", which is not named .ctl")
-        elif not el.get("_name"):
+        elif not el.get("_name") and el.tag != "Constant":
+            # a CONSTANT needs no label of its own: the composer binds it by element (2026-12-25; until then
+            # 299 constants of NI's examples were named only as lost, for sharing one)
             lost.append(what + ", and has no label to find it by")
-        elif el.tag == "Constant" and labels[el.get("_name")] != 1:
-            # lvai_generate_vi finds a constant by its label and refuses two alike
-            lost.append(what + ", and shares its label with another constant")
         elif (el.get("type") or "").startswith("array"):
             # NI's RealMatrix.ctl: ctl= on an array names its ELEMENT's typedef, and lvai_generate_vi
             # put a whole matrix in the place of one element (`typeKept: false`, 2026-12-25)

@@ -176,7 +176,7 @@ internal static class ControlLook
                     refusal ??= $"{m.Groups[1].Value} '{label}': ctl=\"{ctl}\" names no .ctl file (an absolute " +
                                 "path, or one relative to the LabVIEW folder such as " +
                                 "vi.lib\\5CNXG_controls\\5CString\\5CString Control NI_NXG.ctl).";
-                else if (label.Length == 0)
+                else if (label.Length == 0 && !(constant && keepTypedefCtl))
                     refusal ??= $"A {m.Groups[1].Value} with ctl=\"{ctl}\" has no _name: the control is found by its label.";
                 else if (constant && IsArrayType(attrs.GetValueOrDefault("type")))
                     refusal ??= $"Constant '{label}': ctl= on an ARRAY constant is not supported - a .ctl names the " +
@@ -188,7 +188,7 @@ internal static class ControlLook
                     // never the array (2026-11-30)
                     replacements.Add(new Replacement(label, resolved, "ctl", indicator, constant,
                                                      ArrayElement: !constant && IsArrayType(attrs.GetValueOrDefault("type"))));
-                var keep = keepTypedefCtl && resolved is not null && label.Length > 0
+                var keep = keepTypedefCtl && resolved is not null && (label.Length > 0 || constant)
                            && !IsArrayType(attrs.GetValueOrDefault("type"));
                 return m.Value.Replace(CtlAttr.Match(m.Value).Value, keep ? CtlAttribute(resolved!) : "",
                                        StringComparison.Ordinal);
@@ -219,7 +219,9 @@ internal static class ControlLook
         // A CONSTANT IS FOUND BY ITS LABEL, and the helper replaces ONE per label: two ctl=
         // constants sharing a label left the other one bare, in silence - 2 of 3 `Mode` constants
         // of a generated test kept their coercion dots (measured 2026-11-30). Refused by name.
-        if (refusal is null && replacements.Where(r => r.IsConstant).GroupBy(r => r.Label, StringComparer.Ordinal)
+        // The COMPOSER binds each constant itself, by element, so there nothing is refused before it
+        // has: NotFindable names what it left (2026-12-25, 299 constants in 55 of NI's examples).
+        if (refusal is null && !keepTypedefCtl && replacements.Where(r => r.IsConstant).GroupBy(r => r.Label, StringComparer.Ordinal)
                 .FirstOrDefault(g => g.Count() > 1) is { } twice)
             refusal = $"{twice.Count()} constants with ctl= share the label '{twice.Key}': a constant is found by " +
                       "its label and only one of them would be bound. Give each a _name of its own " +
@@ -243,8 +245,25 @@ internal static class ControlLook
         [.. report.Select(r => r?.GetValue<string>() ?? "")
                   .Where(r => r.StartsWith(TypedefBoundPrefix, StringComparison.Ordinal))
                   .Select(r => r[TypedefBoundPrefix.Length..].Split('|', 3))
-                  .Where(p => p.Length == 3 && p[1].Length > 0)
+                  .Where(p => p.Length == 3 && (p[1].Length > 0 || p[0] == "constant"))
                   .Select(p => (p[0] == "constant", p[1], p[2]))];
+
+    /// <summary>
+    /// What is left of <paramref name="asked"/> once the composer has bound <paramref name="bound"/>: the
+    /// replacements LabVIEW's helper can still do, and the labels of constants it could NOT find - one
+    /// that shares its label with another constant, or has none. Counted, not matched: of two alike the
+    /// composer may have bound one, and the helper would then take either.
+    /// </summary>
+    internal static (List<Replacement> Left, List<string> NotFindable) AfterComposer(
+        IReadOnlyList<Replacement> asked, IReadOnlyList<(bool IsConstant, string Label, string Ctl)> bound)
+    {
+        var left = asked.Where(r => r.ArrayElement || !bound.Any(b => b.IsConstant == r.IsConstant && b.Label == r.Label)).ToList();
+        var lost = asked.Where(r => r.IsConstant).GroupBy(r => r.Label, StringComparer.Ordinal)
+            .Where(g => (g.Count() > 1 || g.Key.Length == 0) && g.Count() > bound.Count(b => b.IsConstant && b.Label == g.Key))
+            .Select(g => g.Key).ToList();
+        left.RemoveAll(r => r.IsConstant && lost.Contains(r.Label));
+        return (left, lost);
+    }
 
     /// <summary>A .ctl named absolutely or relative to the LabVIEW folder (or its vi.lib), or null.</summary>
     internal static string? ResolveCtl(string ctl, string? labviewRoot)

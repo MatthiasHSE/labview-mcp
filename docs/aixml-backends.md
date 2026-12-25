@@ -5668,3 +5668,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   label is on the type inside the TypeDef: composed again, NI's Convert C to F.vi named five parameters and no return value
   for its one of each. The method itself loaded executable, but LabVIEW took the whole XControl for "not fully defined" and
   broke every VI holding one (Run Dual Mode Thermometer XControl.vi, whose own copy was right all along).
+- **Typedef constants that share a label, or have none, keep their typedef** (2026-12-25): the export left their `ctl=` out,
+  because LabVIEW's helper finds a constant by its label, though the composer binds each by element. 55 of NI's examples, state
+  machines mostly: 340 constants named where 37 were, 338 bound in the copy, 46 of 46 that compose load executable in LabVIEW
+  2026. `lvai_generate_vi` refuses two alike no longer; one the composer leaves unbound fails the `controlLook` step by name.
