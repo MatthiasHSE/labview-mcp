@@ -39,6 +39,11 @@ Call Parent; objects through casts, arrays, dispatch loops, Select, cases and re
 writes the `.lvclass` files with no LabVIEW and no project (spec `k_s<seed>.json`, members `m<height>_<class>~<method>.xml`).
 LabVIEW keeps every class it loaded: never run a directory twice, and run the edit route on a set whose original was not run.
 Not modelled there: object fields, interfaces, private scope, class property nodes, To More Generic Class.
+Measured in LabVIEW: objects are equal when run-time class AND data are, whatever the wire's class; an unwired
+input takes the DISPATCHED member's default; a failed cast answers 1448 and the target class's default object;
+a static method's name must not repeat in a descendant; `New Data Value Reference` refuses an object outside its class.
+Objects therefore stay out of value references, panel references, and constants that hold one inside a cluster or map,
+and an object enters a For Loop by one tunnel (`tunnels_in`), the shape of the crash below.
 
 Some class programs end LabVIEW 2026 on LOADING, or load with "VI failed to compile": its optimiser fails on an
 object passed through nested For Loops, at random. ONE clean load proves nothing: load 60 copies or more

@@ -527,6 +527,10 @@ def tunnels_in(d, body, uid, n, index_ok):
     got = []
     for _ in range(n):
         s, t = d.pick(lambda t: True)
+        # one tunnel per object: with a second one for the same wire LabVIEW's optimiser ends LabVIEW at random
+        # (docs/labview-crash-signatures.md, dfir_26_3.dll+0x168EC)
+        if index_ok and "'obj'" in repr(t) and any(s == x[0] for x in got):
+            continue
         ix = index_ok and is_arr(t) and d.p.r.random() < .7
         u = d.p.new(); inner = body.net(t[1] if ix else t)
         got.append((s, inner, ix))

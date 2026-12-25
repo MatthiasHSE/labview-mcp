@@ -192,7 +192,9 @@ def add_dim(t): return arr2(t[1]) if is_arr(t) else arr(t)
 
 def pad(rows, t):
     """Rows of one 2D array: LabVIEW pads the short ones."""
-    w = max([len(x) for x in rows] or [0]); return [x + [default(t[1])] * (w - len(x)) for x in rows]
+    w = max([len(x) for x in rows] or [0])
+    if w * len(rows) > 10 ** 6: raise Skip()
+    return [x + [default(t[1])] * (w - len(x)) for x in rows]
 
 
 @op("Collect")
@@ -270,7 +272,7 @@ def inplace(d, name):
             elif k == "array2": s, t = d.pick(is_a2); extra = [d.const("int32", r.randint(0, 2))[0] for _ in range(2)]
             elif k == "cluster": s, t = d.pick(lambda q: is_clu(q) and q[1][0][0] in ("A", "status")); extra = r.sample(range(len(t[1])), r.randint(1, len(t[1])))
             elif k == "split": s, t = d.pick(is_arr); extra = [d.const("int32", r.randint(0, 3))[0] for _ in range(r.randint(1, 3))]
-            else: s, t = d.pick(lambda q: k != "map" or q in ("int32", "string", "double")); extra = None
+            else: s, t = d.pick(lambda q: q in ("int32", "string", "double") if k == "map" else q[0] != "obj"); extra = None     # a class allows a reference to its data in its members only
         except Skip: continue
         d.p.used.append("In Place " + k); p = {"k": k, "s": s, "t": t, "x": extra}; pairs_.append(p)
         if k == "inout":
@@ -405,7 +407,7 @@ def show_map(d, m, kt, vt):
 
 @op("Map")
 def map_(d, name):
-    r = d.p.r; vt = d.pick(lambda t: True)[1]; m, kt, _ = new_map(d, vt)
+    r = d.p.r; vt = d.pick(lambda t: "'obj'" not in repr(t))[1]; m, kt, _ = new_map(d, vt)
     for _ in range(r.randint(1, 6)):
         k = r.choice(["ins"] * 3 + ["look", "look", "rem", "size", "empty", "maxmin"]); key = exactly(d, kt); M = ("map out", None, "wire")
         if k == "ins":
@@ -467,6 +469,6 @@ def variant(d, name):
 
 @op("Value Reference")
 def dvr(d, name):
-    s, t = d.pick(lambda q: True)
+    s, t = d.pick(lambda q: q[0] != "obj")     # a class allows a reference to its data in its members only
     ref, err = raw(d, "New Data Value Reference", [("data value", s)], [("data value reference", None, "wire"), X], lambda v: (v, 0))
     raw(d, "Delete Data Value Reference", [("data value reference", ref), ("error in", err)], [("data value", t, "show"), ("error out", ERR, "show")], lambda v, _: (v, (False, 0, "")))
