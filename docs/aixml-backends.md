@@ -5527,3 +5527,4 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **Arithmetic on clusters** is typed field by field - with a scalar, another cluster, or an array of clusters - where a
   node with a cluster operand was refused for its result type. Measured in LabVIEW 2026.
 - **A number-to-string node on a cluster** answers a cluster of strings.
+- **The constant e** (`<FixedConst _name="E"/>`, value index 0A) is composed; it read back 2.718281828.

@@ -113,4 +113,15 @@ public sealed class ComposerFormerRefusalTests
             """) is not { } vi) return;
         Assert.Contains("inputs=\"value:4211.array\"", vi.Read);
     }
+
+    [Fact]
+    public async Task The_constant_e_is_composed()
+    {
+        if (await ComposeAsync("""
+            <FixedConst _name="E" uid="4201" uid_parent="root" outputs="value:4201.v"/>
+            <Indicator _name="x" type="double" uid="4220" uid_parent="root" value="0" inputs="value:4201.v"/>
+            """) is not { } vi) return;
+        Assert.Contains("FixedConst _name=\"E\"", vi.Read);
+        Assert.Contains("4005BF0A8B145769", vi.Heap.ToString());
+    }
 }
