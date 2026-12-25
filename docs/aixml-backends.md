@@ -5366,6 +5366,15 @@ compose again.
 - **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
   a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
 
+## A bracket in an enum item or a field name (fixed 2026-12-25)
+
+A `]` in a name is written `\5D` and a `[` raw, NI's spelling, and the composer counted brackets as structure:
+`uint16{Volts [V\5D,Amps [A\5D}` composed as an enum of ONE item, a ring likewise, and
+`cluster{double.Speed [m/s\5D,bool.On}` lost the second field - exit 0 each time. Items split at every raw comma
+now, a type's fields at the commas outside braces only, and the reader writes a brace in a name as `\7B` and
+`\7D`. The run tool (`ComValues`) splits the same way, so such an item is found by name. Found through NI's
+`Continuous Serial Write and Read.vi`, whose enum has the items `[`, `{`, `|` and `}`.
+
 ## Constructs refused on the edit route (fixed 2026-12-24)
 
 - **An uninitialized Feedback Node inside a Case, Event or Sequence frame** was refused ("only at the top level or
