@@ -5368,6 +5368,13 @@ compose again.
 - **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
   a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
 
+## A cluster of two classes (fixed 2026-12-25)
+
+A control, indicator or constant whose cluster holds objects of DIFFERENT classes had each object linked
+to the other one's class: the link names a panel object, and the objects were taken in z-order, which
+runs newest first, not in the cluster's (`ddoList`). The VI loaded with `Wire: Class conflict` on the
+Unbundle behind it. Found by a class whose private data holds two objects.
+
 ## A wire of two classes (fixed 2026-12-25)
 
 A Case Structure's output tunnel, Build Array and Select fed by objects of different classes give
