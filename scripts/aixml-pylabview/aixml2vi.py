@@ -4304,18 +4304,25 @@ class Composer:
 
     def _typedef_binding(self, el, tree, name, kind, plain_look=True):
         """The TypeDef an instance with ctl= is composed as (TYPEDEF_BOUND_REPORT says how), or
-        None - then it is composed plain and named in the report for LabVIEW's Replace."""
-        ctl = el.get("ctl")
+        None - then it is composed plain and named in the report for LabVIEW's Replace. arrayctl= names the
+        typedef of a whole ARRAY (NI's RealMatrix.ctl), where ctl= names its element's: bound here or refused,
+        because Replace would put a matrix in the place of one element."""
+        ctl, whole = el.get("ctl") or el.get("arrayctl"), bool(el.get("arrayctl"))
         if not ctl:
             return None
 
         def no(why):
+            if whole:
+                raise Unsupported("%s %r: arrayctl=%r cannot be bound (%s) - without it the array is composed plain"
+                                  % (el.tag, name, unescape(ctl), why))
             self.report.append(TYPEDEF_NOT_BOUND_REPORT + "%s|%s|%s" % (kind, name, why))
             return None
         path = unescape(ctl)
         if not plain_look:
             return no("it has a style or class of its own, which LabVIEW's Replace keeps")
-        if tree.get("Type") == "Array":
+        if whole and (tree.get("Type") != "Array" or el.get("ctl")):
+            return no("it is for an array, instead of ctl=")
+        if tree.get("Type") == "Array" and not whole:
             return no("an array: ctl= names the ELEMENT's typedef, which LabVIEW's Replace places")
         if not os.path.isabs(path):
             return no("the .ctl path is not absolute")
@@ -4328,8 +4335,9 @@ class Composer:
         if inner is None:
             return no("the typedef wraps no type")
         files = nested_typedef_files(path)
-        if inner.get("Type") == "Array":
-            return no("an array typedef is not composed bound yet")
+        if whole != (inner.get("Type") == "Array"):
+            return no("the .ctl is a typedef of one element, which ctl= names" if whole else
+                      "the .ctl is a typedef of a whole array")
         body = copy.deepcopy(tree)
         if any(e.get("Type") == "TypeDef" for e in inner.iter()):      # AIXML has no word for a typedef inside
             model = copy.deepcopy(inner)
@@ -4345,14 +4353,13 @@ class Composer:
         for t in _shown_typedefs(body):
             if _typedef_names(t) not in files:
                 return no("it holds %s, whose .ctl was not found" % ":".join(_typedef_names(t)))
-            if any(c.get("Type") == "Array" for c in t if c.tag == "TypeDesc"):
-                return no("it holds an array typedef, which is not composed bound yet")
         inst = ET.Element("TypeDesc", {k: v for k, v in td.attrib.items() if k != "Format"})
         body.set("Nested", "True")
         inst.append(body)
         for lab in td.findall("Label"):
             inst.append(copy.deepcopy(lab))
-        self.report.append(TYPEDEF_BOUND_REPORT + "%s|%s|%s" % (kind, name, path))
+        # (under a name of its own: the server matches typedefBound lines with the ctl= it asked for)
+        self.report.append(("arrayTypedefBound " if whole else TYPEDEF_BOUND_REPORT) + "%s|%s|%s" % (kind, name, path))
         return inst
 
     def _nested_typedef_binds(self, where, ddo, tree, files, in_ref=False):
@@ -4744,7 +4751,7 @@ class Composer:
         bound = None if custom else self._typedef_binding(el, tree, name, "control",
                                                           plain_look=force is None and not xctl and look_key is None)
         if bound is not None:
-            self.typedef_binds.append(("fp", fpdco, fpdco.find("ddo"), bound, el.get("ctl")))
+            self.typedef_binds.append(("fp", fpdco, fpdco.find("ddo"), bound, el.get("ctl") or el.get("arrayctl")))
         self._listbox_rsrc = None
         if xctl:
             self._xcontrol_instance(fpdco, xctl)
@@ -5132,7 +5139,7 @@ class Composer:
         ddo = dco.find("ddo")
         bound = self._typedef_binding(el, tree, name, "constant", plain_look=True)
         if bound is not None:
-            self.typedef_binds.append(("bd", dco, ddo, bound, el.get("ctl")))
+            self.typedef_binds.append(("bd", dco, ddo, bound, el.get("ctl") or el.get("arrayctl")))
         old = int(ddo.get("uid"))
         ddo.set("uid", str(self.claim(el.get("uid"))))
         self.used_uids.discard(old)
