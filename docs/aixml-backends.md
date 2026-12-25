@@ -5534,3 +5534,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **An unnamed user event** (` User Event `) is the registration's only one.
 - **A method harvested on a parent class** composes on the subclass: `Get Image` on an XY graph has the methCode every
   graph has. Measured: a 24 bit image, no error.
+- **The XML parser's methods** (`GenClass.XML_Document`, `_Element`, `_Node`: DUXCreateElement, DUXAppendChild,
+  DUXCreateTextNode, DUXGetXML, DUXLoadString, DUXLoadFile, DUXSaveFile, DUXElementGetElementsByTagName) are composed. Their
+  reference terminal carries the name of what is wired in. Measured: `<Data>Data</Data>` built in memory.
