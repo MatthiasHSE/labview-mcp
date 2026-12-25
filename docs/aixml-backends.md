@@ -5532,3 +5532,34 @@ compose again.
   PolyVI type's number, the names in the menu (`CPST`) and in the selector (`CPSP`) - and the composer writes instrument
   type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
   other panel below 1 px keeps its place and drops its size.
+- **A Feedback Node's delay** was neither read nor written: `delay="5"` came back as 1 with no word. Its initializer may be
+  wired from inside the loop or in any frame now - it sits on the node then, as in Light a Scene.vi - which was refused.
+  Measured: delays 1, 2, 3 and 300, an array initializer.
+- **Delete From Array of a COLUMN** is composed (it was refused), and without a length the portion is a row or column: it
+  was typed as one element.
+- **Format Into File and Scan From File** take any number of values, as their string siblings do; three or five were refused
+  or put on a five-value template with two left over.
+
+**A constant whose part has no label part keeps its name** (2026-12-25): a set, or an array of refnums, was cut from an
+unlabelled constant, and its `_name` was dropped in silence (NI's Set Collection - Word Counting.vi). It now gets the
+labelled set constant's label part, hidden unless `labelVisible="true"`.
+
+**Eight more small refusals and one silent loss** (2026-12-25), from NI's shipping examples:
+- **Arithmetic on clusters** is typed field by field - with a scalar, another cluster, or an array of clusters - where a
+  node with a cluster operand was refused for its result type. Measured in LabVIEW 2026.
+- **A number-to-string node on a cluster** answers a cluster of strings.
+- **The constant e** (`<FixedConst _name="E"/>`, value index 0A) is composed; it read back 2.718281828.
+- **A combo box item may hold a quote**: the refusal was a precaution, the item comes back whole.
+- **A user event a SubVI hands out** is registered under that terminal's name where the Event Structure names it so
+  (`Logging Event`, whose payload is called LogRecord), also when the registration goes straight to the dynamic terminal.
+- **An unnamed user event** (` User Event `) is the registration's only one.
+- **A method harvested on a parent class** composes on the subclass: `Get Image` on an XY graph has the methCode every
+  graph has. Measured: a 24 bit image, no error.
+- **The XML parser's methods** (`GenClass.XML_Document`, `_Element`, `_Node`: DUXCreateElement, DUXAppendChild,
+  DUXCreateTextNode, DUXGetXML, DUXLoadString, DUXLoadFile, DUXSaveFile, DUXElementGetElementsByTagName) are composed. Their
+  reference terminal carries the name of what is wired in. Measured: `<Data>Data</Data>` built in memory.
+- **`ctl=` for a typedef of the installation** (`<vilib>|...|Message Priority.ctl`): the reader took the anchor for a folder
+  and dropped the binding with no word - 75 of them in 56 of 1431 examples, 18 times the Actor Framework's Message Priority.
+  No round trip shows such a loss, both sides are read alike. An ARRAY that is itself the instance (RealMatrix.ctl) gets no
+  `ctl=`, which would name its element's typedef; the export ends with `<!-- vi2aixml: typedef not carried: ... -->`. A
+  typedef inside an `.llb` is still dropped.

@@ -2353,8 +2353,30 @@ def measure_type(name, types):
 def elementwise_type(types, leaf=None):
     """What an ELEMENTWISE primitive makes of these inputs: the array shape of whichever of them is
     an array, around their joined scalar type - or around `leaf`, which a comparison answers
-    whatever it compared. None where the inputs do not say: two array shapes, a cluster, a refnum,
+    whatever it compared. A CLUSTER is taken field by field, with a scalar or a second cluster, and
+    keeps its first cluster's names. None where the inputs do not say: two array shapes, a refnum,
     scalars that do not join."""
+    if leaf is None:
+        ts = [_as_array(typedef_inner(t)) for t in types]
+        dims = {len(t.findall("Dimension")) for t in ts if t.get("Type") == "Array"}
+        ts = [typedef_inner(elem_of(t)) if t.get("Type") == "Array" else t for t in ts]
+        clusters = [t for t in ts if t.get("Type") == "Cluster"]
+        if clusters:
+            # `array of points * factor` was the donor's plain double, and the Build Array behind it
+            # refused (NI's PDE Flexible Element_Grid Points.vi, 2026-12-25)
+            out = copy.deepcopy(clusters[0])
+            if len(dims) > 1 or len({len(fields(c)) for c in clusters}) != 1:
+                return None
+            for i, f in enumerate(fields(out)):
+                e = elementwise_type([fields(t)[i] if t.get("Type") == "Cluster" else t for t in ts])
+                if e is None:
+                    return None
+                e = copy.deepcopy(e)
+                if f.get("Label") is not None:
+                    e.set("Label", f.get("Label"))
+                out[list(out).index(f)] = e
+            out = unlabel(out)
+            return array_type(out, dims.pop()) if dims else out
     shape, leaves = None, []
     for t in types:
         t = _as_array(typedef_inner(t))
@@ -2470,10 +2492,12 @@ def result_type(name, types, aggregate=False, terminal=None):
         # one string per number, and an `offset past ...` an int32 per string: neither follows the
         # `default` or the `precision` beside it, whose type the donor's happened to share (2026-12-24)
         leaf = type_tree("string" if name in NUMBER_TO_STRING else "int32")
-        shape = next((a for a in map(lambda t: _as_array(typedef_inner(t)), types) if a.get("Type") == "Array"), None)
+        shape = next((a for a in map(lambda t: _as_array(typedef_inner(t)), types)
+                      if a.get("Type") in ("Array", "Cluster")), None)
         if shape is None:
             return leaf
-        return array_type(leaf, len(shape.findall("Dimension")))
+        # a CLUSTER of numbers is a cluster of strings (NI's Get Table Values.vi, 2026-12-25)
+        return unlabel(map_leaves(shape, lambda _: leaf))
     if name in COMPARISONS:
         return type_tree("bool") if aggregate else comparison_type(types)
     if name in ("And", "Or", "Exclusive Or", "Not"):
@@ -4833,8 +4857,6 @@ class Composer:
         "values match items" (the donor: two items, no values). Text in the station's code page
         (lv_text), a comma in an item `\\2C` as in a ring."""
         labels = [unescape(x) for x in split_top(items)] if items else []
-        if any('"' in x for x in labels):
-            raise Unsupported("combo box item with a quote is not composable yet")
         base = ddo.find(".//baseListboxItemStrings")
         if base is None or base.find("multiDimArraySizes") is None or base.find("multiDimArrayElems") is None:
             raise Unsupported("the combo box part carries no item list")
@@ -5777,6 +5799,7 @@ class Composer:
                 # 2026-12-13), and it stayed expanded until LabVIEW's box was measured (2026-12-17)
                 self._cluster_icon_look(ddo, typedef=bound is not None)
         else:
+            self._add_missing_label(ddo, name, label_shown(el))
             self._fit_const(ddo, name, tree, el.get("value"))
         diag.z.insert(0, ET.Element("SL__arrayElement", {"uid": term.get("uid")}))
         diag.srn_terms.append(term)
@@ -5942,6 +5965,28 @@ class Composer:
                 q[1] += grow
                 q[3] += grow
             p.find("bounds").text = fb(tuple(q))
+
+    def _add_missing_label(self, ddo, name, shown):
+        """A constant whose part was cut from an UNLABELLED one - a set of strings, an array of queues
+        - has no label part, and its name was dropped in silence (NI's Set Collection - Word
+        Counting.vi, 2026-12-25). It gets the labelled set constant's, above the value."""
+        parts = ddo.find("partsList")
+        if not name or parts is None or _label_parts(ddo)[0] is not None:
+            return
+        donor = next(d for d in self.parts.get("const/Class0185/Set")[0].iter("ddo") if d.get("class") == "Class0185")
+        lab = copy.deepcopy(_label_parts(donor)[0])
+        lvheap.renumber(lab, self.alloc)
+        t, l, b, r = lvheap.parse_bounds(lab.findtext("bounds"))
+        rows = b - t if shown else 0
+        lab.find("bounds").text = lvheap.fmt_bounds((rows - (b - t), 0, rows, r - l))
+        for p in parts:
+            if p.find("bounds") is not None:
+                _shift_bounds(p.find("bounds"), rows, 0)
+        parts.insert(0, lab)
+        parts.set("elements", str(len(parts)))
+        t, l, b, r = lvheap.parse_bounds(ddo.findtext("bounds"))
+        ddo.find("bounds").text = lvheap.fmt_bounds((t, l, b + rows, r))
+        self._set_label(ddo, name)
 
     def _fit_inline(self, ddo, name):
         """A diagram constant whose label sits LEFT of its value - a Boolean, an enum, a ring, a
@@ -6402,7 +6447,9 @@ class Composer:
              # 3D Picture Control's VIs, which hold Pi/2, is EMPTY past the pane (2026-10-22):
              # 06 is Pi/2 (3FF921FB54442D18, part cut from make_axes_grids.vi), 01 Line Feed
              # (0A, part from Read Line Ending.vi). Not accepted by NI's converter.
-             "PI/2": "06", "LF": "01"}
+             "PI/2": "06", "LF": "01",
+             # e, 4005BF0A8B145769 (part from NI's Lookup Value.vi, 2026-12-25)
+             "E": "0A"}
 
     def add_fixed(self, el):
         """<FixedConst _name="PI"/>: a diagram constant whose ddo is a `bDFixed` carrying the
@@ -7395,6 +7442,30 @@ class Composer:
             self._prop_aliases = al
         return al
 
+    def _inherited_method(self, cls, meth, uid):
+        """A method harvested on an ANCESTOR of `cls`, as this class's node: Get Image carries one
+        methCode, 104012812, on every class; what differs is the class of the two reference terminals
+        and the caption. An XY graph had no Get Image (NI's Create Data Image.vi, 2026-12-25)."""
+        import harvest_parts
+        control_events()
+        parents = (_CONTROL_EVENTS or {}).get("parents", {})
+        line, c = [cls], cls
+        while c in parents and parents[c] not in line:
+            c = parents[c]
+            line.append(c)
+            got = self.instantiate("invoke/%s/%s" % (c, harvest_parts.meth_key(meth)), own_uid=uid)
+            if got is None:
+                continue
+            node, types, src = got
+            old, new = refnum_type(c, plain_class=True), refnum_type(cls, plain_class=True)
+            for t in types:
+                if t.get("RefType") == "LVObjCtl" and t.get("CtlFlags") == old.get("CtlFlags") and \
+                        t.get("Label") in ("reference", "reference out"):
+                    t.set("CtlFlags", new.get("CtlFlags"))
+            node.find("nodeName").text = '"%s"' % cls.split(".")[-1]
+            return node, types, src
+        return None
+
     def _method_by_row_label(self, cls, label):
         """The harvested method of `cls` whose part labels its FIRST row `label`, when exactly one
         does. Reads the part files only; nothing is instantiated."""
@@ -7948,6 +8019,8 @@ class Composer:
             if hit is not None:
                 got = self.instantiate("invoke/%s/%s" % (cls, harvest_parts.meth_key(hit)), own_uid=el.get("uid"))
         if got is None:
+            got = self._inherited_method(cls, meth, el.get("uid"))
+        if got is None:
             raise Unsupported("Invoke Node %s: no invoke node %s.%s harvested yet" % (el.get("uid"), cls, meth))
         node, donor_types, src = got
         if node.find("ddo") is not None:
@@ -8018,6 +8091,14 @@ class Composer:
                     t = next(iter(hit.values()))
             return t
 
+        tag = cls.startswith("GenClass.")
+        if tag:
+            # the reference terminals carry the name of what is wired in (`DOM document out`), as on a
+            # tag class's property node; the parameters keep theirs (NI's XML parser, 2026-12-25)
+            role = next((n for n in ins if find(n, "in") is None), None)
+            if role is not None:
+                names[role + "\x00in"] = names["reference"]
+                names[role + "\x00out"] = names["reference out"]
         unresolved = [n for n, net in outs.items() if net and find(n, "out") is None]
 
         for tname, net in ins.items():
@@ -8063,7 +8144,8 @@ class Composer:
                 tf.text = str((int(tf.text or 0) | 0x8000) if on else (int(tf.text or 0) & ~0x8000))
                 if tf.text == "0":
                     t.remove(tf)
-        node.find("oMId").text = self._om_id(cls)
+        node.find("oMId").text = self._om_id_of(self.parts_type_of(names["reference"], donor_types, tel)) if tag \
+            else self._om_id(cls)
         if target is not None:
             self._make_implicit(node, target, link)
         diag.nodes.append(node)
@@ -8752,7 +8834,7 @@ class Composer:
         leftFeedback, initializer = initFeedback) and slaveFBInputNode (next value =
         rightFeedback) - built like a shift register. Both sit in the diagram's node and z
         lists and share their bounds."""
-        self.check_attrs(el)
+        self.check_attrs(el, ("delay",))
         in_loop = None
         if (el.get("uid_parent") or "root") != "root":
             # INSIDE A LOOP the initializer is not the hidden node's: LabVIEW moves initFeedback
@@ -8761,31 +8843,37 @@ class Composer:
             # the initializer on the node it was "good to bad after compiling".
             p = self._by_uid.get(el.get("uid_parent"))
             in_loop = next((x for x in self.loops if x[1].owner is p), None) if p is not None else None
-            if in_loop is None and dict(pairs(el.get("inputs"))).get("initializer"):
-                # (an UNINITIALIZED one sits in any frame as it does at the top level: NI's DQMH
-                # templates keep their event references that way in a sequence frame, 2026-12-24)
-                raise Unsupported("Feedback Node %s: with an initializer only at the top level or directly "
-                                  "in a loop" % el.get("uid"))
         ins, outs = dict(pairs(el.get("inputs"))), dict(pairs(el.get("outputs")))
         init = ins.get("initializer")
         if in_loop is not None and init:
-            # wired from INSIDE the loop it was refused by the router as a net that "crosses a
-            # diagram boundary without a tunnel" - and a tunnel is not the repair (2026-12-24)
+            # wired from INSIDE the loop, or in any other frame, the initializer stays on the NODE and
+            # is read on the first call, not at every start of the loop (Light a Scene.vi, 2026-12-25)
             loop_el = in_loop[1].owner
             made_in = next((x for x in loop_el for y in ([x] if x.tag != "ShiftReg" else x)
                             if init in [n for _, n in pairs(y.get("outputs"))]
                             and not (x.tag == "Tunnel" and x.get("_id", "").startswith("Out"))), None)
             if made_in is not None:
-                raise Unsupported(
-                    "Feedback Node %s: its initializer %r is made inside the loop %s, and the initializer "
-                    "terminal of a Feedback Node in a loop sits on the loop's BORDER - wire it from the "
-                    "diagram AROUND the loop, straight and with no tunnel (move the constant out of the "
-                    "loop, or name the net that feeds the tunnel). It is read once, when the loop starts."
-                    % (el.get("uid"), init, loop_el.get("uid")))
+                in_loop = None
         # (an Element with no children is falsy, so no `a or b` here)
-        tree = self.net_type.get(ins.get("initializer"))
+        try:
+            delay = int(el.get("delay") or 1)
+        except ValueError:
+            delay = 0
+        if delay < 1:
+            raise Unsupported("Feedback Node %s: delay=%r - a whole number of iterations from 1"
+                              % (el.get("uid"), el.get("delay")))
+        tree = init_tree = self.net_type.get(ins.get("initializer"))
+        given = self.net_type.get(ins.get("next value"))
+        if tree is not None and given is not None and delay > 1:
+            # with a DELAY the initializer may be an array, one value per iteration of it, oldest
+            # first (NI's Feedback Node - Setting a Delay Value.vi): the node has the element's type
+            a = _as_array(typedef_inner(tree))
+            b = typedef_inner(given)
+            if a.get("Type") == "Array" and (b.get("Type") != "Array"
+                                             or len(b.findall("Dimension")) < len(a.findall("Dimension"))):
+                tree = given
         if tree is None:
-            tree = self.net_type.get(ins.get("next value"))
+            tree = given
         if tree is None and el.get("uid") in getattr(self, "sr_given", {}):
             # an UNINITIALIZED node whose next value is computed FROM its previous value (the
             # functional-global pattern) cannot be typed from its wires - the cycle - so it takes
@@ -8800,8 +8888,12 @@ class Composer:
         diag = self.diag_of(el)
         wrap, _, src = self.instantiate("node/feedback")
         hidden, slave = list(wrap)
+        digits = "%X" % delay
+        hidden.find("feedbackNodeDelay").text = digits.zfill(len(digits) + len(digits) % 2)
         lvheap.set_typeids(wrap, [self.heap_tid(tree) for _ in lvheap.typeid_elements(wrap)])
         terms = {t.find("dco").get("class"): t for n in (hidden, slave) for t in n.find("termList")}
+        if init_tree is not None and init_tree is not tree:
+            terms["initFeedback"].find("dco/typeDesc").text = "TypeID(%d)" % self.heap_tid(init_tree)
         keys = {"initializer": "initFeedback", "previous value": "leftFeedback", "next value": "rightFeedback"}
         for k, cls in keys.items():
             self.ends[(el.get("uid"), k)] = (terms[cls].get("uid"), diag)
@@ -8938,6 +9030,7 @@ class Composer:
     # 2026-12-10. Build Map on its three-pair template with the third pair unwired loaded BROKEN,
     # all three wired executable - the Concatenate Strings case below, so they grow and shrink too
     GROWABLE = {"Merge Errors", "Concatenate Strings", "Compound Arithmetic", "Format Into String",
+                "Format Into File",
                 "Build Map", "Build Set", "Build Cluster Array", "Merge Signals", "Index & Bundle Cluster Array",
                 "Initialize Array"}
     # inputs that grow in PAIRS (key, value, key, value): restacked one kind at a time they overlap
@@ -9055,30 +9148,55 @@ class Composer:
         b = lvheap.parse_bounds(node.find("bounds").text)
         node.find("bounds").text = lvheap.fmt_bounds((b[0], b[1], b[0] + bottom, b[3]))
 
-    def _delete_from_array_rows(self, el):
+    def _delete_from_array_2d(self, el):
         """A 2D Delete From Array as NI's export writes it - dimensions="2", `index (row)` and
-        `disabled index (col)` - on the one 1D template there is: deleting ROWS is what that
-        template does on a 2D array (it composed and loaded executable), so the row index becomes
-        `index` and the disabled column index goes. Deleting COLUMNS (`disabled index (row)`,
-        `index (col)`, NI's Read Tab-Delimited File.vi) has no template, and composed as rows it
-        was a different VI - refused (2026-11-06)."""
+        `index (col)`, one of them `disabled` - on the one 1D template there is. Deleting ROWS is what
+        that template does on a 2D array (it composed and loaded executable), so the row index becomes
+        `index` and the disabled column index goes. Deleting COLUMNS needs both index terminals
+        (_delete_columns), and composed as rows it was a different VI. -> True for columns."""
         ins = pairs(el.get("inputs"))
         names = [unescape(t) for t, _ in ins]
-        if el.get("dimensions") != "2" or "index (row)" not in names or "index (col)" in names:
-            raise Unsupported("Delete From Array %s: only a 2D node that deletes ROWS has a template "
-                              "(its indices: %s)" % (el.get("uid"), ", ".join(n for n in names if "index" in n)))
+        on = [n for n in names if n in ("index (row)", "index (col)")]
+        if el.get("dimensions") != "2" or len(on) != 1:
+            raise Unsupported("Delete From Array %s: a 2D node deletes rows or columns, one index is wired "
+                              "and the other is `disabled index` (its indices: %s)"
+                              % (el.get("uid"), ", ".join(n for n in names if "index" in n)))
         # changed IN PLACE: diag_of() finds the element's diagram by identity
         kept = []
         for t, net in ins:
             n = unescape(t)
-            if n == "disabled index (col)":
+            if n.startswith("disabled index"):
                 if net:
-                    raise Unsupported("Delete From Array %s: a wire into its disabled column index" % el.get("uid"))
+                    raise Unsupported("Delete From Array %s: a wire into its %s" % (el.get("uid"), n))
                 continue
-            kept.append("%s:%s" % ("index" if n == "index (row)" else t, net or ""))
+            kept.append("%s:%s" % ("index" if n in on else t, net or ""))
         el.set("inputs", ",".join(kept))
         del el.attrib["dimensions"]
-        return el
+        return on == ["index (col)"]
+
+    def _delete_columns(self, node, tl, by_key):
+        """The template's one index becomes two, as LabVIEW saves NI's Read Tab-Delimited File.vi: the
+        disabled ROW index first (flags 0x210000, nothing wired), the COLUMN index (0x400000) below it."""
+        col = by_key["index"]
+        row = copy.deepcopy(col)
+        lvheap.renumber(row, self.alloc)
+        row.attrib.pop("aixml", None)
+        row.find("dco/objFlags").text = str(0x210000)
+        row.find("objFlags").text = str(int(row.findtext("objFlags")) & ~0x8000)
+        col.find("dco/objFlags").text = str(0x400000)
+        tl.insert(list(tl).index(col), row)
+        dl = node.find("dcoList")
+        dl.insert(0, ET.Element("SL__arrayElement", {"uid": row.find("dco").get("uid")}))
+        dl.set("elements", str(len(dl)))
+        top, left, bottom, right = lvheap.parse_bounds(col.find("dco/termBounds").text)
+        pitch = bottom - top
+        col.find("dco/termBounds").text = lvheap.fmt_bounds((bottom, left, bottom + pitch, right))
+        out = by_key["deleted portion"].find("dco/termBounds")
+        b = lvheap.parse_bounds(out.text)
+        out.text = lvheap.fmt_bounds((b[0], b[1], b[2] + pitch, b[3]))
+        b = lvheap.parse_bounds(node.find("bounds").text)
+        node.find("bounds").text = lvheap.fmt_bounds((b[0], b[1], b[2] + pitch, b[3]))
+        by_key["~row"] = row        # a key no document can name: typed like the template's index
 
     def _grow_scan_args(self, node, tl, by_key, count):
         """Scan From String's arguments 2..count, each a copy of the template's first: the input
@@ -9113,8 +9231,7 @@ class Composer:
         The template must have the element's terminals; a growable node (Merge Errors,
         Concatenate Strings, Compound Arithmetic) gets more inputs by cloning one."""
         name = unescape(el.get("_name"))
-        if name == "Delete From Array" and el.get("dimensions"):
-            el = self._delete_from_array_rows(el)
+        columns = name == "Delete From Array" and el.get("dimensions") and self._delete_from_array_2d(el)
         dims_node = name in ("Array Subset", "Replace Array Subset")
         self.check_attrs(el, ("operation", "inversions") if name == "Compound Arithmetic" else
                          ("dimensions",) if dims_node else ())
@@ -9144,7 +9261,7 @@ class Composer:
         # dco with two terminals, and the harvested template has one. The others are cloned
         # from it below (a node with two or more outputs was refused until 2026-12-24)
         args, match_out = 0, want_out
-        if name == "Scan From String":
+        if name in ("Scan From String", "Scan From File"):
             later = {k for k in want_in + want_out if re.match(r"(default value|output) ([2-9]|\d\d+)$", k)}
             args = max([int(k.rsplit(" ", 1)[1]) for k in later] or [1])
             want_in = [k for k in want_in if k not in later]
@@ -9188,6 +9305,8 @@ class Composer:
             self._clone_replace_chunks(node, tl, by_key, chunks)
         if args > 1:
             self._grow_scan_args(node, tl, by_key, args)
+        if columns:
+            self._delete_columns(node, tl, by_key)
         # the template's repeated inputs, per kind, before any is cloned or removed: their
         # stacking is re-laid below (_restack_growable)
         grown = {}
@@ -9268,9 +9387,17 @@ class Composer:
                 types[k] = arr
             if name == "Delete From Array":
                 lw = dict(ins).get("length")
-                types["deleted portion"] = arr if lw else unlabel(elem_of(arr)) if arr.get("Type") == "Array" else arr
-        elif name == "Scan From String":
-            types["offset past scan"] = type_tree("int32")      # not the first default's type
+                types["deleted portion"] = arr
+                if not lw and arr.get("Type") == "Array":
+                    # one element of a 1D array, one ROW or COLUMN of a 2D one - an element until 2026-12-25
+                    dims = arr.findall("Dimension")
+                    one = types["deleted portion"] = unlabel(elem_of(arr) if len(dims) == 1 else arr)
+                    if len(dims) > 1:
+                        one = types["deleted portion"] = copy.deepcopy(one)
+                        one.remove(one.find("Dimension"))
+        elif name in ("Scan From String", "Scan From File"):
+            if name == "Scan From String":
+                types["offset past scan"] = type_tree("int32")      # not the first default's type
             for k in list(by_key):
                 if k.startswith("output "):
                     dv = types.get("default value " + k.split(" ", 1)[1])
@@ -13948,6 +14075,8 @@ class Composer:
         for p, i in order:
             if p.lower() == (name or "").lower():
                 return i
+        if name is None and len(order) == 1:
+            return order[0][1]
         raise Unsupported("Event Structure %s: no user event %r in the registration (it has %s)"
                           % (struct_el.get("uid"), name, ", ".join(p for p, _ in order) or "none"))
 
@@ -14131,6 +14260,11 @@ class Composer:
                     if x not in seen:
                         seen.add(x)
                         todo.append(x)
+        # ... or straight to its dynamic terminal, as an export names it (`<?lvmcp dynreg?>`)
+        for uid, n in getattr(self, "dyn_given", {}).items():
+            st = self._by_uid.get(uid)
+            if n in seen and st is not None and st not in found:
+                found.append(st)
         return found
 
     @classmethod
@@ -14227,6 +14361,8 @@ class Composer:
         for f in frames_el:
             for part in event_items(unescape(f.get("selector") or "")):
                 name, kind = self._event_of(part)
+                if name is None and len(have) == 1:
+                    continue        # ` User Event `: the registration's only event, unlabelled
                 if kind == "User Event" and name not in have and (name or "").lower() not in {k.lower() for k in have if k}:
                     raise Unsupported("Event Structure %s: no user event %r in the registration (it has %s)"
                                       % (el.get("uid"), name, ", ".join(sorted(have)) or "none"))
@@ -14334,6 +14470,11 @@ class Composer:
             if len(srcs) != len(src_keys):
                 raise Unsupported("Register For Events %s: an unwired event source on a new registration" % uid)
             ctl = []
+            out_net = next((n for k, n in pairs(el.get("outputs")) if k == "event registration refnum" and n), None)
+            named = {m.group(1) for st in (self._structures_fed_by(out_net) if out_net else []) for f in st
+                     if isinstance(f.tag, str) and f.tag == "CaseFrame"
+                     for m in (re.fullmatch(r"<(.*)>\s*:\s*User Event", unescape(x).strip())
+                               for x in event_items(unescape(f.get("selector") or ""))) if m}
             for pos, (k, n) in enumerate(srcs, 1):
                 u = self.net_type.get(n)
                 if u is not None and u.get("Type") == "Refnum" and u.get("RefType") == "UserEvent" and fields(u):
@@ -14341,6 +14482,12 @@ class Composer:
                     # sits on the type inside. DQMH's Main.vi registers the fields of its request cluster one
                     # by one, and was refused for it (2026-12-24)
                     nm = self._unbundled_label(n) or typedef_inner(fields(u)[0]).get("Label") or ""
+                    if nm not in named:
+                        # ... and one a SUBVI hands out carries that terminal's name, not its payload's
+                        # (a logger in the shipping examples: `Logging Event`, payload LogRecord, 2026-12-25) - taken
+                        # where the Event Structure it reaches names it so
+                        src = self._source_label(self._source_net(n))
+                        nm = src if src in named else nm
                     uev = copy.deepcopy(u)
                     uev.set("Label", nm)
                     entries.append((k, n, uev, ("0x0001", "0x0000", "0x03E8"), "0", nm))
@@ -14637,6 +14784,10 @@ class Composer:
             _, reg = self._registration_of(self._by_uid.get(frame.get("uid_parent")))
             evs = self._user_events_of(reg) if reg is not None else {}
             u = evs.get(ctl) or next((v for k, v in evs.items() if k and ctl and k.lower() == ctl.lower()), None)
+            if u is None and ctl is None and len(evs) == 1:
+                # ` User Event ` with no name: a registration refnum CONTROL whose only event is unlabelled
+                # (NI's SM Transition display, 2026-12-25)
+                u = next(iter(evs.values()))
             if u is None:
                 raise Unsupported("Event Data Node %s: no registration carries the user event %r (it has %s)"
                                   % (el.get("uid"), ctl, ", ".join(sorted(evs)) or "none"))
