@@ -5641,3 +5641,9 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   `<Structure>`, `<CaseFrame>`, `<Diagram>`, `<Tunnel>`, `<ShiftReg>`, `<Left>`, `<Right>` and `<Condition>`. `timeout=` for
   `timeoutin=` composed an Event Structure that waits for ever, `indexing=` for `mode=` a plain tunnel, without a word. An
   EMPTY unknown attribute (`iter=""`) asks for nothing and passes. No export of the 1607 examples nor of 844 cached ones is refused.
+- **A typedef inside an `.llb` is named with `ctl=`**, and every binding of an exported control or constant that cannot be is
+  a line `typedef not carried: ... ` after `</VI>`, with the reason. LabVIEW 2026 ships its `.llb`s as FOLDERS, so the files are
+  there: 171 links in 124 of the 1607 examples were dropped without a word. 92 VIs name one, 87 of them compose, and all 87
+  load executable with the original's default values. The other lines: a constant sharing its label with another
+  (`lvai_generate_vi` finds a constant by its label), one with no label, an array typedef, a typedef inside a plain
+  cluster, a file that is not there, inside an `.llb` container FILE (none in the examples) or not named `.ctl`.
