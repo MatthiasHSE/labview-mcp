@@ -116,4 +116,15 @@ public sealed class ExampleRoundTripTests
         if (await RoundTripAsync(example) is not { } t) return;
         Assert.Contains($"<?lvmcp ownerlink name=\"{owner}\" path=\"|", t.Before);
     }
+
+    [Theory]
+    [InlineData(@"Dialog and User Interface\Menu\Customizing Shortcut Menus\Customizing Shortcut Menus.vi", "disabled index (col):")]        // Delete From Array
+    [InlineData(@"File IO\TDMS\Advanced Read and Write\Asynchronous Read and Write\TDMS Advanced Ring Buffer.vi", "dimensions=\"2\"")]    // Index Array
+    public async Task A_node_on_a_2D_array_keeps_its_two_indices(string example, string named)
+    {
+        // rows were deleted with a 1D node's one index; a sub-array was read as 1D
+        if (await RoundTripAsync(example) is not { } t) return;
+        Assert.Contains(named, t.Before);
+        Assert.Equal(Count(t.Before, named), Count(t.After, named));
+    }
 }

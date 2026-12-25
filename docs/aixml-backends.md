@@ -5686,3 +5686,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   near the VI and in the installation. 6 of NI's examples (Coffee Shop, Actors and Interfaces) were refused though the class was in the
   same project. The reader writes `<?lvmcp ownerlink name= path=?>` after `</VI>` where the search by name would not come to that file
   first - also where another of the same name lies nearer. A document written by hand still needs `projectPath` or `class=`.
+- **Delete From Array on ROWS of a 2D array has both index terminals** (2026-12-25), as NI's Customizing Shortcut Menus.vi: row
+  0x200000, disabled column 0x410000. It kept the 1D template's one index, which loaded but was read back as a 1D node.
+  An Index Array whose input is typed `SubArray` (fed by a node that hands one on) is read with its dimensions.
