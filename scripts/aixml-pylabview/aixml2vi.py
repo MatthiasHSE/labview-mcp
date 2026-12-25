@@ -1109,6 +1109,25 @@ def split_top(s, sep=","):
     return out
 
 
+def split_type(s):
+    """The fields of a compound type, split at the commas outside its BRACES. A bracket is text
+    here: a name's ']' is written `\\5D` and its '[' raw (NI's spelling), so counting brackets left
+    `double.Speed [m/s\\5D,bool.Y` one field and dropped the second in silence (2026-12-25)."""
+    out, depth, start = [], 0, 0
+    for i, ch in enumerate(s):
+        depth += {"{": 1, "}": -1}.get(ch, 0)
+        if ch == "," and depth == 0:
+            out.append(s[start:i])
+            start = i + 1
+    return out + [s[start:]]
+
+
+def split_names(s):
+    """The items of an enum or a ring: every raw comma separates, one inside a name is `\\2C`.
+    `Volts [V\\5D,Amps [A\\5D` was ONE item until 2026-12-25, and so was `{,|,}`."""
+    return s.split(",")
+
+
 def split_field(s):
     """'array.2{double}.Readings' -> ('array.2{double}', 'Readings'); 'double' -> ('double', None).
     The type is read greedily - a word, an optional .N after `array`, an optional {...} (two of
@@ -1399,7 +1418,7 @@ def type_tree(aixml_type, label=None, constant=False, _top=True):
         # for a user event (CField0 0x0001, CField2 0x0000, CField4 0x03E8). Other events need
         # their measured codes and stay refused here
         el = ET.Element("TypeDesc", {"Type": "Refnum", "RefType": "EventReg", "Field0": "0x0000", "Format": "inline"})
-        for item in split_top(me.group(1)):
+        for item in split_type(me.group(1)):
             t, lab = split_field(item)
             kid = type_tree(t, lab, _top=False)
             if kid.get("RefType") != "UserEvent":
@@ -1448,7 +1467,7 @@ def type_tree(aixml_type, label=None, constant=False, _top=True):
     m = re.match(r"([A-Za-z0-9_]+)(?:\.(\d+))?\{(.*)\}$", aixml_type, re.S)
     if m and m.group(1) == "cluster":
         el = ET.Element("TypeDesc", {"Type": "Cluster", "Format": "inline"})
-        for item in split_top(m.group(3)):
+        for item in split_type(m.group(3)):
             t, lab = split_field(item)
             el.append(type_tree(t, lab, _top=False))
     elif m and m.group(1) == "array":
@@ -1461,7 +1480,7 @@ def type_tree(aixml_type, label=None, constant=False, _top=True):
         # a MAP or SET: map{<key type>.<label>,<value type>.<label>}, set{<element type>}, as the
         # reader writes them (lvheap.Bundle's collections). VCTP holds them RAW - TypeTable
         # writes the descriptor (issue #140); nested in a cluster or an array they compose too
-        items = split_top(m.group(3))
+        items = split_type(m.group(3))
         kind = "Map" if m.group(1) == "map" else "Set"
         if len(items) != (2 if kind == "Map" else 1):
             raise Unsupported("type %r: a %s takes %s" % (aixml_type, m.group(1),
@@ -1479,7 +1498,7 @@ def type_tree(aixml_type, label=None, constant=False, _top=True):
         if not body.endswith("}"):
             raise Unsupported("unreadable function type %r" % aixml_type)
         nums = [x.strip() for x in head.split(",")]
-        items = split_top(body[:-1])
+        items = split_type(body[:-1])
         if len(nums) != len(items) + 1:
             raise Unsupported("function type %r: %d flags for %d slots" % (aixml_type, len(nums) - 1, len(items)))
         el = ET.Element("TypeDesc", {"Type": "Function", "FuncFlags": "0x300", "Pattern": "0x%X" % int(nums[0], 16),
@@ -1502,7 +1521,7 @@ def type_tree(aixml_type, label=None, constant=False, _top=True):
         # an enum is the unit-typed integer with one EnumLabel per item (measured: UnitUInt16
         # with Off/On/Auto for uint16{Off,On,Auto})
         el = ET.Element("TypeDesc", {"Type": ENUM_BASE[m.group(1)], "Prop1": "0", "Format": "inline"})
-        for item in split_top(m.group(3)):
+        for item in split_names(m.group(3)):
             ET.SubElement(el, "EnumLabel").text = unescape(item)
     elif m and m.group(1) == "ref" and m.group(2) is None:
         # A CONSTANT of a control class (ref{LV.Cluster} as To More Specific Class' target) is a
@@ -4802,7 +4821,7 @@ class Composer:
         without `values` they are 0..n-1. Until 2026-11-19 the attribute was dropped and the
         donor part's own list stayed, so a ring of CANopen abort codes answered 0, 1, 2 (a user's
         report; NI's converter keeps it)."""
-        labels = [unescape(x) for x in split_top(items)] if items else []
+        labels = [unescape(x) for x in split_names(items)] if items else []
         if any('"' in x for x in labels):
             raise Unsupported("ring item with a quote is not composable yet")
         for part in ddo.iter("SL__arrayElement"):
@@ -4863,7 +4882,7 @@ class Composer:
         baseListboxItemStrings, an n x 1 array - and comboBoxValues empty, which is LabVIEW's
         "values match items" (the donor: two items, no values). Text in the station's code page
         (lv_text), a comma in an item `\\2C` as in a ring."""
-        labels = [unescape(x) for x in split_top(items)] if items else []
+        labels = [unescape(x) for x in split_names(items)] if items else []
         base = ddo.find(".//baseListboxItemStrings")
         if base is None or base.find("multiDimArraySizes") is None or base.find("multiDimArrayElems") is None:
             raise Unsupported("the combo box part carries no item list")
@@ -4901,14 +4920,16 @@ class Composer:
         strings = ET.SubElement(d, "strings", {"elements": "1"})
         ET.SubElement(strings, "SL__arrayElement").text = '"%s"' % lv_text(text).replace('"', "&#x22;")
 
-    def _set_default(self, fpdco, tree, value, name):
+    def _set_default(self, fpdco, tree, value, el):
         """A control's DEFAULT VALUE: the fPDCO's last child <DefaultData>, the flattened data
         as pylabview writes a heap string - MacRoman text in quotes, control characters other
         than \n and \t as the literal text &#xNN;. LabVIEW writes it only for a value that is
         not the type's default (3 of the many controls of NI's ODE-PredatorPrey.vi: an array
         [300,50] is 00000002 4072C00000000000 4049000000000000). Until 2026-10-10 the composer
         wrote none, so every control came out at its type's default; a part cut from an NI VI
-        could also bring its DONOR's default along, which is removed here."""
+        could also bring its DONOR's default along, which is removed here.
+        A literal that does not fit is REFUSED, as a constant's is: until 2026-12-25 it was only
+        named in the report and the control kept its type's default, with exit 0."""
         for old in fpdco.findall("DefaultData"):
             fpdco.remove(old)
         if value in (None, ""):
@@ -4916,8 +4937,10 @@ class Composer:
         try:
             hx = _flat(unlabel(tree), value)
         except (Unsupported, ValueError, TypeError, KeyError, IndexError, struct.error) as ex:
-            self.report.append("default value of %r not composed (%s)" % (name, ex))
-            return
+            why = str(ex)
+            raise Unsupported("%s %r of type %s: its default %s" % (
+                el.tag, el.get("_name"), el.get("type"),
+                why if why.startswith("value ") else "value %r does not fit: %s" % (value, why)))
         if not hx or set(hx) <= {"0"}:
             return
         txt = bytes.fromhex(hx).decode("mac_roman")
@@ -5433,7 +5456,7 @@ class Composer:
             set_caption(ddo, cap[0], cap[1], self.alloc)
         self._direction(fpdco, is_ind)
         self._direction(ddo, is_ind)
-        self._set_default(fpdco, tree, el.get("value"), name)
+        self._set_default(fpdco, tree, el.get("value"), el)
         self._set_description(ddo, el.get("description"))
         con = el.get("conIdx")
         # A conIdx a terminal EARLIER in the document already took leaves this one OFF the pane:
@@ -6894,7 +6917,7 @@ class Composer:
                 # the VI loaded broken.
                 continue
             if wired:
-                joined[i] = numeric_join(wired)
+                joined[i] = self.join_types(wired)
         if name in self.ELEMENTWISE:
             # an ARITHMETIC primitive with a cluster of numbers on an input returns that cluster,
             # whatever the part's donor grouped together: Divide's donor had x and x/y in
@@ -8684,8 +8707,8 @@ class Composer:
                 rest = [typedef_inner(wt) for (tn, _), wt in zip(ins, types) if tn != "array"]
                 if ndim > 1 and any(r.get("Type") != "Array" or len(r.findall("Dimension")) != ndim - 1 for r in rest):
                     raise Unsupported("Build Array %s: an element of a %dD concatenation must be %dD" % (el.get("uid"), ndim, ndim - 1))
-                et = numeric_join([unlabel(elem_of(a)) for a in arrays] +
-                                  [unlabel(elem_of(r)) if ndim > 1 else r for r in rest])
+                et = self.join_types([unlabel(elem_of(a)) for a in arrays] +
+                                     [unlabel(elem_of(r)) if ndim > 1 else r for r in rest])
             else:
                 ndim = 1
                 # Build Array of N-D arrays WITHOUT concatenating stacks them: one dimension more
@@ -8693,9 +8716,9 @@ class Composer:
                 inner = [typedef_inner(t) for t in types]
                 if inner and all(t.get("Type") == "Array" for t in inner) and                         len({len(t.findall("Dimension")) for t in inner}) == 1:
                     ndim = len(inner[0].findall("Dimension")) + 1
-                    et = numeric_join([unlabel(elem_of(t)) for t in inner])
+                    et = self.join_types([unlabel(elem_of(t)) for t in inner])
                 else:
-                    et = numeric_join(types) if types else type_tree("double")
+                    et = self.join_types(types) if types else type_tree("double")
             atype = ET.Element("TypeDesc", {"Type": "Array", "Format": "inline"})
             for _ in range(ndim):
                 ET.SubElement(atype, "Dimension", {"Flags": "0x00FF", "FixedSize": "0xFFFFFF"})
@@ -13121,6 +13144,45 @@ class Composer:
             record(fphp, "DDPI", owner, self._lit(b"\x07\x00"), 0, heap_tail, cache=c["dd"])
 
     @staticmethod
+    def _object_level(tree):
+        """(array dimensions, the class refnum's TypeDesc) of an object or an array of them, else None."""
+        dims, t = 0, typedef_inner(tree)
+        while t.get("Type") in ("Array", "SubArray"):
+            dims, t = dims + len(t.findall("Dimension")), typedef_inner(elem_of(t))
+        return (dims, t) if t.get("Type") == "Refnum" and t.get("RefType") == "UDClassInst" and t.findall("Item") else None
+
+    def join_classes(self, trees):
+        """The type LabVIEW gives a wire fed by objects of SEVERAL classes - a Case Structure's
+        output tunnel, Build Array, Select: their nearest common ANCESTOR, LabVIEW Object when they
+        share no other. Measured in LabVIEW 2026 on siblings B and C of A, 2026-12-25: a method of
+        B behind each of the three is "Wire: Class conflict", one of A runs. Until then the wire had
+        the first one's class. None when these are no objects, or a class file is not found."""
+        levels = [self._object_level(t) for t in trees]
+        if not levels or any(l is None for l in levels) or len({l[0] for l in levels}) != 1:
+            return None
+        quals = [[i.get("Text") for i in l[1].findall("Item")] for l in levels]
+        if all(q == quals[0] for q in quals):
+            return trees[0]
+        if self.resolver is None:
+            self.resolver = resolve.Resolver()
+        lines = []
+        for q in quals:
+            line = [q]
+            if q != ["LabVIEW Object"]:
+                files = self.resolver._owner_files(q[-1], self.search_dirs)
+                if not files:
+                    return None
+                line += [self._file_class_qual(p) for p in self.resolver.class_parents(files[0])]
+            lines.append(line)
+        shared = next((q for q in lines[0] if all(any(q[-1].lower() == p[-1].lower() for p in l) for l in lines[1:])),
+                      ["LabVIEW Object"])
+        out = class_ref_type(":".join(shared))
+        return array_type(out, levels[0][0]) if levels[0][0] else out
+
+    def join_types(self, trees):
+        return self.join_classes(trees) or numeric_join(trees)
+
+    @staticmethod
     def _class_items(tree):
         if tree is None or tree.get("Type") != "Refnum" or tree.get("RefType") != "UDClassInst":
             return None
@@ -13720,6 +13782,8 @@ class Composer:
         tree = next((self.net_type[n] for n in nets if n in self.net_type), None)
         if tree is None:
             raise Unsupported("case tunnel %s: no typed wire reaches it" % outer_el.get("_id"))
+        if d == "out":
+            tree = self.join_classes([self.net_type[n] for n in nets if n in self.net_type]) or tree
         lvheap.set_typeids(wrap, [self.heap_tid(tree) for _ in lvheap.typeid_elements(wrap)])
         # cond="true" on an OUTPUT tunnel is the selTun's 0x300000 bits: LabVIEW exports NI's case
         # tunnel (objFlags 0x300801) with it and an AIXML-generated one without cond (0x801)
@@ -18057,7 +18121,9 @@ class Composer:
             if e.tag == "Tunnel" and is_case(e.get("uid_parent")) and e.get("_id", "").startswith("Out"):
                 halves = case_halves.get((e.get("uid_parent"), e.get("_id")), {}).values()
                 ins = [x for h in halves for x in pairs(h.get("inputs")) if x[1]]
-                return ins[:1] if any(n in self.net_type for _, n in ins) else ins
+                typed = [self.net_type[n] for _, n in ins if n in self.net_type]
+                # an OBJECT waits for every frame: the tunnel's class is theirs together
+                return ins[:1] if typed and not any(self._object_level(t) for t in typed) else ins
             return pairs(e.get("inputs"))
         while pending:
             # a frame's selector value (selectout) is typed as soon as the selector's wire is
@@ -18077,7 +18143,10 @@ class Composer:
                                                for _, net in inputs_of(e))
                      and not (e.tag == "Node" and e.get("_id") in waiting)]
             if not ready:
-                ready = pending[:1]
+                # an object's case tunnel whose other frame hangs on the tunnel itself (a loop's
+                # register) goes by the frames that are typed
+                ready = [e for e in pending if e.tag == "Tunnel" and is_case(e.get("uid_parent"))
+                         and any(n in self.net_type for _, n in inputs_of(e))][:1] or pending[:1]
             for e in ready:
                 nm = unescape(e.get("_name") or "")
                 if e.tag == "Node" and nm in self.AGG_NODES:

@@ -2775,8 +2775,10 @@ the composer did not.
   deeper or shallower than the array's rank, a ragged multi-dimensional array, more items than
   the cluster has fields, a list where a scalar belongs, a boolean other than
   `true`/`false`/`1`/`0` in any case, and an array or cluster value without brackets. A
-  control's DEFAULT stays as before: it is reported (`default value of ... not composed`) and the
-  control keeps its type's default.
+  control's or indicator's DEFAULT is refused the same way since 2026-12-25, naming control, type and
+  literal (`Control 'Setting' of type double: its default value 'abc' does not fit ...`); it was only
+  reported, with exit 0, and the control kept its type's default. No export needed that: of about
+  23 000 values in 4 100 documents read from NI's examples, `vi.lib`, DQMH and this repository, none fails.
 - `0` and the empty value stay accepted as the default of an array or cluster: the reader wrote
   `0` for a cluster until 2026-10, and fixtures still carry it (`Sensor Event Demo.xml`).
 
@@ -5365,6 +5367,23 @@ compose again.
   its next value when it has one.
 - **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
   a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
+
+## A wire of two classes (fixed 2026-12-25)
+
+A Case Structure's output tunnel, Build Array and Select fed by objects of different classes give
+their nearest common ANCESTOR, `LabVIEW Object` when they share no other. Measured in LabVIEW 2026
+on siblings B and C of A: a method of B behind each of the three is `Wire: Class conflict`, one of A
+runs, and LabVIEW's own save types all three A. The composer gave the wire the class of the first
+object it saw, so a node typed by that wire was built on the wrong class.
+
+## A bracket in an enum item or a field name (fixed 2026-12-25)
+
+A `]` in a name is written `\5D` and a `[` raw, NI's spelling, and the composer counted brackets as structure:
+`uint16{Volts [V\5D,Amps [A\5D}` composed as an enum of ONE item, a ring likewise, and
+`cluster{double.Speed [m/s\5D,bool.On}` lost the second field - exit 0 each time. Items split at every raw comma
+now, a type's fields at the commas outside braces only, and the reader writes a brace in a name as `\7B` and
+`\7D`. The run tool (`ComValues`) splits the same way, so such an item is found by name. Found through NI's
+`Continuous Serial Write and Read.vi`, whose enum has the items `[`, `{`, `|` and `}`.
 
 ## Constructs refused on the edit route (fixed 2026-12-24)
 
