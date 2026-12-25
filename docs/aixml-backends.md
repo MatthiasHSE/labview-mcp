@@ -5573,3 +5573,4 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **Not A Refnum into Register For Events** unregisters that event of the registration wired in; it was refused for its type,
   and so was every wire from the constant to a node that does not name its own refnum type. Measured: the event fired
   afterwards does not arrive and the Event Structure times out, with the event wired instead it does.
+- **A registration refnum of clusters of user events** is composed on a panel, with the code of a single user event.

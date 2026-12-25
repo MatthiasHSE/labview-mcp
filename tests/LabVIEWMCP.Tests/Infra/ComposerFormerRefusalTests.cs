@@ -291,4 +291,15 @@ public sealed class ComposerFormerRefusalTests
             """) is not { } vi) return;
         Assert.Matches("uid=\"4213\"[^>]*event source:4201.value", vi.Read);
     }
+
+    [Fact]
+    public async Task A_registration_refnum_may_hold_clusters_of_user_events()
+    {
+        const string type = "ref{EventReg}{cluster{ref{UserEvent}{bool.Stop}.Stop,ref{UserEvent}{double.Count}.Count}.Worker Events}";
+        if (await ComposeAsync($$"""
+            <Control _name="reg" type="{{type}}" uid="4201" uid_parent="root" value="" outputs="value:4201.v"/>
+            <Indicator _name="reg out" type="{{type}}" uid="4202" uid_parent="root" value="" inputs="value:4201.v"/>
+            """) is not { } vi) return;
+        Assert.Contains($"_name=\"reg out\" type=\"{type}\"", vi.Read);
+    }
 }
