@@ -3861,6 +3861,22 @@ class Diagram:
 _CLASS_DATA = {}
 
 
+def class_objects(root):
+    """The udClassDDOs under a control or constant in the order of the TYPE: a cluster's fields by its
+    ddoList. Its zPlaneList, the document's order, runs newest first, and a cluster of two classes
+    had each object linked to the OTHER one's class - "Wire: Class conflict" on an Unbundle of a
+    class whose private data holds two (2026-12-25)."""
+    if root.get("class") == "udClassDDO":
+        return [root]
+    order = root.find("ddoList")
+    kids = list(root)
+    if order is not None and len(order):
+        by_uid = {e.get("uid"): e for e in root.iter() if e.get("class") and e.get("uid")}
+        if all(r.get("uid") in by_uid for r in order):
+            kids = [by_uid[r.get("uid")] for r in order]
+    return [o for k in kids for o in class_objects(k)]
+
+
 def class_private_data(tree, search_dirs, resolver=None):
     """A CLASS wire's private data cluster, for a Bundle/Unbundle By Name on it inside a class
     member; any other type as it is. The class is the refnum's qualified name, its file found as
@@ -5409,7 +5425,7 @@ class Composer:
             # udClassDDO objects, DDPI naming the control (NI's Light Color Read.vi)
             self.class_fp = getattr(self, "class_fp", [])
             self.class_fp.append((fpdco, list(_CLASS_CTX["names"])))
-            for obj, qual in zip([e for e in fpdco.iter() if e.get("class") == "udClassDDO"], _CLASS_CTX["names"]):
+            for obj, qual in zip(class_objects(fpdco), _CLASS_CTX["names"]):
                 if qual == "LabVIEW Object":
                     set_flag(obj, ROOT_CLASS_FLAG)
         if any(_XCTL_CTX["items"]):
@@ -5950,7 +5966,7 @@ class Composer:
         type order, DDPI naming the constant's own data object. Only a SCALAR class constant
         was linked (add_class_const), and the array "refers to a missing LabVIEW class",
         2026-10-23."""
-        objs = [e for e in term.iter() if e.get("class") == "udClassDDO"]
+        objs = class_objects(term)
         for obj, qual in zip(objs, names):
             if qual == "LabVIEW Object":        # built in: no link record, only its flag
                 set_flag(obj, ROOT_CLASS_FLAG)
@@ -13177,7 +13193,8 @@ class Composer:
     def join_classes(self, trees):
         """The type LabVIEW gives a wire fed by objects of SEVERAL classes - a Case Structure's
         output tunnel, Build Array, Select: their nearest common ANCESTOR, LabVIEW Object when they
-        share no other. Measured in LabVIEW 2026 on siblings B and C of A, 2026-12-25: a method of
+        share no other. A common class wins over a common INTERFACE, which counts when it is the only
+        nearest one (NI's Basic Interfaces\\2. Class and Interface Coercion Rules.vi). Measured in LabVIEW 2026 on siblings B and C of A, 2026-12-25: a method of
         B behind each of the three is "Wire: Class conflict", one of A runs. Until then the wire had
         the first one's class. None when these are no objects, or a class file is not found."""
         levels = [self._object_level(t) for t in trees]
@@ -13188,17 +13205,31 @@ class Composer:
             return trees[0]
         if self.resolver is None:
             self.resolver = resolve.Resolver()
-        lines = []
+        lines, faces = [], []
         for q in quals:
             line = [q]
-            if q != ["LabVIEW Object"]:
+            if q == ["LabVIEW Object"]:
+                faces.append({})
+            else:
                 files = self.resolver._owner_files(q[-1], self.search_dirs)
                 if not files:
                     return None
-                line += [self._file_class_qual(p) for p in self.resolver.class_parents(files[0])]
+                faces.append(self.resolver.class_interfaces(files[0]))
+                # an interface is no class of the line: only itself, reached as an interface
+                line = [] if os.path.normcase(os.path.abspath(files[0])) in faces[-1] else line
+                line += [self._file_class_qual(p) for p in self.resolver.class_parents(files[0])] if line else []
             lines.append(line)
-        shared = next((q for q in lines[0] if all(any(q[-1].lower() == p[-1].lower() for p in l) for l in lines[1:])),
-                      ["LabVIEW Object"])
+        shared = next((q for q in lines[0] if all(any(q[-1].lower() == p[-1].lower() for p in l) for l in lines[1:])), None)
+        if shared is None:
+            both = set(faces[0]).intersection(*faces[1:])
+            near = [k for k in both if not any(k in faces[0][o][1] for o in both if o != k)]
+            if len(near) > 1:
+                raise Unsupported("a wire of the classes %s: they share no class and several interfaces (%s), and "
+                                  "LabVIEW does not choose between them (the VI is broken) - put a To More Generic "
+                                  "Class with the interface meant on one input" % (
+                                      ", ".join(sorted({q[-1] for q in quals})),
+                                      ", ".join(sorted(os.path.basename(faces[0][k][0]) for k in near))))
+            shared = self._file_class_qual(faces[0][near[0]][0]) if near else ["LabVIEW Object"]
         out = class_ref_type(":".join(shared))
         return array_type(out, levels[0][0]) if levels[0][0] else out
 
@@ -13282,7 +13313,7 @@ class Composer:
             # every udClassDDO under the control, whatever its tag - an ARRAY's element object is
             # not an SL__arrayElement, so an array of classes got no FPPI and "refers to a
             # missing LabVIEW class" (NI's Math Plot examples, 2026-10-22)
-            objs = [e for e in fpdco.iter() if e.get("class") == "udClassDDO"]
+            objs = class_objects(fpdco)
             for obj, qual in zip(objs, names):
                 if qual == "LabVIEW Object":
                     # the root class is built in: no .lvclass, and LabVIEW writes no link record for it

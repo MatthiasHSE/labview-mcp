@@ -5368,6 +5368,13 @@ compose again.
 - **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
   a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
 
+## A cluster of two classes (fixed 2026-12-25)
+
+A control, indicator or constant whose cluster holds objects of DIFFERENT classes had each object linked
+to the other one's class: the link names a panel object, and the objects were taken in z-order, which
+runs newest first, not in the cluster's (`ddoList`). The VI loaded with `Wire: Class conflict` on the
+Unbundle behind it. Found by a class whose private data holds two objects.
+
 ## A wire of two classes (fixed 2026-12-25)
 
 A Case Structure's output tunnel, Build Array and Select fed by objects of different classes give
@@ -5375,6 +5382,10 @@ their nearest common ANCESTOR, `LabVIEW Object` when they share no other. Measur
 on siblings B and C of A: a method of B behind each of the three is `Wire: Class conflict`, one of A
 runs, and LabVIEW's own save types all three A. The composer gave the wire the class of the first
 object it saw, so a node typed by that wire was built on the wrong class.
+
+A common class wins over a common INTERFACE; an interface counts when it is the only nearest one they
+share, and with several and no common class the document is refused, because LabVIEW breaks the VI
+(NI's `Basic Interfaces\2. Class and Interface Coercion Rules.vi`, whose three pairs the test repeats).
 
 ## A bracket in an enum item or a field name (fixed 2026-12-25)
 

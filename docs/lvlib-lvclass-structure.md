@@ -120,6 +120,11 @@ writes the *effective* scope onto each class member.
   made through LabVIEW, never by a file edit. The same probe measured that a PRIVATE
   DYNAMIC-DISPATCH member is broken (*"Dynamic dispatch VIs cannot be in private scope"*, linker
   text `error of type 2000000`) while a private static member stays executable.
+  **Both properties together ARE enforced from the file** (measured 2026-12-25, LabVIEW 2026): a
+  `.lvclass` LabVIEW had never loaded, written with `MethodScope` 2 or 3 AND `NI.LibItem.Scope` 2 or 3 on
+  the item and no `State`, breaks an outside caller (*"cannot access the referenced item in private
+  scope"* / *"in protected scope"*) and lets members of the class, and of its children for 3, call it.
+  The 2026-10-17 probe changed `MethodScope` alone. An existing class held by LabVIEW was not measured.
 
 ### Never read the folder name
 

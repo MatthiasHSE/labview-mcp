@@ -38,7 +38,10 @@ enum terminal, malleable VIs. A callee's terminals all stand on its top-level di
 Call Parent; objects through casts, arrays, dispatch loops, Select, cases and registers. `make_class.py`
 writes the `.lvclass` files with no LabVIEW and no project (spec `k_s<seed>.json`, members `m<height>_<class>~<method>.xml`).
 LabVIEW keeps every class it loaded: never run a directory twice, and run the edit route on a set whose original was not run.
-Not modelled there: object fields, interfaces, private scope, class property nodes, To More Generic Class.
+Also: fields that hold an object of an earlier class, up to two interfaces with a method of their own, private and
+protected members, accessors and class property nodes, To More Generic Class. `make_class.py` writes them all in the file.
+Not modelled there: arrays of objects as a field, a non-default object as a field's default, community scope, class
+libraries, dynamic accessors, a property node with an error wired in, interfaces with a default the class keeps.
 Measured in LabVIEW: objects are equal when run-time class AND data are, whatever the wire's class; an unwired
 input takes the DISPATCHED member's default; a failed cast answers 1448 and the target class's default object;
 a static method's name must not repeat in a descendant; `New Data Value Reference` refuses an object outside its class.
