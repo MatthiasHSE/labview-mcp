@@ -4970,6 +4970,13 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Refuse a control's default its type cannot hold, as a constant's is (2026-12-24)
+
+  control's or indicator's DEFAULT is refused the same way since 2026-12-25, naming control, type and
+  literal (`Control 'Setting' of type double: its default value 'abc' does not fit ...`); it was only
+  reported, with exit 0, and the control kept its type's default. No export needed that: of about
+  23 000 values in 4 100 documents read from NI's examples, `vi.lib`, DQMH and this repository, none fails.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
