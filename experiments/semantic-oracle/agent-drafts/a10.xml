@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a10.vi" description="Checksums of Bytes: XOR of all bytes, sum modulo 256 and CRC-16/MODBUS.">
+  <Control _name="Bytes" conIdx="0" connection="recommended" type="array{uint8}" uid="4200" value="[1,2,3]"/>
+  <FreeLabel comment="XOR, sum mod 256 and CRC-16/MODBUS" uid="4290"/>
+  <Node _name="To Long Integer" inputs="number:4200.value" uid="4201"/>
+  <Constant _name="xor start" type="int32" uid="4202" value="0"/>
+  <Constant _name="sum start" type="int32" uid="4203" value="0"/>
+  <Constant _name="sum modulus" type="int32" uid="4204" value="256"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="One byte per iteration">
+    <Tunnel _id="In1" inputs="value:4201.32bit integer" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4204.value" uid="4212"/>
+    <ShiftReg uid="4213">
+      <Left inputs="value:4202.value" uid="4214"/>
+      <Right inputs="value:4219.x .xor. y?" uid="4215"/>
+    </ShiftReg>
+    <ShiftReg uid="4216">
+      <Left inputs="value:4203.value" uid="4217"/>
+      <Right inputs="value:4221.x-y*floor(x/y)" uid="4218"/>
+    </ShiftReg>
+    <Node _name="Exclusive Or" inputs="x:4214.value,y:4211.value" uid="4219"/>
+    <Node _name="Add" inputs="x:4217.value,y:4211.value" uid="4220"/>
+    <Node _name="Quotient &amp; Remainder" inputs="x:4220.x+y,y:4212.value" uid="4221"/>
+  </Structure>
+
+  <Node _name="Array Size" inputs="array:4200.value" uid="4230"/>
+  <Constant _name="bits per byte" type="int32" uid="4231" value="8"/>
+  <Node _name="Multiply" inputs="x:4230.size(s),y:4231.value" uid="4232"/>
+  <Constant _name="crc start" type="int32" uid="4233" value="65535"/>
+  <Constant _name="polynomial" type="int32" uid="4234" value="40961"/>
+  <Constant _name="halve" type="int32" uid="4235" value="2"/>
+
+  <Structure _name="For Loop" count="4240.value" maxin="4232.x*y" maxout="" uid="4240" label="One bit per iteration, a new byte every 8">
+    <Tunnel _id="In1" inputs="value:4201.32bit integer" uid="4241"/>
+    <Tunnel _id="In2" inputs="value:4231.value" uid="4242"/>
+    <Tunnel _id="In3" inputs="value:4234.value" uid="4243"/>
+    <Tunnel _id="In4" inputs="value:4235.value" uid="4244"/>
+    <ShiftReg uid="4245">
+      <Left inputs="value:4233.value" uid="4246"/>
+      <Right inputs="value:4256.s? t\3Af" uid="4247"/>
+    </ShiftReg>
+    <Node _name="Quotient &amp; Remainder" inputs="x:4240.value,y:4242.value" uid="4248"/>
+    <Node _name="Index Array" inputs="array:4241.value,index:4248.floor(x/y)" uid="4249"/>
+    <Node _name="Equal To 0?" inputs="x:4248.x-y*floor(x/y)" uid="4250"/>
+    <Node _name="Exclusive Or" inputs="x:4246.value,y:4249.element" uid="4251"/>
+    <Node _name="Select" inputs="t:4251.x .xor. y?,s:4250.x = 0?,f:4246.value" uid="4252"/>
+    <Node _name="Quotient &amp; Remainder" inputs="x:4252.s? t\3Af,y:4244.value" uid="4253"/>
+    <Node _name="Not Equal To 0?" inputs="x:4253.x-y*floor(x/y)" uid="4254"/>
+    <Node _name="Exclusive Or" inputs="x:4253.floor(x/y),y:4243.value" uid="4255"/>
+    <Node _name="Select" inputs="t:4255.x .xor. y?,s:4254.x != 0?,f:4253.floor(x/y)" uid="4256"/>
+  </Structure>
+
+  <Indicator _name="Xor" conIdx="4" connection="recommended" inputs="value:4215.value" type="int32" uid="4260" value="0"/>
+  <Indicator _name="Sum" conIdx="6" connection="recommended" inputs="value:4218.value" type="int32" uid="4261" value="0"/>
+  <Indicator _name="Crc" conIdx="8" connection="recommended" inputs="value:4247.value" type="int32" uid="4262" value="0"/>
+</VI>

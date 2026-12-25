@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a14.vi" description="Run-length encoding: every run of equal characters becomes its length followed by the character.">
+  <Control _name="Text" conIdx="0" connection="recommended" type="string" uid="4200" value="aaabcc"/>
+  <FreeLabel comment="Write a run when the next byte differs" uid="4290"/>
+  <Node _name="String To Byte Array" inputs="string:4200.value" uid="4201"/>
+  <Node _name="Array Size" inputs="array:4201.unsigned byte array" uid="4202"/>
+  <Node _name="Decrement" inputs="x:4202.size(s)" uid="4203"/>
+  <Constant _name="run start" type="int32" uid="4204" value="0"/>
+  <Constant _name="empty text" type="string" uid="4205" value=""/>
+
+  <Structure _name="For Loop" count="4210.value" maxin="" maxout="" uid="4210" label="One character per iteration">
+    <Tunnel _id="In1" inputs="value:4201.unsigned byte array" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4201.unsigned byte array" uid="4212"/>
+    <Tunnel _id="In3" inputs="value:4203.x-1" uid="4213"/>
+    <Tunnel _id="In4" inputs="value:4200.value" uid="4214"/>
+    <ShiftReg uid="4215">
+      <Left inputs="value:4204.value" uid="4216"/>
+      <Right inputs="value:4229.s? t\3Af" uid="4217"/>
+    </ShiftReg>
+    <ShiftReg uid="4218">
+      <Left inputs="value:4205.value" uid="4219"/>
+      <Right inputs="value:4230.s? t\3Af" uid="4220"/>
+    </ShiftReg>
+    <Node _name="Increment" inputs="x:4216.value" uid="4221"/>
+    <Node _name="Increment" inputs="x:4210.value" uid="4222"/>
+    <Node _name="Index Array" inputs="array:4212.value,index:4222.x+1" uid="4223"/>
+    <Node _name="Not Equal?" inputs="x:4211.value,y:4223.element" uid="4224"/>
+    <Node _name="Equal?" inputs="x:4210.value,y:4213.value" uid="4225"/>
+    <Node _name="Or" inputs="x:4224.x != y?,y:4225.x = y?" uid="4226"/>
+    <Node _name="Number To Decimal String" inputs="number:4221.x+1,width (-):" uid="4227"/>
+    <Node _name="String Subset" inputs="string:4214.value,offset (0):4210.value,length (rest):4231.value" uid="4228"/>
+    <Constant _name="one character" type="int32" uid="4231" value="1"/>
+    <Constant _name="new run" type="int32" uid="4232" value="0"/>
+    <Node _name="Concatenate Strings" inputs="string:4219.value,string:4227.decimal integer string,string:4228.substring" uid="4233"/>
+    <Node _name="Select" inputs="t:4232.value,s:4226.x .or. y?,f:4221.x+1" uid="4229"/>
+    <Node _name="Select" inputs="t:4233.concatenated string,s:4226.x .or. y?,f:4219.value" uid="4230"/>
+  </Structure>
+
+  <Indicator _name="Encoded" conIdx="4" connection="recommended" inputs="value:4220.value" type="string" uid="4250" value=""/>
+</VI>

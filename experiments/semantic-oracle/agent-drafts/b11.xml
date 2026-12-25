@@ -1,0 +1,18 @@
+<VI _name="b11.vi" description="First-order low-pass over Input with a feedback node: y = y_before + Alpha * (x - y_before), y starting at 0 at every run.">
+  <Control _name="Input" type="array{double}" uid="4200" value="[]"/>
+  <Control _name="Alpha" type="double" uid="4201" value="0.5"/>
+  <FreeLabel comment="Low-pass filter with a feedback node" uid="4202"/>
+  <Constant _name="start value" type="double" uid="4203" value="0"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="One filter step per sample">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4212"/>
+    <Node _name="Feedback Node" inputs="initializer:4203.value,next value:4222.x+y" uid="4219"/>
+    <Node _name="Subtract" inputs="x:4211.value,y:4219.previous value" uid="4220"/>
+    <Node _name="Multiply" inputs="x:4212.value,y:4220.x-y" uid="4221"/>
+    <Node _name="Add" inputs="x:4219.previous value,y:4221.x*y" uid="4222"/>
+    <Tunnel _id="Out1" inputs="value:4222.x+y" mode="index" uid="4223"/>
+  </Structure>
+
+  <Indicator _name="Output" inputs="value:4223.value" type="array{double}" uid="4230" value="[]"/>
+</VI>

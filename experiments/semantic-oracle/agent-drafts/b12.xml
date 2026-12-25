@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b12.vi" description="Multiplies Gain of the channel at Index by Factor and adds 1 to its Count, in place, then returns the channels as three arrays. An Index outside the array changes nothing.">
+  <Control _name="Channels" type="array{cluster{string.Name,double.Gain,int32.Count}}" uid="4200" value="[]"/>
+  <Control _name="Index" type="int32" uid="4201" value="0"/>
+  <Control _name="Factor" type="double" uid="4202" value="1"/>
+  <FreeLabel comment="Change one channel in place, then split" uid="4290"/>
+
+  <Structure _name="In Place Element Structure" uid="4210">
+    <Tunnel _id="In1" inputs="value:4202.value" outputs="value:4211.value" uid="4211"/>
+    <Node _name="Array Index / Replace Elements" inputs="array:4200.value,index:4201.value" outputs="element:4212.element" uid="4212"/>
+    <Structure _name="In Place Element Structure" uid="4220">
+      <Tunnel _id="In1" inputs="value:4211.value" outputs="value:4221.value" uid="4221"/>
+      <Node _name="Unbundle / Bundle Elements" fields="Gain,Count" inputs="input cluster:4212.element" outputs="Gain:4222.Gain,Count:4222.Count" uid="4222"/>
+      <Node _name="Multiply" inputs="x:4222.Gain,y:4221.value" uid="4223"/>
+      <Node _name="Increment" inputs="x:4222.Count" uid="4224"/>
+      <Node _id="4222" _name="Unbundle / Bundle Elements" inputs="Gain:4223.x*y,Count:4224.x+1" outputs="output cluster:4225.output cluster" uid="4225"/>
+    </Structure>
+    <Node _id="4212" _name="Array Index / Replace Elements" inputs="element:4225.output cluster" outputs="array:4230.array,index:" uid="4230"/>
+  </Structure>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4240" label="One channel per iteration">
+    <Tunnel _id="In1" inputs="value:4230.array" mode="index" uid="4241"/>
+    <Node _name="Unbundle By Name" fields="Name,Gain,Count" inputs="input cluster:4241.value" uid="4242"/>
+    <Tunnel _id="Out1" inputs="value:4242.Name" mode="index" uid="4243"/>
+    <Tunnel _id="Out2" inputs="value:4242.Gain" mode="index" uid="4244"/>
+    <Tunnel _id="Out3" inputs="value:4242.Count" mode="index" uid="4245"/>
+  </Structure>
+
+  <Indicator _name="Names" inputs="value:4243.value" type="array{string}" uid="4250" value="[]"/>
+  <Indicator _name="Gains" inputs="value:4244.value" type="array{double}" uid="4251" value="[]"/>
+  <Indicator _name="Counts" inputs="value:4245.value" type="array{int32}" uid="4252" value="[]"/>
+</VI>

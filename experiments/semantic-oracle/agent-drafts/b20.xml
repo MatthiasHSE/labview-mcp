@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b20.vi" description="Sets and reads properties of the string control Field through its control reference: Disabled 2 and 0, the label text and the value.">
+  <Control _name="New Text" type="string" uid="4200" value=""/>
+  <Control _name="Field" type="string" uid="4201" value=""/>
+  <FreeLabel comment="Property nodes on the reference of Field" uid="4290"/>
+  <Constant _name="Disabled and greyed" type="uint8" uid="4202" value="2"/>
+  <Constant _name="Enabled" type="uint8" uid="4203" value="0"/>
+  <Constant _name="text type" type="string" uid="4204" value=""/>
+  <Node _name="VI Server Reference" element="Field" uid="4205"/>
+
+  <Node _name="Property Node" fields="write+Disabled" type="{LV.String}" inputs="reference:4205.Field,error in (no error):,Disabled:4202.value" uid="4210"/>
+  <Node _name="Property Node" fields="read+Disabled" type="{LV.String}" inputs="reference:4210.reference out,error in (no error):4210.error out" uid="4211"/>
+  <Node _name="Property Node" fields="write+Disabled" type="{LV.String}" inputs="reference:4211.reference out,error in (no error):4211.error out,Disabled:4203.value" uid="4212"/>
+  <Node _name="Property Node" fields="read+Disabled" type="{LV.String}" inputs="reference:4212.reference out,error in (no error):4212.error out" uid="4213"/>
+  <Node _name="Property Node" fields="read+Label.Text" type="{LV.String}" inputs="reference:4213.reference out,error in (no error):4213.error out" uid="4214"/>
+  <Node _name="Property Node" fields="write+Value" type="{LV.String}" inputs="reference:4214.reference out,error in (no error):4214.error out,Value:4200.value" uid="4215"/>
+  <Node _name="Property Node" fields="read+Value" type="{LV.String}" inputs="reference:4215.reference out,error in (no error):4215.error out" uid="4216"/>
+  <Node _name="Variant To Data" inputs="type:4204.value,variant:4216.Value,error in:4216.error out" uid="4217"/>
+
+  <Node _name="To Long Integer" inputs="number:4211.Disabled" uid="4220"/>
+  <Node _name="To Long Integer" inputs="number:4213.Disabled" uid="4221"/>
+
+  <Indicator _name="State Before" inputs="value:4220.32bit integer" type="int32" uid="4250" value="0"/>
+  <Indicator _name="State After" inputs="value:4221.32bit integer" type="int32" uid="4251" value="0"/>
+  <Indicator _name="Label" inputs="value:4214.Label.Text" type="string" uid="4252" value=""/>
+  <Indicator _name="Field Value" inputs="value:4217.data" type="string" uid="4253" value=""/>
+</VI>

@@ -1,0 +1,9 @@
+<VI _name="a19.vi" description="Linear interpolation in a calibration table with ascending X. Outside the table the first or last Y is returned.">
+  <Control _name="X" conIdx="0" connection="required" type="array{double}" uid="4200" value="[0,1]"/>
+  <Control _name="Y" conIdx="1" connection="required" type="array{double}" uid="4201" value="[0,1]"/>
+  <Control _name="Input" conIdx="2" connection="required" type="double" uid="4202" value="0"/>
+  <FreeLabel comment="Fractional index in X, then the same in Y" uid="4290"/>
+  <Node _name="Threshold 1D Array" inputs="array of numbers or points:4200.value,threshold y:4202.value,start index (0):" outputs="fractional index or x:4210.index" uid="4210"/>
+  <Node _name="Interpolate 1D Array" inputs="array of numbers or points:4201.value,fractional index or x:4210.index" outputs="y value:4211.y" uid="4211"/>
+  <Indicator _name="Result" conIdx="4" connection="recommended" inputs="value:4211.y" type="double" uid="4250" value="0"/>
+</VI>

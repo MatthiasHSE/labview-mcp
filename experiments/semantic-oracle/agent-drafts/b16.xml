@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b16.vi" description="Impedance of a series RLC circuit as a complex number\3A magnitude in ohm and phase in degrees.">
+  <Control _name="R" type="double" uid="4200" value="100"/>
+  <Control _name="L" type="double" uid="4201" value="0.1"/>
+  <Control _name="C" type="double" uid="4202" value="0.000001"/>
+  <Control _name="Frequency" type="double" uid="4203" value="1000"/>
+  <FreeLabel comment="Z = R + j(wL - 1/(wC))" uid="4290"/>
+  <FixedConst _name="PI" uid="4204"/>
+  <Constant _name="two" type="double" uid="4205" value="2"/>
+  <Node _name="Multiply" inputs="x:4205.value,y:4204.value" uid="4206"/>
+  <Node _name="Multiply" inputs="x:4206.x*y,y:4203.value" uid="4207"/>
+  <Node _name="Multiply" inputs="x:4207.x*y,y:4201.value" uid="4208"/>
+  <Node _name="Multiply" inputs="x:4207.x*y,y:4202.value" uid="4209"/>
+  <Node _name="Reciprocal" inputs="x:4209.x*y" uid="4210"/>
+  <Node _name="Subtract" inputs="x:4208.x*y,y:4210.1/x" uid="4211"/>
+  <Node _name="Re/Im To Complex" inputs="x:4200.value,y:4211.x-y" uid="4212"/>
+  <Node _name="Complex To Polar" inputs="r * e^(i*theta):4212.x + iy" uid="4213"/>
+  <Constant _name="half turn degrees" type="double" uid="4214" value="180"/>
+  <Node _name="Divide" inputs="x:4214.value,y:4204.value" uid="4215"/>
+  <Node _name="Multiply" inputs="x:4213.theta,y:4215.x/y" uid="4216"/>
+  <Indicator _name="Magnitude" type="double" inputs="value:4213.r" uid="4220" value="0"/>
+  <Indicator _name="Phase" type="double" inputs="value:4216.x*y" uid="4221" value="0"/>
+</VI>

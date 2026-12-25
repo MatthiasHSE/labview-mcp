@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a22.vi" description="PI controller with a first-order plant. Response holds y after each step.">
+  <Control _name="Setpoint" conIdx="0" connection="recommended" type="double" uid="4200" value="1"/>
+  <Control _name="Kp" conIdx="1" connection="recommended" type="double" uid="4201" value="1"/>
+  <Control _name="Ki" conIdx="2" connection="recommended" type="double" uid="4202" value="0.5"/>
+  <Control _name="dt" conIdx="3" connection="recommended" type="double" uid="4203" value="0.1"/>
+  <Control _name="Steps" conIdx="5" connection="recommended" type="int32" uid="4204" value="10"/>
+  <FreeLabel comment="PI controller driving a first-order plant" uid="4290"/>
+  <Constant _name="y start" type="double" uid="4205" value="0"/>
+  <Constant _name="integral start" type="double" uid="4206" value="0"/>
+
+  <Structure _name="For Loop" count="" maxin="4204.value" maxout="" uid="4220" label="One simulation step">
+    <Tunnel _id="In1" inputs="value:4200.value" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4202.value" uid="4223"/>
+    <Tunnel _id="In4" inputs="value:4203.value" uid="4224"/>
+    <ShiftReg uid="4225">
+      <Left inputs="value:4205.value" uid="4226"/>
+      <Right inputs="value:4239.x+y" uid="4227"/>
+    </ShiftReg>
+    <ShiftReg uid="4228">
+      <Left inputs="value:4206.value" uid="4229"/>
+      <Right inputs="value:4233.x+y" uid="4230"/>
+    </ShiftReg>
+    <Node _name="Subtract" inputs="x:4221.value,y:4226.value" uid="4231"/>
+    <Node _name="Multiply" inputs="x:4231.x-y,y:4224.value" uid="4232"/>
+    <Node _name="Add" inputs="x:4229.value,y:4232.x*y" uid="4233"/>
+    <Node _name="Multiply" inputs="x:4222.value,y:4231.x-y" uid="4234"/>
+    <Node _name="Multiply" inputs="x:4223.value,y:4233.x+y" uid="4235"/>
+    <Node _name="Add" inputs="x:4234.x*y,y:4235.x*y" uid="4236"/>
+    <Node _name="Subtract" inputs="x:4236.x+y,y:4226.value" uid="4237"/>
+    <Node _name="Multiply" inputs="x:4237.x-y,y:4224.value" uid="4238"/>
+    <Node _name="Add" inputs="x:4226.value,y:4238.x*y" uid="4239"/>
+    <Tunnel _id="Out1" inputs="value:4239.x+y" mode="index" uid="4240"/>
+  </Structure>
+
+  <Indicator _name="Response" conIdx="4" connection="recommended" inputs="value:4240.value" type="array{double}" uid="4250" value="[]"/>
+</VI>

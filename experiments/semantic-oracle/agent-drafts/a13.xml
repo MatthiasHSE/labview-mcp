@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a13.vi" description="Builds the line Name: Value Unit [PASS], with two decimals and a decimal point. FAIL when the absolute value of Value is greater than Limit.">
+  <Control _name="Name" type="string" uid="4200" value=""/>
+  <Control _name="Value" type="double" uid="4201" value="0"/>
+  <Control _name="Unit" type="string" uid="4202" value=""/>
+  <Control _name="Limit" type="double" uid="4203" value="0"/>
+  <FreeLabel comment="One result line with verdict" uid="4290"/>
+
+  <Constant _name="two decimals, decimal point" type="string" uid="4210" value="%.;%.2f"/>
+  <Node _name="Format Into String" inputs="initial string:,error in:,input 1:4201.value,format string:4210.value" uid="4211"/>
+  <Node _name="Absolute Value" inputs="x:4201.value" uid="4212"/>
+  <Node _name="Greater?" inputs="x:4212.abs(x),y:4203.value" uid="4213"/>
+  <Constant _name="fail" type="string" uid="4214" value="FAIL"/>
+  <Constant _name="pass" type="string" uid="4215" value="PASS"/>
+  <Node _name="Select" inputs="t:4214.value,s:4213.x &gt; y?,f:4215.value" uid="4216"/>
+  <Constant _name="after name" type="string" uid="4217" value="\3A "/>
+  <Constant _name="space" type="string" uid="4218" value=" "/>
+  <Constant _name="open bracket" type="string" uid="4219" value=" ["/>
+  <Constant _name="close bracket" type="string" uid="4220" value="]"/>
+  <Node _name="Concatenate Strings" inputs="string:4200.value,string:4217.value,string:4211.resulting string,string:4218.value,string:4202.value,string:4219.value,string:4216.s? t\3Af,string:4220.value" uid="4221"/>
+
+  <Indicator _name="Line" type="string" uid="4250" inputs="value:4221.concatenated string" value=""/>
+</VI>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b04.vi" description="Stores each value as a variant attribute named by the name of the same index, then looks up Wanted.">
+  <Control _name="Names" type="array{string}" uid="4200" value="[]"/>
+  <Control _name="Values" type="array{double}" uid="4201" value="[]"/>
+  <Control _name="Wanted" type="string" uid="4202" value=""/>
+  <FreeLabel comment="Variant attributes as a lookup table" uid="4290"/>
+  <Constant _name="empty table" type="variant" uid="4203" value=""/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="One name and value per iteration">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4201.value" mode="index" uid="4222"/>
+    <ShiftReg uid="4223">
+      <Left inputs="value:4203.value" uid="4224"/>
+      <Right inputs="value:4226.Variant out" uid="4225"/>
+    </ShiftReg>
+    <Node _name="Set Variant Attribute" inputs="Variant:4224.value,name:4221.value,value:4222.value,error in:" uid="4226"/>
+  </Structure>
+
+  <Node _name="Get Variant Attribute" inputs="Variant:4225.value" uid="4230"/>
+  <Node _name="Array Size" inputs="array:4230.names" uid="4231"/>
+  <Node _name="Search 1D Array" inputs="1D array:4230.names,element:4202.value,start index (0):" uid="4232"/>
+  <Node _name="Greater Or Equal To 0?" inputs="x:4232.index of element" uid="4233"/>
+  <Constant _name="missing value" type="double" uid="4234" value="0"/>
+  <Node _name="Get Variant Attribute" inputs="Variant:4225.value,name:4202.value,default value (empty Variant):4234.value,error in:" uid="4235"/>
+
+  <Indicator _name="Value" type="double" inputs="value:4235.values" uid="4240" value="0"/>
+  <Indicator _name="Found" type="bool" inputs="value:4233.x &gt;= 0?" uid="4241" value="false"/>
+  <Indicator _name="Attributes" type="int32" inputs="value:4231.size(s)" uid="4242" value="0"/>
+</VI>

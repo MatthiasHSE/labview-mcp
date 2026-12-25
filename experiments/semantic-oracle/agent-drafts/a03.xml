@@ -1,0 +1,35 @@
+<VI _name="a03.vi" description="Looks up Key in a Config list of name=value entries separated by semicolons. The first matching entry counts.">
+  <Control _name="Config" conIdx="0" connection="required" type="string" uid="4200" value=""/>
+  <Control _name="Key" conIdx="1" connection="required" type="string" uid="4201" value=""/>
+  <FreeLabel comment="First entry whose trimmed name equals Key" uid="4290"/>
+  <Constant _name="entry separator" type="string" uid="4202" value=";"/>
+  <Constant _name="name separator" type="string" uid="4203" value="="/>
+  <Constant _name="no value" type="string" uid="4204" value=""/>
+
+  <Structure _name="While Loop" count="" uid="4220" label="One entry per iteration">
+    <Tunnel _id="In1" inputs="value:4201.value" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4202.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4203.value" uid="4223"/>
+    <Tunnel _id="In4" inputs="value:4204.value" uid="4224"/>
+    <ShiftReg uid="4225">
+      <Left inputs="value:4200.value" uid="4226"/>
+      <Right inputs="value:4230.after" uid="4227"/>
+    </ShiftReg>
+    <Node _name="Match Pattern" inputs="string:4226.value,regular expression:4222.value,offset (0):" outputs="before substring:4230.before,match substring:,after substring:4230.after,offset past match:4230.off" uid="4230"/>
+    <Node _name="Match Pattern" inputs="string:4230.before,regular expression:4223.value,offset (0):" outputs="before substring:4231.before,match substring:,after substring:4231.after,offset past match:4231.off" uid="4231"/>
+    <Call adapt="true" instance="Trim Whitespace (string).vi" target="Trim Whitespace.vi" inputs="string:4231.before,location (both):" outputs="trimmed string:4232.trimmed" uid="4232"/>
+    <Call adapt="true" instance="Trim Whitespace (string).vi" target="Trim Whitespace.vi" inputs="string:4231.after,location (both):" outputs="trimmed string:4233.trimmed" uid="4233"/>
+    <Node _name="Equal?" inputs="x:4232.trimmed,y:4221.value" outputs="x = y?:4234.same" uid="4234"/>
+    <Node _name="Greater Or Equal To 0?" inputs="x:4231.off" outputs="x &gt;= 0?:4235.hasEq" uid="4235"/>
+    <Node _name="And" inputs="x:4234.same,y:4235.hasEq" outputs="x .and. y?:4236.match" uid="4236"/>
+    <Node _name="Select" inputs="t:4233.trimmed,s:4236.match,f:4224.value" outputs="s? t\3Af:4237.value" uid="4237"/>
+    <Node _name="Less Than 0?" inputs="x:4230.off" outputs="x &lt; 0?:4238.last" uid="4238"/>
+    <Node _name="Or" inputs="x:4236.match,y:4238.last" outputs="x .or. y?:4239.stop" uid="4239"/>
+    <Condition inputs="value:4239.stop" uid="4240" value="stop"/>
+    <Tunnel _id="Out1" inputs="value:4237.value" uid="4241"/>
+    <Tunnel _id="Out2" inputs="value:4236.match" uid="4242"/>
+  </Structure>
+
+  <Indicator _name="Value" conIdx="4" connection="recommended" inputs="value:4241.value" type="string" uid="4250" value=""/>
+  <Indicator _name="Found" conIdx="5" connection="recommended" inputs="value:4242.value" type="bool" uid="4251" value="false"/>
+</VI>

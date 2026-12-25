@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b21.vi" description="Sorts Items by Priority ascending, equal priorities by Name, and returns names and priorities in that order.">
+  <Control _name="Items" type="array{cluster{string.Name,int32.Priority}}" uid="4200" value="[]" description="Items to sort."/>
+  <FreeLabel comment="Priority comes first so Sort uses it first" uid="4290"/>
+  <Constant _name="sort key" type="cluster{int32.Priority,string.Name}" uid="4201" value="[0,]"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="Put Priority in front of Name">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4212"/>
+    <Node _name="Unbundle By Name" fields="Name,Priority" inputs="input cluster:4211.value" uid="4213"/>
+    <Node _name="Bundle By Name" fields="Priority,Name" inputs="Priority:4213.Priority,Name:4213.Name,input cluster:4212.value" uid="4214"/>
+    <Tunnel _id="Out1" inputs="value:4214.output cluster" mode="index" uid="4215"/>
+  </Structure>
+
+  <Node _name="Sort 1D Array" inputs="array:4215.value" uid="4220"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4230" label="Split each sorted item">
+    <Tunnel _id="In1" inputs="value:4220.sorted array" mode="index" uid="4231"/>
+    <Node _name="Unbundle By Name" fields="Name,Priority" inputs="input cluster:4231.value" uid="4232"/>
+    <Tunnel _id="Out1" inputs="value:4232.Name" mode="index" uid="4233"/>
+    <Tunnel _id="Out2" inputs="value:4232.Priority" mode="index" uid="4234"/>
+  </Structure>
+
+  <Indicator _name="Names" inputs="value:4233.value" type="array{string}" uid="4240" value="[]" description="Names in sorted order."/>
+  <Indicator _name="Priorities" inputs="value:4234.value" type="array{int32}" uid="4241" value="[]" description="Priorities in sorted order."/>
+</VI>

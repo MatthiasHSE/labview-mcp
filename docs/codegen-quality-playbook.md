@@ -87,6 +87,23 @@ The row "at least 1377" above was put together from partial passes; these are si
   `undefined_names.py` finds it without running anything.
 - **LabVIEW's log stops after 100 entries.** An absent note proves something only in a fresh session.
 
+## An agent's first drafts (2026-12-25)
+
+48 tasks described in words (`experiments/semantic-oracle/agent_tasks.py`), each drafted once by a Sonnet agent from the
+served documentation, with nothing built or checked; then built and run with two input sets against a reference in Python.
+
+| 24 tasks each | upstream `0d012f2e` | with the fixes, first try | with the fixes, now |
+|---|---|---|---|
+| computations, texts, arrays | 24 right | 24 | 24 |
+| queues, events, files, maps, references, JSON ... | 23 right, 1 refused | 22 right, 1 refused, 1 broken | 24 |
+
+- **For new VIs of this size the fixes change almost nothing**: the drafts were right before. Their effect is on VIs that
+  are read, changed and composed again.
+- **The set found a regression of ours the 5877 tests and the random programs had not**: a polymorphic call with
+  `adapt="true"` and no wire that tells the instances apart. Run it after every change to calls.
+- The one refusal was the short form of `<FixedConst>`, which the server did not complete.
+- Limits: clear descriptions, small VIs, one draft per task, one model.
+
 ## Playbook for one finding
 
 1. **Reproduce** from the seed, on the UNCHANGED composer (`compose.py --scripts <base>`).
@@ -111,9 +128,8 @@ The row "at least 1377" above was put together from partial passes; these are si
 ## Next, by expected yield
 
 1. **What an edit loses in silence**: attributes nobody reads, typedefs in an `.llb`, array typedefs.
-2. **An agent's own builds.** Everything above starts from a RIGHT document. Whether an agent writes
-   one from a description is not measured: a fixed set of tasks with expected values, built with
-   and without these fixes, counting turns, refusals and wrong results.
+2. **An agent's CHANGES to existing VIs**: the same kind of task on NI's examples, with a check that everything not
+   asked for stayed as it was. New VIs from a description are measured above.
 3. **Classes and dynamic dispatch**: scope, interfaces, object fields; begun in `ops_classes.py`.
 4. **DQMH and Actor Framework message flow**, with a scripted sequence and an expected trace.
 5. **A nightly run** on a station with LabVIEW: new seeds each night, a failing seed is the report.

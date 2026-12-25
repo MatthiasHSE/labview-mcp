@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b08.vi" description="Reads id, name and limits from a JSON object with Unflatten From JSON. An invalid text gives 0, an empty string, an empty array and Valid FALSE.">
+  <Control _name="Json" type="string" uid="4200" value=""/>
+  <FreeLabel comment="Defaults replace the data of invalid JSON" uid="4290"/>
+  <Constant _name="type and defaults" type="cluster{int32.id,string.name,array{double}.limits}" uid="4201" value="[0,,[]]"/>
+  <Constant _name="invalid result" type="cluster{int32.id,string.name,array{double}.limits}" uid="4202" value="[0,,[]]"/>
+
+  <Node _name="Unflatten From JSON" inputs="JSON string:4200.value,type and defaults:4201.value,error in (no error):,path:,enable LabVIEW extensions? (T):,default null elements? (F):,strict validation? (F):" uid="4210"/>
+  <Node _name="Not" inputs="x:4210.error out" outputs=".not. x?:4211.valid" uid="4211"/>
+  <Node _name="Select" inputs="t:4210.value,s:4211.valid,f:4202.value" uid="4212"/>
+  <Node _name="Unbundle By Name" fields="id,name,limits" inputs="input cluster:4212.s? t\3Af" uid="4213"/>
+
+  <Indicator _name="Id" inputs="value:4213.id" type="int32" uid="4250" value="0"/>
+  <Indicator _name="Name" inputs="value:4213.name" type="string" uid="4251" value=""/>
+  <Indicator _name="Limits" inputs="value:4213.limits" type="array{double}" uid="4252" value="[]"/>
+  <Indicator _name="Valid" inputs="value:4211.valid" type="bool" uid="4253" value="false"/>
+</VI>

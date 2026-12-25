@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b14.vi" description="Decodes an 8 byte telegram: 0xAA, uint16 id and single value (both big-endian), checksum. Id, Value and Ok are 0, 0 and FALSE unless length, first byte and checksum are right.">
+  <Control _name="Bytes" type="array{uint8}" uid="4200" value="[]"/>
+  <FreeLabel comment="Check the telegram, then type cast its fields" uid="4290"/>
+
+  <Constant _name="telegram length" type="int32" uid="4201" value="8"/>
+  <Constant _name="first index" type="int32" uid="4202" value="0"/>
+  <Constant _name="start byte" type="uint8" uid="4203" value="170"/>
+  <Constant _name="summed bytes" type="int32" uid="4204" value="7"/>
+  <Constant _name="checksum index" type="int32" uid="4205" value="7"/>
+  <Constant _name="id index" type="int32" uid="4206" value="1"/>
+  <Constant _name="id length" type="int32" uid="4207" value="2"/>
+  <Constant _name="value index" type="int32" uid="4208" value="3"/>
+  <Constant _name="value length" type="int32" uid="4209" value="4"/>
+  <Constant _name="id type" type="uint16" uid="4210" value="0"/>
+  <Constant _name="value type" type="single" uid="4211" value="0"/>
+  <Constant _name="no id" type="int32" uid="4212" value="0"/>
+  <Constant _name="no value" type="double" uid="4213" value="0"/>
+
+  <Node _name="Array Size" inputs="array:4200.value" uid="4220"/>
+  <Node _name="Equal?" inputs="x:4220.size(s),y:4201.value" uid="4221"/>
+  <Node _name="Index Array" inputs="array:4200.value,index:4202.value" uid="4222"/>
+  <Node _name="Equal?" inputs="x:4222.element,y:4203.value" uid="4223"/>
+  <Node _name="Array Subset" inputs="array:4200.value,index:4202.value,length:4204.value" uid="4224"/>
+  <Node _name="Add Array Elements" inputs="numeric array:4224.subarray" uid="4225"/>
+  <Node _name="Index Array" inputs="array:4200.value,index:4205.value" uid="4226"/>
+  <Node _name="Equal?" inputs="x:4225.sum,y:4226.element" uid="4227"/>
+  <Node _name="And" inputs="x:4221.x = y?,y:4223.x = y?" uid="4228"/>
+  <Node _name="And" inputs="x:4228.x .and. y?,y:4227.x = y?" uid="4229"/>
+
+  <Node _name="Array Subset" inputs="array:4200.value,index:4206.value,length:4207.value" uid="4230"/>
+  <Node _name="Byte Array To String" inputs="unsigned byte array:4230.subarray" uid="4231"/>
+  <Node _name="Type Cast" inputs="x:4231.string,type:4210.value" outputs="*(type *) &amp;x:4232.id" uid="4232"/>
+  <Node _name="To Long Integer" inputs="number:4232.id" uid="4233"/>
+  <Node _name="Select" inputs="t:4233.32bit integer,s:4229.x .and. y?,f:4212.value" uid="4234"/>
+
+  <Node _name="Array Subset" inputs="array:4200.value,index:4208.value,length:4209.value" uid="4240"/>
+  <Node _name="Byte Array To String" inputs="unsigned byte array:4240.subarray" uid="4241"/>
+  <Node _name="Type Cast" inputs="x:4241.string,type:4211.value" outputs="*(type *) &amp;x:4242.sgl" uid="4242"/>
+  <Node _name="To Double Precision Float" inputs="number:4242.sgl" uid="4243"/>
+  <Node _name="Select" inputs="t:4243.double precision float,s:4229.x .and. y?,f:4213.value" uid="4244"/>
+
+  <Indicator _name="Id" inputs="value:4234.s? t\3Af" type="int32" uid="4250" value="0"/>
+  <Indicator _name="Value" inputs="value:4244.s? t\3Af" type="double" uid="4251" value="0"/>
+  <Indicator _name="Ok" inputs="value:4229.x .and. y?" type="bool" uid="4252" value="false"/>
+</VI>

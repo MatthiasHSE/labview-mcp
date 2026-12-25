@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b24.vi" description="Flattens the elements other than 0 of Blocks row by row and lists how many each row has, leaving out rows that have none.">
+  <Control _name="Blocks" type="array.2{int32}" uid="4200" value="[]"/>
+  <FreeLabel comment="Drop zeros and empty rows" uid="4290"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="One row per iteration">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="Keep the used elements">
+      <Tunnel _id="In1" inputs="value:4211.value" mode="index" uid="4221"/>
+      <Node _name="Not Equal To 0?" inputs="x:4221.value" uid="4222"/>
+      <Tunnel _id="Out1" cond="4222.x != 0?" inputs="value:4221.value" mode="index" uid="4223"/>
+    </Structure>
+    <Node _name="Array Size" inputs="array:4223.value" uid="4230"/>
+    <Node _name="Greater Than 0?" inputs="x:4230.size(s)" uid="4231"/>
+    <Tunnel _id="Out1" inputs="value:4223.value" mode="concat" uid="4232"/>
+    <Tunnel _id="Out2" cond="4231.x &gt; 0?" inputs="value:4230.size(s)" mode="index" uid="4233"/>
+  </Structure>
+
+  <Indicator _name="Flat" inputs="value:4232.value" type="array{int32}" uid="4250" value="[]"/>
+  <Indicator _name="Row Sizes" inputs="value:4233.value" type="array{int32}" uid="4251" value="[]"/>
+</VI>

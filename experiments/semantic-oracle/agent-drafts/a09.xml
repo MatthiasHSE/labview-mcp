@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a09.vi" description="Mean of every row of Log, the largest value of the whole table and the zero-based row and column of its first occurrence. An empty table gives row and column -1.">
+  <Control _name="Log" type="array.2{double}" uid="4200" value="[]"/>
+  <FreeLabel comment="Row means and first peak of the table" uid="4290"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="Mean of one row">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Node _name="Add Array Elements" inputs="numeric array:4211.value" uid="4212"/>
+    <Node _name="Array Size" inputs="array:4211.value" uid="4213"/>
+    <Node _name="Divide" inputs="x:4212.sum,y:4213.size(s)" uid="4214"/>
+    <Tunnel _id="Out1" inputs="value:4214.x/y" mode="index" uid="4215"/>
+  </Structure>
+
+  <Node _name="Array Size" inputs="array:4200.value" uid="4220"/>
+  <Node _name="Multiply Array Elements" inputs="numeric array:4220.size(s)" uid="4221"/>
+  <Node _name="Reshape Array" inputs="array:4200.value,dimension size:4221.product" uid="4222"/>
+  <Node _name="Array Max &amp; Min" inputs="array:4222.output array" uid="4223"/>
+  <Constant _name="column dimension" type="int32" uid="4224" value="1"/>
+  <Node _name="Index Array" inputs="array:4220.size(s),index:4224.value" uid="4225"/>
+  <Node _name="Quotient &amp; Remainder" inputs="x:4223.max index (indices),y:4225.element" uid="4226"/>
+  <Node _name="Less Than 0?" inputs="x:4223.max index (indices)" uid="4227"/>
+  <Constant _name="not found" type="int32" uid="4228" value="-1"/>
+  <Node _name="Select" inputs="t:4228.value,s:4227.x &lt; 0?,f:4226.floor(x/y)" uid="4229"/>
+  <Node _name="Select" inputs="t:4228.value,s:4227.x &lt; 0?,f:4226.x-y*floor(x/y)" uid="4230"/>
+
+  <Indicator _name="Row Means" type="array{double}" uid="4250" inputs="value:4215.value" value="[]"/>
+  <Indicator _name="Peak" type="double" uid="4251" inputs="value:4223.max value" value="0"/>
+  <Indicator _name="Peak Row" type="int32" uid="4252" inputs="value:4229.s? t\3Af" value="0"/>
+  <Indicator _name="Peak Column" type="int32" uid="4253" inputs="value:4230.s? t\3Af" value="0"/>
+</VI>

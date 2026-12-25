@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b03.vi" description="Common holds the numbers found in both A and B, Only A those in A but not in B, each ascending and once. Uses the set data type.">
+  <Control _name="A" type="array{int32}" uid="4200" value="[]" description="First list of numbers."/>
+  <Control _name="B" type="array{int32}" uid="4201" value="[]" description="Second list of numbers."/>
+  <FreeLabel comment="A set keeps each number once, in order" uid="4290"/>
+  <Constant _name="empty set" type="set{int32}" uid="4202" value=""/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="Put each element of A into a set">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <ShiftReg uid="4212">
+      <Left inputs="value:4202.value" uid="4213"/>
+      <Right inputs="value:4215.set out" uid="4214"/>
+    </ShiftReg>
+    <Node _name="Insert Into Set" inputs="set in:4213.value,element:4211.value" uid="4215"/>
+  </Structure>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="Put each element of B into a set">
+    <Tunnel _id="In1" inputs="value:4201.value" mode="index" uid="4221"/>
+    <ShiftReg uid="4222">
+      <Left inputs="value:4202.value" uid="4223"/>
+      <Right inputs="value:4225.set out" uid="4224"/>
+    </ShiftReg>
+    <Node _name="Insert Into Set" inputs="set in:4223.value,element:4221.value" uid="4225"/>
+  </Structure>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4230" label="Sort each number of A into one of two outputs">
+    <Tunnel _id="In1" inputs="value:4214.value" mode="index" uid="4231"/>
+    <Tunnel _id="In2" inputs="value:4224.value" uid="4232"/>
+    <Node _name="Element of Set?" inputs="set:4232.value,element:4231.value" uid="4233"/>
+    <Node _name="Not" inputs="x:4233.found?" uid="4234"/>
+    <Tunnel _id="Out1" cond="4233.found?" inputs="value:4231.value" mode="index" uid="4235"/>
+    <Tunnel _id="Out2" cond="4234..not. x?" inputs="value:4231.value" mode="index" uid="4236"/>
+  </Structure>
+
+  <Indicator _name="Common" inputs="value:4235.value" type="array{int32}" uid="4240" value="[]" description="Numbers in both A and B, ascending."/>
+  <Indicator _name="Only A" inputs="value:4236.value" type="array{int32}" uid="4241" value="[]" description="Numbers in A but not in B, ascending."/>
+</VI>

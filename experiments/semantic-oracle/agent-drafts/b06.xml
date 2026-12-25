@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b06.vi" description="Writes Samples as big-endian doubles without a size header to a binary file in the temporary directory, reads the whole file back and deletes it.">
+  <Control _name="Samples" type="array{double}" uid="4200" value="[]"/>
+  <FreeLabel comment="Write, measure, read back, delete" uid="4290"/>
+
+  <Node _name="Temporary Directory" uid="4201"/>
+  <Constant _name="file name" type="string" uid="4202" value="lvai_b06_samples.bin"/>
+  <Node _name="Build Path" inputs="base path:4201.path,name or relative path:4202.value" uid="4203"/>
+  <Constant _name="replace or create"
+            type="uint16{open,replace,create,open or create,replace or create,replace or create with confirmation}"
+            uid="4204" value="4"/>
+  <Node _name="Open/Create/Replace File"
+        inputs="file path (use dialog):4203.appended path,operation (0\3Aopen):4204.value,access (0\3Aread/write):,error in:,prompt:,disable buffering (F):"
+        outputs="refnum out:4205.refnum out,cancelled:,error out:4205.error out" uid="4205"/>
+  <Constant _name="no size header" type="bool" uid="4206" value="false"/>
+  <Node _name="Write to Binary File"
+        inputs="file (use dialog):4205.refnum out,data:4200.value,byte order (0\3Abig-endian\2C network order):,error in:4205.error out,prompt (Choose or enter file path):,prepend array or string size? (T):4206.value"
+        outputs="refnum out:4207.refnum out,cancelled:,error out:4207.error out" uid="4207"/>
+  <Node _name="Get File Size" inputs="file:4207.refnum out,error in:4207.error out"
+        outputs="refnum out:4208.refnum out,size (in bytes):4208.size (in bytes),error out:4208.error out" uid="4208"/>
+  <Node _name="To Long Integer" inputs="number:4208.size (in bytes)" uid="4209"/>
+  <Constant _name="bytes per double" type="int32" uid="4210" value="8"/>
+  <Node _name="Quotient &amp; Remainder" inputs="x:4209.32bit integer,y:4210.value"
+        outputs="x-y*floor(x/y):,floor(x/y):4211.floor(x/y)" uid="4211"/>
+  <Node _name="Set File Position" inputs="refnum:4208.refnum out,offset (in bytes) (0):,error in:4208.error out"
+        outputs="refnum out:4212.refnum out,error out:4212.error out" uid="4212"/>
+  <Constant _name="element type" type="double" uid="4213" value="0"/>
+  <Node _name="Read from Binary File"
+        inputs="file (use dialog):4212.refnum out,count:4211.floor(x/y),byte order (0\3Abig-endian\2C network order):,error in:4212.error out,prompt (Open existing file):,data type:4213.value"
+        outputs="refnum out:4214.refnum out,data:4214.data,cancelled:,error out:4214.error out" uid="4214"/>
+  <Node _name="Close File" inputs="refnum:4214.refnum out,error in:4214.error out"
+        outputs="path:4215.path,error out:4215.error out" uid="4215"/>
+  <Node _name="Delete" inputs="path (use dialog):4215.path,entire hierarchy (F):,confirm (F):,error in:4215.error out,prompt (Delete):" uid="4216"/>
+
+  <Indicator _name="Read Back" inputs="value:4214.data" type="array{double}" uid="4250" value="[]"/>
+  <Indicator _name="Bytes" inputs="value:4209.32bit integer" type="int32" uid="4251" value="0"/>
+</VI>

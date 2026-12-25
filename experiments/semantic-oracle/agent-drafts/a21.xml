@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a21.vi" description="Divides Numerator by Denominator. A denominator of 0 gives quotient 0 and error 5001 with the source Divide.vi.">
+  <Control _name="Numerator" type="double" uid="4200" value="0"/>
+  <Control _name="Denominator" type="double" uid="4201" value="1"/>
+  <Control _name="error in" type="cluster{bool.status,int32.code,string.source}" uid="4202" value="[false,0,]"/>
+  <FreeLabel comment="Divide, raise 5001 on a zero divisor" uid="4290"/>
+
+  <Node _name="Equal To 0?" inputs="x:4201.value" uid="4210"/>
+  <Node _name="Divide" inputs="x:4200.value,y:4201.value" uid="4211"/>
+  <Constant _name="zero quotient" type="double" uid="4212" value="0"/>
+  <Node _name="Select" inputs="t:4212.value,s:4210.x = 0?,f:4211.x/y" uid="4213"/>
+  <Constant _name="division by zero" type="cluster{bool.status,int32.code,string.source}" uid="4214" value="[true,5001,Divide.vi]"/>
+  <Node _name="Select" inputs="t:4214.value,s:4210.x = 0?,f:4202.value" uid="4215"/>
+  <Node _name="Unbundle By Name" fields="status,code,source" inputs="input cluster:4215.s? t\3Af" uid="4216"/>
+
+  <Indicator _name="Quotient" type="double" uid="4250" inputs="value:4213.s? t\3Af" value="0"/>
+  <Indicator _name="Status" type="bool" uid="4251" inputs="value:4216.status" value="false"/>
+  <Indicator _name="Code" type="int32" uid="4252" inputs="value:4216.code" value="0"/>
+  <Indicator _name="Source" type="string" uid="4253" inputs="value:4216.source" value=""/>
+  <Indicator _name="error out" type="cluster{bool.status,int32.code,string.source}" uid="4299" inputs="value:4215.s? t\3Af" value="[false,0,]"/>
+</VI>

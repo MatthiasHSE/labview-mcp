@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b22.vi" description="A producer loop sends the running sum of Data through a notifier. A parallel consumer loop waits until the producer reports that it is done and then reads the last sum with a timeout of 100 ms.">
+  <Control _name="Data" type="array{double}" uid="4200" value="[]"/>
+  <FreeLabel comment="Only the last running sum matters" uid="4390"/>
+  <Constant _name="sum element type" type="double" uid="4201" value="0"/>
+  <Constant _name="done element type" type="bool" uid="4202" value="false"/>
+  <Node _name="Obtain Notifier" inputs="name (unnamed):,notification data type:4201.value,create if not found? (T):,error in (no error):" uid="4203"/>
+  <Node _name="Obtain Notifier" inputs="name (unnamed):,notification data type:4202.value,create if not found? (T):,error in (no error):" uid="4204"/>
+  <Constant _name="zero sum" type="double" uid="4205" value="0"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="Producer\3A send one running sum">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4203.notifier out" uid="4212"/>
+    <ShiftReg uid="4213">
+      <Left inputs="value:4205.value" uid="4214"/>
+      <Right inputs="value:4219.x+y" uid="4215"/>
+    </ShiftReg>
+    <ShiftReg uid="4216">
+      <Left inputs="value:4203.error out" uid="4217"/>
+      <Right inputs="value:4220.error out" uid="4218"/>
+    </ShiftReg>
+    <Node _name="Add" inputs="x:4214.value,y:4211.value" uid="4219"/>
+    <Node _name="Send Notification" inputs="notifier:4212.value,notification:4219.x+y,error in (no error):4217.value" uid="4220"/>
+  </Structure>
+
+  <Constant _name="producer done" type="bool" uid="4230" value="true"/>
+  <Node _name="Send Notification" inputs="notifier:4204.notifier out,notification:4230.value,error in (no error):4218.value" uid="4231"/>
+
+  <Constant _name="poll ms" type="int32" uid="4232" value="10"/>
+  <Constant _name="last timeout ms" type="int32" uid="4233" value="100"/>
+
+  <Structure _name="While Loop" count="" uid="4240" label="Consumer\3A poll until the producer is done">
+    <Tunnel _id="In1" inputs="value:4204.notifier out" uid="4241"/>
+    <Tunnel _id="In2" inputs="value:4232.value" uid="4242"/>
+    <Node _name="Wait on Notification" inputs="notifier:4241.value,ignore previous (F):,timeout in ms (-1):4242.value,error in (no error):" uid="4243"/>
+    <Node _name="Not" inputs="x:4243.timed out?" uid="4244"/>
+    <Condition inputs="value:4244..not. x?" uid="4245" value="stop"/>
+    <Tunnel _id="Out1" inputs="value:4243.error out" uid="4246"/>
+  </Structure>
+
+  <Node _name="Wait on Notification" inputs="notifier:4203.notifier out,ignore previous (F):,timeout in ms (-1):4233.value,error in (no error):4246.value" uid="4250"/>
+  <Constant _name="no value" type="double" uid="4251" value="0"/>
+  <Node _name="Select" inputs="t:4251.value,s:4250.timed out?,f:4250.notification" uid="4252"/>
+  <Node _name="Release Notifier" inputs="notifier:4250.notifier out,force destroy? (F):,error in (no error):4250.error out" uid="4253"/>
+  <Node _name="Release Notifier" inputs="notifier:4204.notifier out,force destroy? (F):,error in (no error):4253.error out" uid="4254"/>
+
+  <Indicator _name="Last" type="double" inputs="value:4252.s? t\3Af" uid="4260" value="0"/>
+  <Indicator _name="Timed Out" type="bool" inputs="value:4250.timed out?" uid="4261" value="false"/>
+</VI>

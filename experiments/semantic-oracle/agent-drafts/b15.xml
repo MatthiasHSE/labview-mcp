@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b15.vi" description="Turns Seconds since 1904-01-01 UTC into an ISO 8601 UTC string and the day of the week, 1 for Sunday to 7 for Saturday.">
+  <Control _name="Seconds" type="double" uid="4200" value="0" description="Seconds since 1904-01-01 00:00:00 UTC."/>
+  <FreeLabel comment="Both outputs are taken in UTC" uid="4290"/>
+  <Node _name="Round Toward -Infinity" inputs="x:4200.value" uid="4201"/>
+  <Node _name="To Time Stamp" inputs="number:4201.floor(x)\3A largest int &lt;= x" uid="4202"/>
+  <Constant _name="iso format" type="string" uid="4203" value="%Y-%m-%dT%H:%M:%SZ"/>
+  <Constant _name="use UTC" type="bool" uid="4204" value="true"/>
+  <Node _name="Format Date/Time String" inputs="time format string (%c):4203.value,seconds (now):4202.Time Stamp,UTC format:4204.value" uid="4205"/>
+  <Node _name="Seconds To Date/Time" inputs="time stamp (now):4202.Time Stamp,to UTC (F):4204.value" uid="4206"/>
+  <Node _name="Unbundle By Name" fields="day of week" inputs="input cluster:4206.date time rec" uid="4207"/>
+  <Indicator _name="Iso" inputs="value:4205.date/time string" type="string" uid="4210" value="" description="YYYY-MM-DDTHH:MM:SSZ in UTC."/>
+  <Indicator _name="Day Of Week" inputs="value:4207.day of week" type="int32" uid="4211" value="0" description="1 is Sunday, 7 is Saturday."/>
+</VI>

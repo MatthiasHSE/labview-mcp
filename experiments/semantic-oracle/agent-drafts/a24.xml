@@ -1,0 +1,35 @@
+<VI _name="a24.vi" description="Reads the lines DATA,channel,number of Message, skips all other lines and returns channels, numbers and their sum.">
+  <Control _name="Message" type="string" uid="4200" value="DATA,T1,1.5"/>
+  <FreeLabel comment="Only whole DATA lines are taken" uid="4201"/>
+  <Constant _name="line feed" type="string" uid="4202" value="\0A"/>
+  <Constant _name="data line pattern" type="string" uid="4203" value="^DATA\2C([^\2C]+)\2C([+-]?(?\3A[0-9]+(?\3A\5C.[0-9]*)?|\5C.[0-9]+)(?\3A[eE][+-]?[0-9]+)?)\5Cr?$"/>
+  <Constant _name="skip the line feed" type="int32" uid="4204" value="1"/>
+  <Constant _name="system decimal point" type="bool" uid="4205" value="false"/>
+
+  <Structure _name="While Loop" count="" uid="4220" label="One line per iteration">
+    <Tunnel _id="In1" inputs="value:4202.value" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4203.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4204.value" uid="4223"/>
+    <Tunnel _id="In4" inputs="value:4205.value" uid="4224"/>
+    <ShiftReg uid="4225">
+      <Left inputs="value:4200.value" uid="4226"/>
+      <Right inputs="value:4231.substring" uid="4227"/>
+    </ShiftReg>
+    <Node _name="Search/Split String" inputs="string:4226.value,search string/char (-):4221.value,offset (0):" uid="4230"/>
+    <Node _name="String Subset" inputs="string:4230.match + rest of string,offset (0):4223.value,length (rest):" uid="4231"/>
+    <Call target="Match Regular Expression_Execute.vi"
+          inputs="input string:4230.substring before match,regular expression:4222.value,offset (0):,ignore case? (F):,multiline? (F):,error in (no error):" uid="4232"/>
+    <Node _name="Greater Or Equal To 0?" inputs="x:4232.whole match offset" uid="4233"/>
+    <Node _name="Index Array" inputs="array:4232.matched substrings,index:,index:" outputs="element:4240.value,element:4241.value" uid="4234"/>
+    <Node _name="Fract/Exp String To Number" inputs="string:4241.value,offset:,default (0 dbl):,use system decimal point (T):4224.value" uid="4235"/>
+    <Node _name="Less Than 0?" inputs="x:4230.offset of match" uid="4236"/>
+    <Condition inputs="value:4236.x &lt; 0?" uid="4237" value="stop"/>
+    <Tunnel _id="Out1" cond="4233.x &gt;= 0?" inputs="value:4240.value" mode="index" uid="4238"/>
+    <Tunnel _id="Out2" cond="4233.x &gt;= 0?" inputs="value:4235.number" mode="index" uid="4239"/>
+  </Structure>
+
+  <Node _name="Add Array Elements" inputs="numeric array:4239.value" uid="4250"/>
+  <Indicator _name="Channels" inputs="value:4238.value" type="array{string}" uid="4260" value="[]"/>
+  <Indicator _name="Readings" inputs="value:4239.value" type="array{double}" uid="4261" value="[]"/>
+  <Indicator _name="Total" inputs="value:4250.sum" type="double" uid="4262" value="0"/>
+</VI>

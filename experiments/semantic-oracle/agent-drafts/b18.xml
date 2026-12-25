@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b18.vi" description="Replaces every run of digits in Text by that number times Factor and counts the numbers replaced.">
+  <Control _name="Text" type="string" uid="4200" value=""/>
+  <Control _name="Factor" type="int32" uid="4201" value="1"/>
+  <FreeLabel comment="Replace one number per iteration" uid="4290"/>
+  <Constant _name="digits" type="string" uid="4202" value="[0-9]+"/>
+  <Constant _name="empty result" type="string" uid="4203" value=""/>
+  <Constant _name="no numbers yet" type="int32" uid="4204" value="0"/>
+
+  <Structure _name="While Loop" count="" uid="4210" label="Copy up to the next number and scale it">
+    <Tunnel _id="In1" inputs="value:4202.value" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4212"/>
+    <ShiftReg uid="4213">
+      <Left inputs="value:4200.value" uid="4214"/>
+      <Right inputs="value:4220.after match" uid="4215"/>
+    </ShiftReg>
+    <ShiftReg uid="4216">
+      <Left inputs="value:4203.value" uid="4217"/>
+      <Right inputs="value:4230.concatenated string" uid="4218"/>
+    </ShiftReg>
+    <ShiftReg uid="4240">
+      <Left inputs="value:4204.value" uid="4241"/>
+      <Right inputs="value:4232.s? t\3Af" uid="4242"/>
+    </ShiftReg>
+    <Call target="Match Regular Expression.xnode"
+          inputs="input string:4214.value,regular expression:4211.value,offset (0):,ignore case? (F):,multiline? (F):,error in:"
+          outputs="before match:4220.before match,whole match:4220.whole match,after match:4220.after match,offset past match:,error out:" uid="4220"/>
+    <Node _name="Empty String/Path?" inputs="string/path:4220.whole match" uid="4221"/>
+    <Constant _name="zero" type="int64" uid="4222" value="0"/>
+    <Node _name="Decimal String To Number" inputs="string:4220.whole match,offset:,default (0L):4222.value"
+          outputs="offset past number:,number:4223.number" uid="4223"/>
+    <Node _name="Multiply" inputs="x:4223.number,y:4212.value" uid="4224"/>
+    <Node _name="Number To Decimal String" inputs="number:4224.x*y" uid="4225"/>
+    <Constant _name="nothing to add" type="string" uid="4226" value=""/>
+    <Node _name="Select" inputs="t:4226.value,s:4221.empty?,f:4225.decimal integer string" uid="4227"/>
+    <Node _name="Concatenate Strings" inputs="string:4217.value,string:4220.before match,string:4227.s? t\3Af" uid="4230"/>
+    <Node _name="Increment" inputs="x:4241.value" uid="4231"/>
+    <Node _name="Select" inputs="t:4241.value,s:4221.empty?,f:4231.x+1" uid="4232"/>
+    <Condition inputs="value:4221.empty?" uid="4233" value="stop"/>
+  </Structure>
+
+  <Indicator _name="Result" inputs="value:4218.value" type="string" uid="4250" value=""/>
+  <Indicator _name="Replaced" inputs="value:4242.value" type="int32" uid="4251" value="0"/>
+</VI>

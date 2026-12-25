@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b01.vi" description="A producer loop sends command and value elements through a queue to a parallel consumer loop, which adds or subtracts until it gets exit.">
+  <Control _name="Commands" conIdx="0" connection="recommended" description="Commands: add, sub, others are ignored." type="array{string}" uid="4200" value="[]"/>
+  <Control _name="Values" conIdx="5" connection="recommended" description="Value of the command with the same index." type="array{double}" uid="4201" value="[]"/>
+  <Control _name="error in" conIdx="11" connection="required" description="Error from earlier code." type="cluster{bool.status,int32.code,string.source}" uid="4202" value="[false,0,]"/>
+  <FreeLabel comment="Release only after both loops are done" uid="4203"/>
+
+  <Constant _name="queue element type" type="cluster{string.Command,double.Value}" uid="4204" value="[,0]"/>
+  <Node _name="Obtain Queue" inputs="element data type:4204.value,error in (no error):4202.value" uid="4210"/>
+
+  <Structure _name="For Loop" count="4220.value" maxin="" maxout="" uid="4220" label="Producer: one element per command">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4210.queue out" uid="4223"/>
+    <Tunnel _id="In4" inputs="value:4204.value" uid="4224"/>
+    <ShiftReg uid="4225">
+      <Left inputs="value:4210.error out" uid="4226"/>
+      <Right inputs="value:4230.error out" uid="4227"/>
+    </ShiftReg>
+    <Node _name="Index Array" inputs="array:4222.value,index:4220.value" uid="4228"/>
+    <Node _name="Bundle By Name" fields="Command,Value" inputs="Command:4221.value,Value:4228.element,input cluster:4224.value" uid="4229"/>
+    <Node _name="Enqueue Element" inputs="queue:4223.value,element:4229.output cluster,error in (no error):4226.value" uid="4230"/>
+  </Structure>
+
+  <Constant _name="exit command" type="string" uid="4240" value="exit"/>
+  <Node _name="Bundle By Name" fields="Command" inputs="Command:4240.value,input cluster:4204.value" uid="4241"/>
+  <Node _name="Enqueue Element" inputs="queue:4210.queue out,element:4241.output cluster,error in (no error):4227.value" uid="4242"/>
+
+  <Constant _name="start result" type="double" uid="4250" value="0"/>
+  <Constant _name="start handled" type="int32" uid="4251" value="0"/>
+
+  <Structure _name="While Loop" count="" uid="4260" label="Consumer: one element per iteration">
+    <Tunnel _id="In1" inputs="value:4210.queue out" uid="4261"/>
+    <ShiftReg uid="4262">
+      <Left inputs="value:4210.error out" uid="4263"/>
+      <Right inputs="value:4270.error out" uid="4264"/>
+    </ShiftReg>
+    <ShiftReg uid="4265">
+      <Left inputs="value:4250.value" uid="4266"/>
+      <Right inputs="value:4288.value" uid="4267"/>
+    </ShiftReg>
+    <ShiftReg uid="4268">
+      <Left inputs="value:4251.value" uid="4269"/>
+      <Right inputs="value:4274.x+y" uid="4275"/>
+    </ShiftReg>
+    <Node _name="Dequeue Element" inputs="queue:4261.value,timeout in ms (-1):,error in (no error):4263.value" uid="4270"/>
+    <Node _name="Not" inputs="x:4270.error out" uid="4271"/>
+    <Node _name="Boolean To (0\2C1)" inputs="Boolean:4271..not. x?" outputs="0\2C 1:4272.0\2C 1" uid="4272"/>
+    <Node _name="Add" inputs="x:4269.value,y:4272.0\2C 1" uid="4274"/>
+    <Node _name="Unbundle By Name" fields="Command,Value" inputs="input cluster:4270.element" uid="4273"/>
+
+    <Structure _name="Case Structure" selectin="4273.Command" uid="4280">
+      <Tunnel _id="In1" inputs="value:4266.value" uid="4281"/>
+      <Tunnel _id="In2" inputs="value:4273.Value" uid="4282"/>
+      <CaseFrame label="add" selector="&quot;add&quot;" selectout="" uid="4290">
+        <Tunnel _id="In1" uid="4291"/>
+        <Tunnel _id="In2" uid="4292"/>
+        <Node _name="Add" inputs="x:4291.value,y:4292.value" uid="4293"/>
+        <Constant _name="go on" type="bool" uid="4294" value="false"/>
+        <Tunnel _id="Out1" inputs="value:4293.x+y" uid="4295"/>
+        <Tunnel _id="Out2" inputs="value:4294.value" uid="4296"/>
+      </CaseFrame>
+      <CaseFrame label="sub" selector="&quot;sub&quot;" selectout="" uid="4300">
+        <Tunnel _id="In1" uid="4301"/>
+        <Tunnel _id="In2" uid="4302"/>
+        <Node _name="Subtract" inputs="x:4301.value,y:4302.value" uid="4303"/>
+        <Constant _name="go on" type="bool" uid="4304" value="false"/>
+        <Tunnel _id="Out1" inputs="value:4303.x-y" uid="4305"/>
+        <Tunnel _id="Out2" inputs="value:4304.value" uid="4306"/>
+      </CaseFrame>
+      <CaseFrame label="exit ends the consumer" selector="&quot;exit&quot;" selectout="" uid="4310">
+        <Tunnel _id="In1" uid="4311"/>
+        <Tunnel _id="In2" uid="4312"/>
+        <Constant _name="stop now" type="bool" uid="4313" value="true"/>
+        <Tunnel _id="Out1" inputs="value:4311.value" uid="4314"/>
+        <Tunnel _id="Out2" inputs="value:4313.value" uid="4315"/>
+      </CaseFrame>
+      <CaseFrame label="Other commands are ignored" selector="Default" selectout="" uid="4320">
+        <Tunnel _id="In1" uid="4321"/>
+        <Tunnel _id="In2" uid="4322"/>
+        <Constant _name="go on" type="bool" uid="4323" value="false"/>
+        <Tunnel _id="Out1" inputs="value:4321.value" uid="4324"/>
+        <Tunnel _id="Out2" inputs="value:4323.value" uid="4325"/>
+      </CaseFrame>
+      <Tunnel _id="Out1" uid="4288"/>
+      <Tunnel _id="Out2" uid="4289"/>
+    </Structure>
+
+    <Node _name="Or" inputs="x:4289.value,y:4270.error out" uid="4330"/>
+    <Condition inputs="value:4330.x .or. y?" uid="4331" value="stop"/>
+    <Tunnel _id="Out1" inputs="value:4270.queue out" uid="4332"/>
+  </Structure>
+
+  <Node _name="Merge Errors" inputs="error in:4242.error out,error in:4264.value" uid="4340"/>
+  <Node _name="Release Queue" inputs="queue:4332.value,error in (no error):4340.error out" uid="4341"/>
+
+  <Indicator _name="Result" conIdx="4" connection="recommended" description="Sum of the added minus the subtracted values." inputs="value:4267.value" type="double" uid="4350" value="0"/>
+  <Indicator _name="Handled" conIdx="6" connection="recommended" description="Elements the consumer took from the queue, exit included." inputs="value:4275.value" type="int32" uid="4351" value="0"/>
+  <Indicator _name="error out" conIdx="15" connection="recommended" description="First error." inputs="value:4341.error out" type="cluster{bool.status,int32.code,string.source}" uid="4352" value="[false,0,]"/>
+</VI>

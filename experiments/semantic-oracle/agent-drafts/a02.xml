@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a02.vi" description="Moving average. Smoothed holds the mean of every run of Window consecutive samples; empty when there are fewer samples than Window.">
+  <Control _name="Samples" conIdx="0" connection="recommended" type="array{double}" uid="4200" value="[1,2,3,4]"/>
+  <Control _name="Window" conIdx="1" connection="recommended" type="int32" uid="4201" value="2"/>
+  <FreeLabel comment="Mean of each full window" uid="4290"/>
+
+  <Node _name="Array Size" inputs="array:4200.value" uid="4202"/>
+  <Node _name="Subtract" inputs="x:4202.size(s),y:4201.value" uid="4203"/>
+  <Node _name="Increment" inputs="x:4203.x-y" uid="4204"/>
+  <Node _name="Greater Than 0?" inputs="x:4201.value" uid="4205"/>
+  <Constant _name="no windows" type="int32" uid="4206" value="0"/>
+  <Node _name="Select" inputs="t:4204.x+1,s:4205.x &gt; 0?,f:4206.value" uid="4207"/>
+  <Node _name="To Double Precision Float" inputs="number:4201.value" uid="4208"/>
+
+  <Structure _name="For Loop" count="4220.value" maxin="4207.s? t\3Af" maxout="" uid="4220" label="Mean of the window starting at i">
+    <Tunnel _id="In1" inputs="value:4200.value" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4208.double precision float" uid="4223"/>
+    <Node _name="Array Subset" inputs="array:4221.value,index:4220.value,length:4222.value" uid="4224"/>
+    <Node _name="Add Array Elements" inputs="numeric array:4224.subarray" uid="4225"/>
+    <Node _name="Divide" inputs="x:4225.sum,y:4223.value" uid="4226"/>
+    <Tunnel _id="Out1" inputs="value:4226.x/y" mode="index" uid="4227"/>
+  </Structure>
+
+  <Indicator _name="Smoothed" conIdx="4" connection="recommended" inputs="value:4227.value" type="array{double}" uid="4250" value="[]"/>
+</VI>

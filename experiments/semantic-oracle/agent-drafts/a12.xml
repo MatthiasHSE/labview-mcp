@@ -1,0 +1,48 @@
+<VI _name="a12.vi" description="Among the active records returns the name with the highest score (first of equal ones), the mean score and the number of active records.">
+  <Control _name="Records" type="array{cluster{string.Name,double.Score,bool.Active}}" uid="4200" value="[]"/>
+  <FreeLabel comment="Only active records count" uid="4201"/>
+  <Constant _name="initial sum" type="double" uid="4202" value="0"/>
+  <Constant _name="initial count" type="int32" uid="4203" value="0"/>
+  <Constant _name="initial best score" type="double" uid="4204" value="0"/>
+  <Constant _name="initial best name" type="string" uid="4205" value=""/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="One record per iteration">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4221"/>
+    <ShiftReg uid="4222">
+      <Left inputs="value:4202.value" uid="4223"/>
+      <Right inputs="value:4242.s? t\3Af" uid="4224"/>
+    </ShiftReg>
+    <ShiftReg uid="4225">
+      <Left inputs="value:4203.value" uid="4226"/>
+      <Right inputs="value:4244.s? t\3Af" uid="4227"/>
+    </ShiftReg>
+    <ShiftReg uid="4228">
+      <Left inputs="value:4204.value" uid="4229"/>
+      <Right inputs="value:4237.s? t\3Af" uid="4230"/>
+    </ShiftReg>
+    <ShiftReg uid="4231">
+      <Left inputs="value:4205.value" uid="4232"/>
+      <Right inputs="value:4238.s? t\3Af" uid="4233"/>
+    </ShiftReg>
+    <Node _name="Unbundle By Name" fields="Name,Score,Active" inputs="input cluster:4221.value" uid="4240"/>
+    <Node _name="Equal To 0?" inputs="x:4226.value" uid="4234"/>
+    <Node _name="Greater?" inputs="x:4240.Score,y:4229.value" uid="4235"/>
+    <Node _name="Or" inputs="x:4234.x = 0?,y:4235.x &gt; y?" uid="4236"/>
+    <Node _name="And" inputs="x:4240.Active,y:4236.x .or. y?" uid="4239"/>
+    <Node _name="Select" inputs="t:4240.Score,s:4239.x .and. y?,f:4229.value" uid="4237"/>
+    <Node _name="Select" inputs="t:4240.Name,s:4239.x .and. y?,f:4232.value" uid="4238"/>
+    <Node _name="Add" inputs="x:4223.value,y:4240.Score" uid="4241"/>
+    <Node _name="Select" inputs="t:4241.x+y,s:4240.Active,f:4223.value" uid="4242"/>
+    <Node _name="Increment" inputs="x:4226.value" uid="4243"/>
+    <Node _name="Select" inputs="t:4243.x+1,s:4240.Active,f:4226.value" uid="4244"/>
+  </Structure>
+
+  <Node _name="Equal To 0?" inputs="x:4227.value" uid="4250"/>
+  <Node _name="Divide" inputs="x:4224.value,y:4227.value" uid="4251"/>
+  <Constant _name="no average" type="double" uid="4252" value="0"/>
+  <Node _name="Select" inputs="t:4252.value,s:4250.x = 0?,f:4251.x/y" uid="4253"/>
+
+  <Indicator _name="Best" inputs="value:4233.value" type="string" uid="4260" value=""/>
+  <Indicator _name="Average" inputs="value:4253.s? t\3Af" type="double" uid="4261" value="0"/>
+  <Indicator _name="Active Count" inputs="value:4227.value" type="int32" uid="4262" value="0"/>
+</VI>

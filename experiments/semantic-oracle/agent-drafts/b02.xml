@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="b02.vi" description="Counts how often each string occurs in Names with a map from string to int32. Keys and Counts are listed in the order of the map.">
+  <Control _name="Names" type="array{string}" uid="4200" value="[]"/>
+  <FreeLabel comment="Count each name in a map" uid="4290"/>
+  <Constant _name="empty map" type="map{string.key,int32.value}" uid="4201" value=""/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="Add one to the count of this name">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <ShiftReg uid="4212">
+      <Left inputs="value:4201.value" uid="4213"/>
+      <Right inputs="value:4217.map out" uid="4214"/>
+    </ShiftReg>
+    <Node _name="Look In Map" inputs="map:4213.value,key:4211.value,default value:" uid="4215"/>
+    <Node _name="Increment" inputs="x:4215.value" uid="4216"/>
+    <Node _name="Insert Into Map" inputs="map in:4213.value,key:4211.value,value:4216.x+1" uid="4217"/>
+  </Structure>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="One map entry per iteration">
+    <Tunnel _id="In1" inputs="value:4214.value" mode="index" uid="4221"/>
+    <Node _name="Unbundle By Name" fields="key,value" inputs="input cluster:4221.value" uid="4222"/>
+    <Tunnel _id="Out1" inputs="value:4222.key" mode="index" uid="4223"/>
+    <Tunnel _id="Out2" inputs="value:4222.value" mode="index" uid="4224"/>
+  </Structure>
+
+  <Indicator _name="Keys" inputs="value:4223.value" type="array{string}" uid="4250" value="[]"/>
+  <Indicator _name="Counts" inputs="value:4224.value" type="array{int32}" uid="4251" value="[]"/>
+</VI>

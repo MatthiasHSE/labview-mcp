@@ -1,0 +1,43 @@
+<VI _name="b05.vi" description="Writes Lines to a text file in the temporary directory, reads it back line by line, deletes it and reports whether it still exists.">
+  <Control _name="Lines" type="array{string}" uid="4200" value="[]"/>
+  <FreeLabel comment="Write, read back, delete a temporary file" uid="4201"/>
+  <Constant _name="line end" type="string" uid="4202" value="&#10;"/>
+  <Constant _name="file name" type="string" uid="4203" value="lvmcp_b05_lines.txt"/>
+  <Constant _name="whole file" type="int32" uid="4204" value="-1"/>
+  <Constant _name="zero" type="int32" uid="4205" value="0"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="Add a line end to each element">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4202.value" uid="4212"/>
+    <Node _name="Concatenate Strings" inputs="string:4211.value,string:4212.value" uid="4213"/>
+    <Tunnel _id="Out1" inputs="value:4213.concatenated string" mode="index" uid="4214"/>
+  </Structure>
+  <Node _name="Concatenate Strings" inputs="string:4214.value" uid="4220"/>
+
+  <Node _name="Temporary Directory" uid="4230"/>
+  <Node _name="Build Path" inputs="base path:4230.path,name or relative path:4203.value" uid="4231"/>
+  <Node _name="Write to Text File" inputs="file (use dialog):4231.appended path,text:4220.concatenated string,error in:,prompt (Choose or enter file path):" uid="4240"/>
+  <Node _name="Read from Text File" convertEol="true" readLines="true" inputs="file (use dialog):4231.appended path,count:4204.value,error in:4240.error out,prompt (Open existing file):" uid="4250"/>
+
+  <Node _name="Not" inputs="x:4250.error out" uid="4260"/>
+  <Node _name="Select" inputs="t:4231.appended path,s:4260..not. x?,f:4231.appended path" uid="4261"/>
+  <Node _name="Delete" inputs="path (use dialog):4261.s? t\3Af,entire hierarchy (F):,confirm (F):,error in:,prompt (Delete):" uid="4262"/>
+  <Node _name="Not" inputs="x:4262.error out" uid="4263"/>
+  <Node _name="Select" inputs="t:4231.appended path,s:4263..not. x?,f:4231.appended path" uid="4264"/>
+  <Call target="Check if File or Folder Exists.vi" inputs="path:4264.s? t\3Af,error in (no error):" uid="4265"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4270" label="Keep the greatest line length">
+    <Tunnel _id="In1" inputs="value:4250.text" mode="index" uid="4271"/>
+    <ShiftReg uid="4272">
+      <Left inputs="value:4205.value" uid="4273"/>
+      <Right inputs="value:4277.s? t\3Af" uid="4274"/>
+    </ShiftReg>
+    <Node _name="String Length" inputs="string:4271.value" uid="4275"/>
+    <Node _name="Greater?" inputs="x:4275.length,y:4273.value" uid="4276"/>
+    <Node _name="Select" inputs="t:4275.length,s:4276.x &gt; y?,f:4273.value" uid="4277"/>
+  </Structure>
+
+  <Indicator _name="Read Back" inputs="value:4250.text" type="array{string}" uid="4280" value="[]"/>
+  <Indicator _name="Longest" inputs="value:4274.value" type="int32" uid="4281" value="0"/>
+  <Indicator _name="Exists After" inputs="value:4265.file or folder exists?" type="bool" uid="4282" value="false"/>
+</VI>

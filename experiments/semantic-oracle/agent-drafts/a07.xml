@@ -1,0 +1,34 @@
+<VI _name="a07.vi" description="Scales each element of Raw by Gain and Offset, limits it to Low..High and counts the elements that were outside the range.">
+  <Control _name="Raw" conIdx="0" connection="required" type="array{int32}" uid="4200" value="[]"/>
+  <Control _name="Gain" conIdx="1" connection="recommended" type="double" uid="4201" value="1"/>
+  <Control _name="Offset" conIdx="2" connection="recommended" type="double" uid="4202" value="0"/>
+  <Control _name="Low" conIdx="3" connection="recommended" type="double" uid="4203" value="0"/>
+  <Control _name="High" conIdx="8" connection="recommended" type="double" uid="4204" value="100"/>
+  <FreeLabel comment="Scale, clamp and count the clamped values" uid="4290"/>
+  <Constant _name="zero limited" type="int32" uid="4205" value="0"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="One element per iteration">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4202.value" uid="4223"/>
+    <Tunnel _id="In4" inputs="value:4203.value" uid="4224"/>
+    <Tunnel _id="In5" inputs="value:4204.value" uid="4225"/>
+    <ShiftReg uid="4226">
+      <Left inputs="value:4205.value" uid="4227"/>
+      <Right inputs="value:4238.count" uid="4228"/>
+    </ShiftReg>
+    <Node _name="Multiply" inputs="x:4221.value,y:4222.value" outputs="x*y:4230.prod" uid="4230"/>
+    <Node _name="Add" inputs="x:4230.prod,y:4223.value" outputs="x+y:4231.scaled" uid="4231"/>
+    <Node _name="Less?" inputs="x:4231.scaled,y:4224.value" outputs="x &lt; y?:4232.below" uid="4232"/>
+    <Node _name="Greater?" inputs="x:4231.scaled,y:4225.value" outputs="x &gt; y?:4233.above" uid="4233"/>
+    <Node _name="Select" inputs="t:4224.value,s:4232.below,f:4231.scaled" outputs="s? t\3Af:4234.lowLimited" uid="4234"/>
+    <Node _name="Select" inputs="t:4225.value,s:4233.above,f:4234.lowLimited" outputs="s? t\3Af:4235.limited" uid="4235"/>
+    <Node _name="Or" inputs="x:4232.below,y:4233.above" outputs="x .or. y?:4236.outside" uid="4236"/>
+    <Node _name="Increment" inputs="x:4227.value" outputs="x+1:4237.next" uid="4237"/>
+    <Node _name="Select" inputs="t:4237.next,s:4236.outside,f:4227.value" outputs="s? t\3Af:4238.count" uid="4238"/>
+    <Tunnel _id="Out1" inputs="value:4235.limited" mode="index" uid="4239"/>
+  </Structure>
+
+  <Indicator _name="Scaled" conIdx="4" connection="recommended" inputs="value:4239.value" type="array{double}" uid="4250" value="[]"/>
+  <Indicator _name="Limited" conIdx="5" connection="recommended" inputs="value:4228.value" type="int32" uid="4251" value="0"/>
+</VI>

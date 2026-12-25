@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<VI _name="a17.vi" description="Product of the matrix M and the vector V, one element per row of M.">
+  <Control _name="M" type="array.2{double}" uid="4200" value="[]"/>
+  <Control _name="V" type="array{double}" uid="4201" value="[]"/>
+  <FreeLabel comment="Each row times the vector, summed" uid="4290"/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4210" label="One row of M per iteration">
+    <Tunnel _id="In1" inputs="value:4200.value" mode="index" uid="4211"/>
+    <Tunnel _id="In2" inputs="value:4201.value" uid="4212"/>
+    <Node _name="Multiply" inputs="x:4211.value,y:4212.value" uid="4213"/>
+    <Node _name="Add Array Elements" inputs="numeric array:4213.x*y" uid="4214"/>
+    <Tunnel _id="Out1" inputs="value:4214.sum" mode="index" uid="4215"/>
+  </Structure>
+
+  <Indicator _name="Product" type="array{double}" uid="4250" inputs="value:4215.value" value="[]"/>
+</VI>

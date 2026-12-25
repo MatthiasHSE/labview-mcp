@@ -1,0 +1,32 @@
+<VI _name="a23.vi" description="Writes Number (1 to 3999) as a Roman numeral with the usual subtraction forms.">
+  <Control _name="Number" conIdx="0" connection="required" type="int32" uid="4200" value="1"/>
+  <FreeLabel comment="Greedy: largest symbol value first" uid="4290"/>
+  <Constant _name="values" type="array{int32}" uid="4201" value="[1000,900,500,400,100,90,50,40,10,9,5,4,1]"/>
+  <Constant _name="symbols" type="array{string}" uid="4202" value="[M,CM,D,CD,C,XC,L,XL,X,IX,V,IV,I]"/>
+  <Constant _name="empty numeral" type="string" uid="4203" value=""/>
+
+  <Structure _name="For Loop" count="" maxin="" maxout="" uid="4220" label="One symbol value per iteration">
+    <Tunnel _id="In1" inputs="value:4201.value" mode="index" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4202.value" mode="index" uid="4222"/>
+    <ShiftReg uid="4223">
+      <Left inputs="value:4200.value" uid="4224"/>
+      <Right inputs="value:4230.rem" uid="4225"/>
+    </ShiftReg>
+    <ShiftReg uid="4226">
+      <Left inputs="value:4203.value" uid="4227"/>
+      <Right inputs="value:4246.value" uid="4228"/>
+    </ShiftReg>
+    <Node _name="Quotient &amp; Remainder" inputs="x:4224.value,y:4221.value" outputs="x-y*floor(x/y):4230.rem,floor(x/y):4230.times" uid="4230"/>
+
+    <Structure _name="For Loop" count="" maxin="4230.times" maxout="" uid="4240" label="Append the symbol once">
+      <Tunnel _id="In1" inputs="value:4222.value" uid="4241"/>
+      <ShiftReg uid="4242">
+        <Left inputs="value:4227.value" uid="4243"/>
+        <Right inputs="value:4245.text" uid="4246"/>
+      </ShiftReg>
+      <Node _name="Concatenate Strings" inputs="string:4243.value,string:4241.value" outputs="concatenated string:4245.text" uid="4245"/>
+    </Structure>
+  </Structure>
+
+  <Indicator _name="Roman" conIdx="4" connection="recommended" inputs="value:4228.value" type="string" uid="4250" value=""/>
+</VI>

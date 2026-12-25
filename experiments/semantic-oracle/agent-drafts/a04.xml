@@ -1,0 +1,50 @@
+<VI _name="a04.vi" description="Counts the blank-separated words of Text and returns the first of the longest ones.">
+  <Control _name="Text" type="string" uid="4200" value="one three  two"/>
+  <FreeLabel comment="Walk the bytes and track the current word" uid="4201"/>
+  <Node _name="String To Byte Array" inputs="string:4200.value" uid="4210"/>
+  <Constant _name="space" type="uint8" uid="4202" value="32"/>
+  <Constant _name="no length" type="int32" uid="4203" value="0"/>
+  <Constant _name="initial current length" type="int32" uid="4204" value="0"/>
+  <Constant _name="initial best length" type="int32" uid="4205" value="0"/>
+  <Constant _name="initial best start" type="int32" uid="4206" value="0"/>
+  <Constant _name="initial word count" type="int32" uid="4207" value="0"/>
+
+  <Structure _name="For Loop" count="4220.value" maxin="" maxout="" uid="4220" label="One byte of Text per iteration">
+    <Tunnel _id="In1" inputs="value:4210.unsigned byte array" mode="index" uid="4221"/>
+    <Tunnel _id="In2" inputs="value:4202.value" uid="4222"/>
+    <Tunnel _id="In3" inputs="value:4203.value" uid="4223"/>
+    <ShiftReg uid="4230">
+      <Left inputs="value:4204.value" uid="4231"/>
+      <Right inputs="value:4252.s? t\3Af" uid="4232"/>
+    </ShiftReg>
+    <ShiftReg uid="4233">
+      <Left inputs="value:4205.value" uid="4234"/>
+      <Right inputs="value:4261.s? t\3Af" uid="4235"/>
+    </ShiftReg>
+    <ShiftReg uid="4236">
+      <Left inputs="value:4206.value" uid="4237"/>
+      <Right inputs="value:4262.s? t\3Af" uid="4238"/>
+    </ShiftReg>
+    <ShiftReg uid="4239">
+      <Left inputs="value:4207.value" uid="4240"/>
+      <Right inputs="value:4257.s? t\3Af" uid="4241"/>
+    </ShiftReg>
+    <Node _name="Equal?" inputs="x:4221.value,y:4222.value" uid="4250"/>
+    <Node _name="Increment" inputs="x:4231.value" uid="4251"/>
+    <Node _name="Select" inputs="t:4223.value,s:4250.x = y?,f:4251.x+1" uid="4252"/>
+    <Node _name="Not" inputs="x:4250.x = y?" uid="4253"/>
+    <Node _name="Equal To 0?" inputs="x:4231.value" uid="4254"/>
+    <Node _name="And" inputs="x:4253..not. x?,y:4254.x = 0?" uid="4255"/>
+    <Node _name="Increment" inputs="x:4240.value" uid="4256"/>
+    <Node _name="Select" inputs="t:4256.x+1,s:4255.x .and. y?,f:4240.value" uid="4257"/>
+    <Node _name="Greater?" inputs="x:4252.s? t\3Af,y:4234.value" uid="4258"/>
+    <Node _name="Subtract" inputs="x:4220.value,y:4252.s? t\3Af" uid="4259"/>
+    <Node _name="Increment" inputs="x:4259.x-y" uid="4260"/>
+    <Node _name="Select" inputs="t:4252.s? t\3Af,s:4258.x &gt; y?,f:4234.value" uid="4261"/>
+    <Node _name="Select" inputs="t:4260.x+1,s:4258.x &gt; y?,f:4237.value" uid="4262"/>
+  </Structure>
+
+  <Node _name="String Subset" inputs="string:4200.value,offset (0):4238.value,length (rest):4235.value" uid="4270"/>
+  <Indicator _name="Words" inputs="value:4241.value" type="int32" uid="4280" value="0"/>
+  <Indicator _name="Longest" inputs="value:4270.substring" type="string" uid="4281" value=""/>
+</VI>
