@@ -5481,8 +5481,7 @@ compose again.
   the next parser turns it into a second LF. It is written as `&#x0D;` now.
 - **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
   names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
-  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
-  a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator.
 - **An unwired input that LabVIEW saved with terminal flag 0x4000** (`error in` of a Destroy User Event) was read as an
   OUTPUT. A terminal of such a flag that nothing drives is an input now.
 - **A property inherited from a class whose link is in the old form** was refused as "no property": a class file of
@@ -5501,3 +5500,8 @@ compose again.
 - **An Event Data Node reading a field INSIDE a payload's cluster** was read as the bare field name and refused as "no
   field". It is written by its path now, `Settings.Signal Type`, as on Unbundle By Name; a bare name still composes
   where only one field has it.
+- **A typedef with a typedef as a FIELD is bound in the file, with the inner link** (`Module Data--cluster.ctl`; until
+  2026-12-25 it was composed plain and left to LabVIEW's Replace, `typedefNotBound`). LabVIEW saves the inner one as a
+  `typeDef` holder of its own inside the outer's body, and its `TDCC` record in LIfp/LIbd carries `TypedLinkFlags`
+  2048 where every holder it names is such an inner one (0 as soon as one is not), as does the `VICC` in LIvi: so in all
+  525 DQMH VIs. An array typedef inside, or a nested `.ctl` that is not found, is still left to Replace.
