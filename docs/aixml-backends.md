@@ -5700,3 +5700,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   unbound with a note; one inside a bound cluster kept the whole cluster from being bound (2 examples). The composer binds it
   in the file or refuses - LabVIEW's Replace would put a matrix in the place of one element. All 8 load executable in LabVIEW
   2026 with the originals' 75 values.
+- **An event registration wired THROUGH an Event Structure that handles none of its events** (2026-12-25): the right dynamic
+  event terminal had no type (`Tunnel 569: the type of '569.value' is not known`) and then no source, because both were set
+  only for a structure with a frame for a dynamic event. A DQMH API tester (`Test TestStand Manager_DQMH API.vi`) round trips
+  unchanged; an own program with such a structure ran in LabVIEW 2026: timeout taken, no error after Unregister For Events.
