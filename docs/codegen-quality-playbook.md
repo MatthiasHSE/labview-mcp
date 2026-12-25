@@ -28,7 +28,7 @@ a primitive came from the VI its part was cut from. Fixed one by one they are se
 | documents of ordinary data flow refused | 18 of 159 | 0 of 149 (a prefix of the same seeds) | same |
 | a double at an integer case | refused; with a naive fix LabVIEW died | runs, rounds as LabVIEW does | same |
 | `Index & Bundle Cluster Array` | 2 or 3 inputs; not re-composable once read | any number, both routes | `claude/index-bundle-cluster-array` |
-| `Feedback Node` initializer made in the loop | misleading refusal | refusal names the repair | `claude/feedback-initializer-in-loop` |
+| `Feedback Node` initializer made in the loop | misleading refusal | refusal names the repair; since 2026-12-25 it composes, because LabVIEW allows it | `claude/feedback-delay` |
 
 What was already right is worth as much: no wrong value was found that the composer caused, on
 either the direct or the edit route.
@@ -65,6 +65,28 @@ of it at a time; NI's report names the object by uid (`LVInternalReports\...\lvl
 refusal is itself a suspect: the first version of the two-wire guard refused a correct Feedback Node,
 which only the existing tests showed.
 
+## Results of the third campaign (2026-12-25)
+
+| Measured | Result |
+|---|---|
+| NI's shipping examples (1607) on ONE state, `9228623e` | 1431 composed, 1111 unchanged in a second export |
+| the same on `850480c1` | 1460 composed, 1378 unchanged; 1457 copies load executable, 3 broken |
+| 525 VIs of NI's DQMH examples | 520 composed, 515 unchanged, all 520 load executable (loaded, not run) |
+| five fresh mixed sets, four of them on the edit route (seeds 199500 to 199999) | 8363 values, 0 wrong |
+
+The row "at least 1377" above was put together from partial passes; these are single ones.
+
+- **Random programs find nothing new in the operations they cover.** The faults of this campaign came
+  from NI's own code: a Feedback Node's delay, typedefs of `vi.lib` (75 links in 56 examples), names
+  with a bracket, the concatenate mode of Build Array.
+- **A second export cannot show what the reader drops**, because both sides are read the same way.
+  Compare with the file, or with what LabVIEW answers.
+- **A fix can break what loaded before.** Keeping polymorphic calls polymorphic broke two examples
+  whose round trip looked better. Load the copies after every such change.
+- **A green topic branch can still lack a helper** that lives in another branch:
+  `undefined_names.py` finds it without running anything.
+- **LabVIEW's log stops after 100 entries.** An absent note proves something only in a fresh session.
+
 ## Playbook for one finding
 
 1. **Reproduce** from the seed, on the UNCHANGED composer (`compose.py --scripts <base>`).
@@ -83,13 +105,15 @@ which only the existing tests showed.
    whole gate were green on the version that aborted LabVIEW.
 8. **Old against new on NI's own VIs**: compose exports from the cache with both; the sets of refused
    documents must match, or differ only by what was fixed. `-LoadOnly` for the execution state.
-9. Gate, push, issue with seed, symptom, cause and branch.
+9. For a branch cut out of a larger state: `undefined_names.py` over its tip, then its tests.
+10. Gate, push, issue with seed, symptom, cause and branch.
 
 ## Next, by expected yield
 
-1. **Classes and dynamic dispatch**: hierarchies, overrides, class wires through cases and registers.
-2. **DQMH and Actor Framework message flow**, with a scripted sequence and an expected trace.
-3. **What LabVIEW repairs in silence on load** ("Insane Annex", "Wiring insanity found and fixed"):
-   our file then differs from what LabVIEW would save.
-4. **NI's shipping examples** as a corpus: read, composed again, run, and compared with the original.
+1. **What an edit loses in silence**: attributes nobody reads, typedefs in an `.llb`, array typedefs.
+2. **An agent's own builds.** Everything above starts from a RIGHT document. Whether an agent writes
+   one from a description is not measured: a fixed set of tasks with expected values, built with
+   and without these fixes, counting turns, refusals and wrong results.
+3. **Classes and dynamic dispatch**: scope, interfaces, object fields; begun in `ops_classes.py`.
+4. **DQMH and Actor Framework message flow**, with a scripted sequence and an expected trace.
 5. **A nightly run** on a station with LabVIEW: new seeds each night, a failing seed is the report.
