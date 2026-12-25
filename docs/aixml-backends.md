@@ -5705,3 +5705,24 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   uid|file`). Compared in the files, 30 of the 75 examples came back unchanged, 2 differed and 43 were still refused
   (most often a channel endpoint on the panel, or a tunnel fed by one). NOT measured: loading such a VI in LabVIEW, which may
   generate instances in the user's documents. So it is off by default and the composer refuses the call as before.
+- **A Feedback Node's Enable Terminal and P of a parallel For Loop are read and composed** (2026-12-25): `enable:` among the
+  node's inputs, `workersin=` / `workersout=` on the loop. Three of NI's examples were refused for them ("touches an unread
+  terminal"). Run in LabVIEW 2026: with `enable` False from the fourth iteration on, 100, 102, 104, 106 stays 106 where the
+  node without it goes on to 110; P wired to 3 answers 3 instances. `error in` of a property node was missing from one export
+  as well (a third flag bit, 0x100, beside its role).
+- **The unit of a number INSIDE a map, cluster or array is named, not carried** (2026-12-25): `unit=` speaks of a number of its
+  own. Two of NI's examples show one (`ug /l`, `degC`) and came back in base units without a word; the export says so now
+  (`unit not carried: ...`). The values are right either way.
+- **A typedef of a whole ARRAY is named and bound** (2026-12-25): `arrayctl="<.ctl path>"` on a Control, Indicator or Constant,
+  because `ctl=` on an array names its element's. 16 instances in 7 of NI's examples (`RealMatrix.ctl` and kin) came back
+  unbound with a note; one inside a bound cluster kept the whole cluster from being bound (2 examples). The composer binds it
+  in the file or refuses - LabVIEW's Replace would put a matrix in the place of one element. All 8 load executable in LabVIEW
+  2026 with the originals' 75 values.
+- **An event registration wired THROUGH an Event Structure that handles none of its events** (2026-12-25): the right dynamic
+  event terminal had no type (`Tunnel 569: the type of '569.value' is not known`) and then no source, because both were set
+  only for a structure with a frame for a dynamic event. A DQMH API tester (`Test TestStand Manager_DQMH API.vi`) round trips
+  unchanged; an own program with such a structure ran in LabVIEW 2026: timeout taken, no error after Unregister For Events.
+- **A class's Property Node with nothing wired to `reference`** (2026-12-25): no wire says the class, so the export names it
+  (`<?lvmcp classes uid=... names="Motor.lvclass"?>`), read from the terminal's type. The DQMH VI that showed it
+  (`Delacor_lib_QMH_Property Node (DQMH Error Debug).vi`) is still refused, now by the class's name: its node names
+  `Message Queue.lvclass`, which that library no longer has under this name, and LabVIEW calls the original broken too.

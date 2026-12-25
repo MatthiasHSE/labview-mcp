@@ -1019,10 +1019,10 @@ def _ctl_typedef(path, chain=()):
 
 
 def fixed_role(dco):
-    """The role bits of a node's fixed terminal (hGrowCItem) - without 0x4 and 0x8, which LabVIEW sets on a
+    """The role bits of a node's fixed terminal (hGrowCItem) - without 0x4, 0x8 and 0x100, which LabVIEW sets on a
     few that nothing is wired to: compared whole, such a terminal was not read (2026-12-25: 5 of NI's
     examples lost `reference:` or `event registration refnum:`)."""
-    return int(dco.findtext("objFlags") or 0) & ~0xC
+    return int(dco.findtext("objFlags") or 0) & ~0x10C
 
 
 def typedef_name(tree):
@@ -1111,7 +1111,7 @@ def set_typedef_ctls(root, bundle, vi_file):
         if el is None:
             unbound.append(uid)
             continue
-        if el.get("ctl"):
+        if el.get("ctl") or el.get("arrayctl"):
             continue
         what = "%s %s is an instance of %s" % (el.tag, "'%s'" % el.get("_name") if el.get("_name") else "uid " + uid, path)
         if not os.path.isfile(path):
@@ -1125,7 +1125,7 @@ def set_typedef_ctls(root, bundle, vi_file):
         elif (el.get("type") or "").startswith("array"):
             # NI's RealMatrix.ctl: ctl= on an array names its ELEMENT's typedef, and lvai_generate_vi
             # put a whole matrix in the place of one element (`typeKept: false`, 2026-12-25)
-            lost.append(what + ", an array typedef, which the attribute cannot name (it names the element's)")
+            el.set("arrayctl", path.replace("\\", "\\5C"))
         else:
             el.set("ctl", path.replace("\\", "\\5C"))
     # a typedef INSIDE a control or constant: a bound one carries it in its .ctl, a plain cluster cannot
@@ -1135,7 +1135,7 @@ def set_typedef_ctls(root, bundle, vi_file):
         e = parents.get(at.get(uid))
         while e is not None and e.get("uid") not in exported:
             e = parents.get(e)
-        if e is not None and not exported[e.get("uid")].get("ctl"):
+        if e is not None and not (exported[e.get("uid")].get("ctl") or exported[e.get("uid")].get("arrayctl")):
             el = exported[e.get("uid")]
             lost.append("%s '%s' holds an instance of %s" % (el.tag, el.get("_name") or "uid " + el.get("uid"), links[uid]))
     return list(dict.fromkeys(lost))
@@ -1421,7 +1421,7 @@ def window_behavior(flags12):
 
 
 EXEC_KEPT = ("IsReentrant", "PooledReentrancy", "IsSubroutine", "Priority", "PrefExecSyst", "SaveParallel")
-INTERNAL_TERMS = {"#cond", "#count", "#maxin", "#maxout", "#selectin", "#selectout", "#timeoutin"}
+INTERNAL_TERMS = {"#cond", "#count", "#maxin", "#maxout", "#selectin", "#selectout", "#timeoutin", "#workersin", "#workersout"}
 IGNORED, MISSING = object(), object()     # term_owner sentinels: an end AIXML has no terminal for
 
 
@@ -2209,6 +2209,7 @@ class Reader:
             unit = aixml2vi.read_unit(ddo, tree)
             if unit is not None:
                 el.set("unit", escape_description(unit))
+            self._name_inner_units(el, ddo, tree)
             el.set("uid", ddo.get("uid"))
             el.set("uid_parent", "?")
             dd = fpdco.findtext("DefaultData")
@@ -2656,6 +2657,7 @@ class Reader:
         unit = aixml2vi.read_unit(ddo, tree, constant=True)
         if unit is not None:
             el.set("unit", escape_description(unit))
+        self._name_inner_units(el, ddo, tree)
         # a plain ring constant only: a TYPEDEF'd one is written as its number in NI's export (59
         # of 59 over the shipping examples), unlike a typedef'd ring CONTROL
         if ddo.get("class") == "stdRing" and t is not None and "{" not in t:
@@ -3570,6 +3572,11 @@ class Reader:
                 self.term_owner[term.get("uid")] = (el, "#maxin", True)
                 for t in inner_terms.get(d.get("uid"), []):
                     self.term_owner[t.get("uid")] = (el, "#maxout", False)
+            elif dc == "parForWorkers":
+                # P of a parallel For Loop, how many instances to run: `workersin="<net>"`
+                self.term_owner[term.get("uid")] = (el, "#workersin", True)
+                for t in inner_terms.get(d.get("uid"), []):
+                    self.term_owner[t.get("uid")] = (el, "#workersout", False)
             elif dc == "rSR":
                 sr.append((term, d))
         by_dco = {t.find("dco").get("uid"): t for t in node.find("termList") if t.find("dco") is not None}
@@ -4979,6 +4986,12 @@ class Reader:
         names = by_code.get((klass, code), set())
         return next(iter(names)) if len(names) == 1 else name
 
+    def _name_inner_units(self, el, ddo, tree):
+        for field, unit in dict.fromkeys(aixml2vi.inner_units(ddo, tree)):
+            self.notes.append("unit not carried: %s %r shows a number inside it%s in %s - composed again it is shown "
+                              "in the base units of its type; the values stay the same"
+                              % (el.tag, label_text(ddo) or el.get("uid"), " (%s)" % field if field else "", unit))
+
     def propnode(self, node, parent_uid):
         cls = self._vi_server_class(node) or "?"
         el = self._node_el(node, parent_uid, "Property Node")
@@ -4991,6 +5004,9 @@ class Reader:
                 role = self.HGROW.get(fixed_role(d))
                 if role:
                     self.term_owner[t.get("uid")] = (el, self._hgrow_name(t, role[0]), role[1])
+                    if role == ("reference", True) and cls == "UDClassInst":
+                        self.class_nodes = getattr(self, "class_nodes", [])
+                        self.class_nodes.append((el, class_names(self.tid_tree(t))))
             elif d.get("class") == "propItem":
                 infos = d.findall("propList/SL__arrayElement")
                 name = ".".join(unquote(i.findtext("PropItemName") or "") for i in infos)
@@ -5247,6 +5263,9 @@ class Reader:
                     init = self.fb_inits.get(d.get("uid"))
                     if init is not None:
                         self.term_owner[init.get("uid")] = (el, "initializer", True)
+                elif d is not None and d.get("class") == "conditionalFeedbackDCO":
+                    # the Enable Terminal, shown on request: False keeps the value of the last call
+                    self.term_owner[t.get("uid")] = (el, "enable", True)
         return el
 
     def expr(self, node, parent_uid):
@@ -5391,7 +5410,9 @@ class Reader:
             src_el, src_term, _ = srcs[0]
             if src_term in INTERNAL_TERMS:
                 net = "%s.value" % src_el.get("uid")
-                if net in (src_el.get("count"), src_el.get("maxout")):
+                if src_term == "#workersout":
+                    net = "%s.P" % src_el.get("uid")
+                elif net in (src_el.get("count"), src_el.get("maxout")):
                     # a For Loop whose `i` AND inner `N` are both wired: one name for both nets fed
                     # every reader of `i` the count - NI's 3D Scatter Graph.vi plotted N/N instead of
                     # i/N once edited, executable and silent (12 of 697 examples, 2026-12-24)
@@ -5400,8 +5421,8 @@ class Reader:
                     src_el.set("count", net)
                 elif src_term == "#maxout":
                     src_el.set("maxout", net)
-                elif src_term == "#selectout":
-                    src_el.set("selectout", net)
+                elif src_term in ("#selectout", "#workersout"):
+                    src_el.set(src_term[1:], net)
             else:
                 net = "%s.%s" % (src_el.get("uid"), escape(src_term))
                 # two outputs of one name (Index Array's element, element) must not share a net
@@ -5428,8 +5449,8 @@ class Reader:
                         el.set("maxin", net)
                     elif term == "#selectin":
                         el.set("selectin", net)
-                    elif term == "#timeoutin":
-                        el.set("timeoutin", net)
+                    elif term in ("#timeoutin", "#workersin"):
+                        el.set(term[1:], net)
                     elif term == "#cond":
                         el.set("cond", net)
                     else:
@@ -5455,8 +5476,8 @@ class Reader:
             for el, term, sink in ends:
                 if term == "#selectin":
                     el.set("selectin", net)
-                elif term == "#timeoutin":
-                    el.set("timeoutin", net)
+                elif term in ("#timeoutin", "#workersin"):
+                    el.set(term[1:], net)
                 elif term == "#maxin":
                     el.set("maxin", net)
                 elif term == "#cond":
@@ -5706,7 +5727,11 @@ def main(argv):
                                  window_behavior(reader.b.main.find("LVSR/Section/Flags12")))
     if wt:
         text += "\n" + wt
-    for el, names in getattr(reader, "class_refs", []):
+    # a class property node with nothing wired to its reference: no wire says the class, its type does
+    # (a DQMH VI that holds the node only to be found by scripting, 2026-12-25)
+    alone = [(el, names) for el, names in getattr(reader, "class_nodes", [])
+             if any(names) and "reference:" in (el.get("inputs") or "").split(",")]
+    for el, names in getattr(reader, "class_refs", []) + alone:
         # the CLASS of each ref{UDClassInst} in that element's type, in the order the type writes
         # them - AIXML names none, and without it no class-typed terminal could be composed
         if el.get("uid"):

@@ -907,6 +907,8 @@ Same shape, with `maxin` / `maxout` alongside `count`.
 builds an array; WITHOUT `mode` the tunnel carries the LAST value (the IDE does the opposite), and
 the type's default when the loop runs zero times. A shift register's `Right` output net is read
 outside the loop directly - no `Out` tunnel; its spelling is under "Shift registers" below.
+A PARALLEL loop (`<?lvmcp parallel uid="<loop uid>" workers="8"?>` after `</VI>`) takes `workersin="<net>"`, the P
+terminal: how many instances run. `workersout="<loop uid>.P"` is the number that does, read inside the loop.
 
 **`maxin` wires `N`. `count` does not — it names the loop's own `i` output net.** This section said
 for two revisions that *nothing* wires `N` and that auto-indexing was the only way; that was wrong,
@@ -1719,7 +1721,7 @@ string is the kind of thing an author assumes is illegal and works around.
 | `Concatenate Strings` | `string`, `string` (74/108) | `concatenated string` |
 | `Compound Arithmetic` | `value`, `value`, `value` (78/107) | `result` |
 | `Generate User Event` | `user event`, `event data cluster`, `error in`, `priority (normal)` | `user event out`, `error out` |
-| `Feedback Node` | `initializer` (in a loop: from AROUND it with no tunnel = read at every start of the loop; from inside = on the VI's first call), `next value`; `delay="5"` returns the value of five iterations ago, and `initializer` may then be an array of five, oldest first | `previous value` |
+| `Feedback Node` | `initializer` (in a loop: from AROUND it with no tunnel = read at every start of the loop; from inside = on the VI's first call), `next value`; `delay="5"` returns the value of five iterations ago, and `initializer` may then be an array of five, oldest first; `enable` (Boolean) shows the Enable Terminal: `False` keeps the node's value | `previous value` |
 | `Decrement` | `x` | `x-1` |
 | `Create User Event` | `user event datatype`, `error in` | `user event`, `error out` |
 | `To More Specific Class` | `reference`, `error in`, `target class` | `specific class reference`, `error out` |
@@ -3136,7 +3138,7 @@ LabVIEW route) and kept all three holders and every link.
 
 Composed plain and left to LabVIEW's Replace, named as `typedefNotBound control|<label>|<why>`:
 - a `.ctl` that is no typedef (an NXG custom control);
-- a typedef holding an ARRAY typedef, or a typedef whose `.ctl` is not found (any other typedef field is bound with
+- a typedef holding a typedef whose `.ctl` is not found (any other typedef field, an ARRAY typedef too, is bound with
   its own link since 2026-12-25; until then every typedef with a typedef as a field was left to Replace, and until
   2026-12-24 one owned by a library was);
 - an array (on a Control or Indicator `ctl=` names the element);
@@ -3144,6 +3146,9 @@ Composed plain and left to LabVIEW's Replace, named as `typedefNotBound control|
 - a type that is not the terminal's.
 
 Not measured: a STRICT typedef. Its body is the composer's look, not the `.ctl`'s.
+
+**A typedef of the WHOLE ARRAY is `arrayctl="<.ctl path>"`** (2026-12-25) on a Control, Indicator or Constant, instead
+of `ctl=`; the composer binds it in the file or refuses.
 
 **On an ARRAY Control or Indicator, `ctl=` names the ELEMENT's typedef** (since 2026-11-30): the
 array's element is replaced (`{LV.Array}` `Array Element` -> `{LV.Control}` `Replace`,
@@ -4085,7 +4090,8 @@ LabVIEW's log has no line at all for any of these loads, saves and replaces. Fix
 `unit="ft"` on a Control, Indicator or Constant whose type has a unit (`double{m}`) is the unit its number is SHOWN and typed
 in; `value` stays in the type's base units. Without it a control shows the base units (`m`; `K` for `Cdeg`) and a constant shows
 none. The reader writes it where the shown unit is another. The composer refuses an empty one and one on a type with no unit; it
-does NOT check that LabVIEW knows the unit or that it fits the type. A unit on a field inside a cluster is not carried.
+does NOT check that LabVIEW knows the unit or that it fits the type. A unit on a field inside a cluster is not carried;
+the export names it (`unit not carried: ...`).
 
 ### A control's palette look: `look=` (measured 2026-12-08, issue #186)
 

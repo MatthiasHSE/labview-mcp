@@ -127,7 +127,7 @@ def shape(path):
     for e in els:
         for t, net in pairs(e.get("outputs")) + [(k, e.get(k)) for k in ("selectout", "count", "maxout") if e.get(k)]:
             if net: made.setdefault(net, (e, t))
-        for t, net in pairs(e.get("inputs")) + [("", e.get(k)) for k in ("selectin", "maxin") if e.get(k)]: readers[net] += 1
+        for t, net in pairs(e.get("inputs")) + [("", e.get(k)) for k in ("selectin", "maxin", "workersin", "timeoutin") if e.get(k)]: readers[net] += 1
 
     def comes(net, depth=0):
         if not net: return ""

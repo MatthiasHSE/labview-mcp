@@ -871,6 +871,23 @@ def read_unit(ddo, tree, constant=False):
     return text
 
 
+def inner_units(ddo, tree):
+    """[(field, unit)] of the numbers INSIDE a cluster, map or array of clusters that show a unit which is
+    not one of the type's base units: unit= has a word for a number of its own only (2026-12-25)."""
+    own, out = _unit_label(ddo)[0], []
+    base = {unit_label_text(u) for u in (tree.iter() if tree is not None else ()) if u.find("PhysUnit") is not None}
+    for rec in ddo.iter() if base else ():
+        parts = {p.findtext("partID"): p for p in (rec.find("partsList") if rec.get("class") == "stdNum" else None) or ()}
+        part = parts.get("65")
+        if part is None or part is own or int(part.findtext("objFlags") or 0) & 8:
+            continue
+        text = lvheap.pylv_to_text((part.findtext("textRec/text") or "").strip('"'))
+        if text.strip() and text not in base:
+            name = parts["16"].findtext("textRec/text") if "16" in parts else None
+            out.append((lvheap.pylv_to_text((name or "").strip('"')).strip("\0"), text))
+    return out
+
+
 COMBO_BOX_STYLES = ("Combo Box", "ComboBox")
 # A control's LOOK, `look=` (issue #186, 2026-12-08): WHICH palette object of its class it is. A
 # Boolean or a ring is one object class whatever the palette showed (stdBool, stdRing), and the
@@ -5102,18 +5119,25 @@ class Composer:
 
     def _typedef_binding(self, el, tree, name, kind, plain_look=True):
         """The TypeDef an instance with ctl= is composed as (TYPEDEF_BOUND_REPORT says how), or
-        None - then it is composed plain and named in the report for LabVIEW's Replace."""
-        ctl = el.get("ctl")
+        None - then it is composed plain and named in the report for LabVIEW's Replace. arrayctl= names the
+        typedef of a whole ARRAY (NI's RealMatrix.ctl), where ctl= names its element's: bound here or refused,
+        because Replace would put a matrix in the place of one element."""
+        ctl, whole = el.get("ctl") or el.get("arrayctl"), bool(el.get("arrayctl"))
         if not ctl:
             return None
 
         def no(why):
+            if whole:
+                raise Unsupported("%s %r: arrayctl=%r cannot be bound (%s) - without it the array is composed plain"
+                                  % (el.tag, name, unescape(ctl), why))
             self.report.append(TYPEDEF_NOT_BOUND_REPORT + "%s|%s|%s" % (kind, name, why))
             return None
         path = unescape(ctl)
         if not plain_look:
             return no("it has a style or class of its own, which LabVIEW's Replace keeps")
-        if tree.get("Type") == "Array":
+        if whole and (tree.get("Type") != "Array" or el.get("ctl")):
+            return no("it is for an array, instead of ctl=")
+        if tree.get("Type") == "Array" and not whole:
             return no("an array: ctl= names the ELEMENT's typedef, which LabVIEW's Replace places")
         if not os.path.isabs(path):
             return no("the .ctl path is not absolute")
@@ -5126,8 +5150,9 @@ class Composer:
         if inner is None:
             return no("the typedef wraps no type")
         files = nested_typedef_files(path)
-        if inner.get("Type") == "Array":
-            return no("an array typedef is not composed bound yet")
+        if whole != (inner.get("Type") == "Array"):
+            return no("the .ctl is a typedef of one element, which ctl= names" if whole else
+                      "the .ctl is a typedef of a whole array")
         body = copy.deepcopy(tree)
         if any(e.get("Type") == "TypeDef" for e in inner.iter()):      # AIXML has no word for a typedef inside
             model = copy.deepcopy(inner)
@@ -5143,14 +5168,13 @@ class Composer:
         for t in _shown_typedefs(body):
             if _typedef_names(t) not in files:
                 return no("it holds %s, whose .ctl was not found" % ":".join(_typedef_names(t)))
-            if any(c.get("Type") == "Array" for c in t if c.tag == "TypeDesc"):
-                return no("it holds an array typedef, which is not composed bound yet")
         inst = ET.Element("TypeDesc", {k: v for k, v in td.attrib.items() if k != "Format"})
         body.set("Nested", "True")
         inst.append(body)
         for lab in td.findall("Label"):
             inst.append(copy.deepcopy(lab))
-        self.report.append(TYPEDEF_BOUND_REPORT + "%s|%s|%s" % (kind, name, path))
+        # (under a name of its own: the server matches typedefBound lines with the ctl= it asked for)
+        self.report.append(("arrayTypedefBound " if whole else TYPEDEF_BOUND_REPORT) + "%s|%s|%s" % (kind, name, path))
         return inst
 
     def _nested_typedef_binds(self, where, ddo, tree, files, in_ref=False):
@@ -5556,7 +5580,7 @@ class Composer:
         bound = None if custom else self._typedef_binding(el, tree, name, "control",
                                                           plain_look=force in (None, "stdRing") and not xctl and look_key is None)
         if bound is not None:
-            self.typedef_binds.append(("fp", fpdco, fpdco.find("ddo"), bound, el.get("ctl")))
+            self.typedef_binds.append(("fp", fpdco, fpdco.find("ddo"), bound, el.get("ctl") or el.get("arrayctl")))
         self._listbox_rsrc = None
         if xctl:
             self._xcontrol_instance(fpdco, xctl)
@@ -5993,7 +6017,7 @@ class Composer:
             self._ring_width(ddo)
         bound = self._typedef_binding(el, tree, name, "constant", plain_look=not ring)
         if bound is not None:
-            self.typedef_binds.append(("bd", dco, ddo, bound, el.get("ctl")))
+            self.typedef_binds.append(("bd", dco, ddo, bound, el.get("ctl") or el.get("arrayctl")))
         old = int(ddo.get("uid"))
         ddo.set("uid", str(self.claim(el.get("uid"))))
         self.used_uids.discard(old)
@@ -6750,7 +6774,7 @@ class Composer:
     # shipping examples and 844 exports of NI's converter. A `label` on a Case or Event Structure
     # passes here because collect_sublabels says where it belongs
     LOOP_ATTRS = ("count", "maxin", "maxout", "label")
-    STRUCTURE_ATTRS = {"While Loop": ("count", "label"), "For Loop": LOOP_ATTRS, "Timed Loop": ("count", "label"),
+    STRUCTURE_ATTRS = {"While Loop": ("count", "label"), "For Loop": LOOP_ATTRS + ("workersin", "workersout"), "Timed Loop": ("count", "label"),
                        "Case Structure": ("selectin", "label"), "Event Structure": ("timeoutin", "label")}
     PART_ATTRS = {"CaseFrame": ("selector", "selectout", "label"), "Diagram": ("selector", "label"),
                   "Tunnel": ("inputs", "outputs", "mode", "cond"), "ShiftReg": (),
@@ -9185,6 +9209,24 @@ class Composer:
         keys = {"initializer": "initFeedback", "previous value": "leftFeedback", "next value": "rightFeedback"}
         for k, cls in keys.items():
             self.ends[(el.get("uid"), k)] = (terms[cls].get("uid"), diag)
+        if "enable" in ins:
+            # the ENABLE TERMINAL: a second terminal of the slave, Boolean, between the previous value and
+            # an initializer that stays on the node (NI's Feedback Node - Enable Terminal.vi, 2026-12-25)
+            t = ET.SubElement(slave.find("termList"), "SL__arrayElement", {"class": "term", "uid": str(self.alloc())})
+            ET.SubElement(t, "objFlags").text = str(0x140 | (0x8000 if ins["enable"] else 0))
+            d = ET.SubElement(t, "dco", {"class": "conditionalFeedbackDCO", "uid": str(self.alloc())})
+            ET.SubElement(d, "typeDesc").text = "TypeID(%d)" % self.heap_tid(type_tree("bool"))
+            ET.SubElement(d, "termBounds").text = "(12, 0, 24, 32)"
+            ET.SubElement(d, "termHotPoint").text = "(-16, 0)"
+            slave.find("termList").set("elements", "2")
+            self.ends[(el.get("uid"), "enable")] = (t.get("uid"), diag)
+            if in_loop is None or not ins.get("initializer"):
+                b = terms["initFeedback"].find("dco/termBounds")
+                top, left, bottom, right = lvheap.parse_bounds(b.text)
+                b.text = "(%d, %d, %d, %d)" % (top + 12, left, bottom + 12, right)
+                for n in (hidden, slave):
+                    top, left, bottom, right = lvheap.parse_bounds(n.find("bounds").text)
+                    n.find("bounds").text = "(%d, %d, %d, %d)" % (top, left, bottom + 12, right)
         if not ins.get("initializer"):
             t = terms["initFeedback"]
             t.find("objFlags").text = str(int(t.findtext("objFlags") or 0) & ~0x8000)
@@ -9835,6 +9877,13 @@ class Composer:
         workers = getattr(self, "parallel_loops", {}).get(el.get("uid"))
         if workers is not None:
             self._parallel_for(el, loop, inner, lmax_inner, workers)
+            self.ends[(el.get("uid"), "P")] = (loop.find("termList")[-1].get("uid"), parent)
+            self.ends[(el.get("uid"), "Pin")] = (loop.find("termList")[-1].findall("dco/termList/SL__arrayElement")[0].get("uid"), inner)
+            if el.get("workersout"):
+                self.net_type[el.get("workersout")] = ET.Element("TypeDesc", {"Type": "NumInt32", "Prop1": "0", "Format": "inline"})
+        elif el.get("workersin") or el.get("workersout"):
+            raise Unsupported('For Loop %s: workersin and workersout are P, which only a parallel loop has - write '
+                              '<?lvmcp parallel uid="%s" workers="N"?> after </VI>' % (el.get("uid"), el.get("uid")))
         parent.nodes.append(loop)
         parent.z.insert(0, ET.Element("SL__arrayElement", {"uid": loop.get("uid")}))
         parent.placed.append((loop, el))
@@ -9856,7 +9905,8 @@ class Composer:
     def _parallel_for(self, el, loop, inner, lmax_inner, workers):
         """`<?lvmcp parallel uid=".." workers="N"?>` after </VI> - OUR extension, NI's AIXML has no
         spelling for it and its export drops it - enables loop iteration parallelism with N generated instances
-        and the P terminal left unwired (LabVIEW then uses the CPU count, capped at N). The shape
+        and the P terminal wired by `workersin="<net>"`, or left unwired (LabVIEW then uses the CPU
+        count, capped at N). The shape
         is NI's own, read off its Parallel For Loop examples (2026-10-27): a `parForWorkers` DCO
         on the loop's border whose termList is [inner, outer], the inner terminal on the loop
         diagram's sRN (objFlags 0x20000), `<ParForWorkers uid=DCO/>` after the
@@ -14395,6 +14445,9 @@ class Composer:
         for st in [e for e in vi.iter("Structure") if e.get("_name") == "Event Structure"]:
             frames = [f for f in st if isinstance(f.tag, str) and f.tag == "CaseFrame"]
             if not any(self._is_user_event_frame(f) or self._is_dyn_frame(f) for f in frames):
+                # wired through all the same, with no frame for an event of it yet (a DQMH API tester)
+                if st.get("uid") in self.dyn_given and self.dyn_out_given.get(st.get("uid")):
+                    self.dyn_out_alias[self.dyn_out_given[st.get("uid")]] = self.dyn_given[st.get("uid")]
                 continue
             regs = [t for t in st if isinstance(t.tag, str) and t.tag == "Tunnel"
                     and (t.get("_id") or "").startswith("In")
@@ -14726,7 +14779,7 @@ class Composer:
 
     def finish_events(self):
         for node, el, frames_el in getattr(self, "events", []):
-            if any(self._is_user_event_frame(f) or self._is_dyn_frame(f) for f in frames_el):
+            if el.get("uid") in getattr(self, "dyn_given", {}) or any(self._is_user_event_frame(f) or self._is_dyn_frame(f) for f in frames_el):
                 self._wire_registration(node, el, frames_el)
             specs = node.find("EventNodeEvents")
             for c in list(specs):
@@ -17242,7 +17295,9 @@ class Composer:
             srcs = [(el.get("count"), (uid, "count"))] if el.get("count") else []
             if el.get("maxout"):
                 srcs.append((el.get("maxout"), (uid, "maxout")))
-            sinks = [(el.get("maxin"), (uid, "N"))] if el.get("maxin") else []
+            if el.get("workersout"):
+                srcs.append((el.get("workersout"), (uid, "Pin")))
+            sinks = [(el.get(k), (uid, t)) for k, t in (("maxin", "N"), ("workersin", "P")) if el.get(k)]
             return srcs, sinks
         return [], []
 
