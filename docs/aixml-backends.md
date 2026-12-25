@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Read unwired terminals whatever else their flags say (2026-12-25)
+
+- **An unwired fixed terminal is read whatever else its flags say** (2026-12-25): LabVIEW sets 0x4 or 0x8 beside the role bits on some,
+  and `reference:` or `event registration refnum:` was missing from the export of 5 of NI's examples. A Call By Reference slot bound
+  to a typedef is named by the label inside it: read `?`, it was left out unwired (2 examples) and refused the document wired (1).
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
