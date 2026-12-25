@@ -4976,6 +4976,13 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
   165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
   a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+## The default of a control bound to a typedef (2026-12-24)
+
+- **A bound cluster or picture control lost its own default.** LabVIEW marks an instance with the version of the typedef
+  it was last brought up to (`<stamp>`, the type's `Flag1`) and says whether its value is the .ctl's
+  (`kSLHDefaultValueMatchesCtlVI`). The composer wrote no stamp and always "matches", so LabVIEW updated the control on
+  load and took the .ctl's value. The copy read back equal; only the value LabVIEW loads showed it. Constants kept
+  theirs, and so did controls bound to a .ctl of the file route, whose `Flag1` is 0.
 
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 

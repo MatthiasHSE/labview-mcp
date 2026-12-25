@@ -436,6 +436,27 @@ def ctl_typedef(path):
     return result
 
 
+def _default_bytes(text):
+    """The bytes of a front-panel object's <DefaultData>, the reverse of Composer._set_default; none
+    for a type's own default, which LabVIEW does not write."""
+    text = (text or "").strip()
+    if len(text) < 2:
+        return b""
+    data = re.sub("&#x([0-9A-Fa-f]{2});", lambda m: chr(int(m.group(1), 16)) if int(m.group(1), 16) < 128
+                  else bytes([int(m.group(1), 16)]).decode("mac_roman"), text[1:-1]).encode("mac_roman", "replace")
+    return data if any(data) else b""
+
+
+def ctl_default(path):
+    """The default value a .ctl gives its instances, as bytes (b"" for the type's own), or None."""
+    try:
+        b = lvheap.Bundle(_extract_callee(path))
+        f = next((e for e in b.fp.iter("SL__arrayElement") if e.get("class") == "fPDCO"), None)
+        return None if f is None else _default_bytes(f.findtext("DefaultData"))
+    except (Unsupported, OSError, ET.ParseError, AttributeError):
+        return None
+
+
 def _type_shape(tree, top=True):
     """A type's structure for comparing a terminal with its .ctl: every attribute but layout and
     the outermost label (the instance's own)."""
@@ -4378,7 +4399,16 @@ class Composer:
             hparts.set("elements", str(len(hparts)))
             ET.SubElement(holder, "typeDesc").text = "TypeID(%d)" % self.heap_tid(td)
             ET.SubElement(holder, "MouseWheelSupport").text = "0"
-            ET.SubElement(holder, "kSLHDefaultValueMatchesCtlVI").text = "True"
+            # the version of the typedef the control was last brought up to, its type's Flag1: without it
+            # LabVIEW updates the control on load, and a cluster or picture lost its own default in
+            # silence (2026-12-25). A constant has none in LabVIEW's files and keeps its value
+            stamp = int(td.get("Flag1") or "0", 16)
+            if fp and stamp:
+                ET.SubElement(holder, "stamp").text = "%08X" % stamp
+            # True only where the value IS the .ctl's own, as LabVIEW writes it
+            own = _default_bytes(outer.findtext("DefaultData")) if fp else bytes.fromhex(outer.findtext("ConstValue") or "")
+            ET.SubElement(holder, "kSLHDefaultValueMatchesCtlVI").text = \
+                "True" if (own if any(own) else b"") == ctl_default(unescape(ctl)) else None
             self.typedef_links.setdefault(os.path.normcase(unescape(ctl)), (unescape(ctl), td, [], []))[
                 2 if fp else 3].append(int(holder.get("uid")))
 
