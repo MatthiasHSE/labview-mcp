@@ -4970,6 +4970,13 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Name the class of a property node whose reference is unwired (2026-12-24)
+
+- **A class's Property Node with nothing wired to `reference`** (2026-12-25): no wire says the class, so the export names it
+  (`<?lvmcp classes uid=... names="Motor.lvclass"?>`), read from the terminal's type. The DQMH VI that showed it
+  (`Delacor_lib_QMH_Property Node (DQMH Error Debug).vi`) is still refused, now by the class's name: its node names
+  `Message Queue.lvclass`, which that library no longer has under this name, and LabVIEW calls the original broken too.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
