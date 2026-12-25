@@ -2,6 +2,7 @@
 defaults, members. The private data control is composed as the file route of lvai_add_class_field does it
 (scripts/pylv-class-add-fields.py) onto the one of a class LabVIEW made, renamed; the history
 (NI.LVClass.Geneology) gets the single entry its layout in src/LabVIEWMCP/Infra/ClassGeneology.cs asks for."""
+import xml.etree.ElementTree as ET
 import html, importlib.util, json, os, re, shutil, struct, subprocess, sys, tempfile, uuid, zlib
 from xml.sax.saxutils import escape, quoteattr
 
@@ -55,13 +56,21 @@ def history(ctl, name, parent, defaults, version):
 FLAT = {"int8": ">b", "int16": ">h", "int32": ">i", "int64": ">q", "uint8": ">B", "uint16": ">H", "uint32": ">I", "uint64": ">Q", "double": ">d", "single": ">f", "bool": ">B"}
 
 
+is_obj = lambda t: isinstance(t, (list, tuple)) and t[0] == "obj"       # ["obj", class]: a field holding an object
+
+
 def flat(t, v):
+    if is_obj(t):       # the class's default object: one level, its name, version 0.0.0.0, no data (43 of NI's classes, 2026-12-25)
+        n = pascal(t[1] + ".lvclass")[4:] + b"\0"; return struct.pack(">I", 1) + pad(bytes([len(n)]) + n, 4) + bytes(8)
     if t == "string": return struct.pack(">I", len(v)) + v.encode("latin-1")
     return struct.pack(FLAT[t], v)
 
 
-def make(folder, name, parent, fields, members, compose, scripts):
-    """fields [[name, type, value, literal]]; members [[file, static]]; compose(xml, vi) runs the composer."""
+def make(folder, name, parent, fields, members, compose, scripts, faces=(), props=(), iface=False):
+    """fields [[name, type, value, literal]]; members [[file, scope]]; faces the interfaces it implements; props
+    [[property, read VI, write VI]] of the members; iface: an interface, which has no data; compose(xml, vi) runs the composer."""
+    if iface: return interface(folder, name, faces, members)
+    more = (faces, props)
     sys.path[:0] = [p for p in (scripts, os.path.dirname(scripts)) if p not in sys.path]
     import lvheap
     pd, add = module("pd", "pylv-class-privatedata.py"), module("add", "pylv-class-add-fields.py")
@@ -69,7 +78,8 @@ def make(folder, name, parent, fields, members, compose, scripts):
     try:
         with open(DONOR if fields else EMPTY, encoding="utf-8-sig") as f: text = f.read()
         old = pd.lv_decode(html.unescape(CTL.search(text).group(2))); n = struct.unpack_from(">I", old, 29)[0]
-        was = os.path.join(tmp, "old", name + ".ctl"); new = os.path.join(tmp, "new"); os.makedirs(os.path.dirname(was)); os.makedirs(new)
+        was = os.path.join(tmp, "old", name + ".ctl"); os.makedirs(os.path.dirname(was))
+        new = os.path.join(here, "~new"); os.makedirs(new, exist_ok=True)       # as deep as <name>.lvclass\\<name>.ctl: a field's class is linked relative to it
         with open(was, "wb") as f: f.write(old[33:33 + n])
         base = lvheap.extract(was, os.path.join(tmp, "old", "x"))
         with open(base, encoding="utf-8") as f: x = f.read()
@@ -78,11 +88,12 @@ def make(folder, name, parent, fields, members, compose, scripts):
         if not fields:      # nothing to compose: LabVIEW's own empty control, renamed
             out = os.path.join(tmp, name + ".ctl"); lvheap.rebuild(base, out)
             with open(out, "rb") as f: ctl = f.read()
-            return write(here, name, parent, fields, members, ctl, text, pd)
+            return write(here, name, parent, fields, members, ctl, text, pd, more)
         cluster = "Cluster of class private data"; xml = os.path.join(new, name + ".xml"); vi = xml[:-4] + ".vi"
         with open(xml, "w", encoding="utf-8") as f:
-            f.write('<VI _name="%s.vi" description="Private data."><Control _name="%s" type=%s uid="5001" uid_parent="root" value=%s outputs="value:"/></VI>' % (
-                name, cluster, quoteattr("cluster{%s}" % ",".join("%s.%s" % (t, f) for f, t, *_ in fields)), quoteattr("[%s]" % ",".join(l for *_, l in fields))))
+            f.write('<VI _name="%s.vi" description="Private data."><Control _name="%s" type=%s uid="5001" uid_parent="root" value=%s outputs="value:"/></VI>%s' % (
+                name, cluster, quoteattr("cluster{%s}" % ",".join("%s.%s" % ("ref{UDClassInst}" if is_obj(t) else t, f) for f, t, *_ in fields)), quoteattr("[%s]" % ",".join(l for *_, l in fields)),
+                '\n<?lvmcp classes uid="5001" names="%s"?>' % "|".join(t[1] + ".lvclass" for _, t, *_ in fields if is_obj(t)) if any(is_obj(t) for _, t, *_ in fields) else ""))
         code, err = compose(xml, vi)
         if code: return code, "CLASS: " + err
         grown = lvheap.extract(vi, os.path.join(new, "x"))
@@ -90,13 +101,50 @@ def make(folder, name, parent, fields, members, compose, scripts):
         if p.returncode: return p.returncode, "CLASS: " + p.stderr
         try: add.merge(base, grown, name + ".lvclass")
         except add.Refusal as r: return 2, "CLASS: %s" % r
+        links(base, grown)
         out = os.path.join(tmp, name + ".ctl"); lvheap.rebuild(base, out)
         with open(out, "rb") as f: ctl = f.read()
-    finally: shutil.rmtree(tmp, ignore_errors=True)
-    return write(here, name, parent, fields, members, ctl, text, pd)
+    finally: shutil.rmtree(tmp, ignore_errors=True); shutil.rmtree(os.path.join(here, "~new"), ignore_errors=True)
+    return write(here, name, parent, fields, members, ctl, text, pd, more)
 
 
-def write(here, name, parent, fields, members, ctl, text, pd):
+def links(base, grown):
+    """The classes of the object fields in the control's own link list (LIvi), which the merge keeps from the old control."""
+    a, b = ET.parse(base), ET.parse(grown); to = a.getroot().find("LIvi/Section/*"); more = b.getroot().findall("LIfp/Section/*/FPPI")
+    for x in more:          # LabVIEW's own (Pick up Item Msg.lvclass): the panel's record without its list of panel objects
+        x.tag = "VIPI"; x.set("APILinkTailByte", "0"); x.remove(x.find("APILinkCacheList")); to.append(x)
+    if more: a.write(base, encoding="utf-8", xml_declaration=True)
+
+
+def listing(parents, members, props=()):
+    items = ""
+    if parents: items = '\t<Item Name="Parent Libraries" Type="Parent Libraries">\n%s\t</Item>\n' % "".join(
+        '\t\t<Item Name="%s.lvclass" Type="Parent" URL="../../%s/%s.lvclass"/>\n' % (p, p, p) for p in parents)
+
+    def vi(m, scope):       # as ClassMemberListing writes one; LabVIEW fills in the other properties on its next save
+        if scope == 1: return '\t<Item Name="%s" Type="VI" URL="../%s"/>\n' % (m, m)
+        return ('\t<Item Name="%s" Type="VI" URL="../%s">\n\t\t<Property Name="NI.ClassItem.MethodScope" Type="UInt">%d</Property>\n'
+                '\t\t<Property Name="NI.LibItem.Scope" Type="Int">%d</Property>\n\t</Item>\n') % (m, m, scope, scope)
+    scopes, inside = dict(members), {f for _, *fs in props for f in fs}
+    for name, *fs in props:
+        items += '\t<Item Name=%s Type="Property Definition">\n%s' % (quoteattr(name), "".join(
+            '\t\t<Property Name="NI.ClassItem.Property.%s" Type="Str">%s</Property>\n' % (k, escape(name)) for k in ("LongName", "ShortName")))
+        items += "".join(vi(f, scopes[f]) for f in fs) + "\t</Item>\n"
+    return items + "".join(vi(m, s) for m, s in members if m not in inside)
+
+
+def interface(folder, name, faces, members):
+    here = os.path.join(folder, name); os.makedirs(here, exist_ok=True)
+    text = "<?xml version='1.0' encoding='UTF-8'?>\n<LVClass LVVersion=\"26008000\">\n" + "".join(
+        '\t<Property Name="%s" Type="%s">%s</Property>\n' % p for p in (
+            ("NI.Lib.SourceVersion", "Int", 637566976), ("NI.Lib.Version", "Str", "1.0.0.0"), ("NI.LV.All.SourceOnly", "Bool", "true"),
+            ("NI.LVClass.ClassNameVisibleInProbe", "Bool", "true"), ("NI.LVClass.IsInterface", "Bool", "true"),
+            ("NI.LVClass.LowestCompatibleVersion", "Str", "1.0.0.0"))) + listing(faces, members) + "</LVClass>\n"
+    with open(os.path.join(here, name + ".lvclass"), "w", encoding="utf-8-sig", newline="\r\n") as f: f.write(text)
+    return 0, ""
+
+
+def write(here, name, parent, fields, members, ctl, text, pd, more=((), ())):
     tail = pd.HEADER + struct.pack(">I", len(ctl)) + ctl + pd.TRAILER; version = "1.0.0.0"
     gen = history(ctl, name, parent, b"".join(flat(t, v) for _, t, v, _ in fields), version)
     text = CTL.sub(lambda m: m.group(1) + escape(pd.lv_encode(tail)) + m.group(3), text)
@@ -104,9 +152,8 @@ def write(here, name, parent, fields, members, ctl, text, pd):
     text = re.sub(r'(NI\.Lib\.Version" Type="Str">)[^<]*', lambda m: m.group(1) + version, text)
     text = re.sub(r'(LowestCompatibleVersion" Type="Str">)[^<]*', lambda m: m.group(1) + version, text)
     items = '\t<Item Name="%s.ctl" Type="Class Private Data" URL="%s.ctl">\n\t\t<Property Name="NI.LibItem.Scope" Type="Int">2</Property>\n\t</Item>\n' % (name, name)
-    if parent: items = '\t<Item Name="Parent Libraries" Type="Parent Libraries">\n\t\t<Item Name="%s.lvclass" Type="Parent" URL="../../%s/%s.lvclass"/>\n\t</Item>\n' % (parent, parent, parent) + items
-    for m, *_ in members:       # as ClassMemberListing writes one; LabVIEW fills in the properties on its next save
-        items += '\t<Item Name="%s" Type="VI" URL="../%s"/>\n' % (m, m)
+    lists = listing(([parent] if parent else []) + list(more[0]), [], ()), listing([], members, more[1])
+    items = lists[0] + items + lists[1]
     text = text[:text.index("\t<Item Name=")] + items + "</LVClass>\n"
     with open(os.path.join(here, name + ".lvclass"), "w", encoding="utf-8-sig", newline="\r\n") as f: f.write(text)
     return 0, ""

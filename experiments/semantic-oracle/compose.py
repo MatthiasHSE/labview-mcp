@@ -83,8 +83,9 @@ def main():
             if a.reread: shutil.copy(f, a.dir)
             with open(f) as h: ks = json.load(h)["classes"]
             for c in ks:
-                code, err = make_class.make(os.path.abspath(a.dir), c["name"], c["parent"], c["fields"], [[m] for m in c["members"]],
-                                            lambda x, v: send("aixml2vi.py", x, v, 0)[1:], s)
+                code, err = make_class.make(os.path.abspath(a.dir), c["name"], c["parent"], c["fields"], c["members"],
+                                            lambda x, v: send("aixml2vi.py", x, v, 0)[1:], s,
+                                            c.get("faces", ()), c.get("props", ()), c.get("iface", False))
                 res.append((c["name"], code, err))
         # typedefs, then callees from the leaves up (c0, c1, ...), then the programs
         for stage in (["t_*"] if not a.reread else []) + ["%s%d_*" % (c, k) for k in range(12) for c in "mc"] + ["s*"]:
