@@ -5695,3 +5695,8 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **The unit of a number INSIDE a map, cluster or array is named, not carried** (2026-12-25): `unit=` speaks of a number of its
   own. Two of NI's examples show one (`ug /l`, `degC`) and came back in base units without a word; the export says so now
   (`unit not carried: ...`). The values are right either way.
+- **A typedef of a whole ARRAY is named and bound** (2026-12-25): `arrayctl="<.ctl path>"` on a Control, Indicator or Constant,
+  because `ctl=` on an array names its element's. 16 instances in 7 of NI's examples (`RealMatrix.ctl` and kin) came back
+  unbound with a note; one inside a bound cluster kept the whole cluster from being bound (2 examples). The composer binds it
+  in the file or refuses - LabVIEW's Replace would put a matrix in the place of one element. All 8 load executable in LabVIEW
+  2026 with the originals' 75 values.
