@@ -28,7 +28,7 @@ def lit(t, v, item=False):
     if t in ("string", "path"):
         if item and v == "" : return ""
         return estr(v, item)
-    if is_a2(t): return "[%s]" % ",".join("[%s]" % ",".join(lit(t[1], y, True) for y in x) for x in v)
+    if is_a2(t): return "[%s]" % ",".join(lit(arr(t[1]), x, True) for x in v)
     if is_arr(t):
         if v == [""]: return '[""]'
         return "[%s]" % ",".join(lit(t[1], x, True) for x in v)
@@ -63,8 +63,9 @@ def special(d, name):
 
 
 # --- simple string functions ------------------------------------------------------------------------
-def up(s): return "".join(c.upper() if len(c.upper()) == 1 and ord(c.upper()) < 256 else c for c in s)
-def down(s): return "".join(c.lower() if len(c.lower()) == 1 and ord(c.lower()) < 256 else c for c in s)
+def cased(c, x): return x if len(x) == 1 and x.encode("cp1252", "ignore") else c      # the station's code page has the capital of its last letter too
+def up(s): return "".join("?" if c == "\xb5" else cased(c, c.upper()) for c in s)      # LabVIEW answers ? for the micro sign (measured)
+def down(s): return "".join(cased(c, c.lower()) for c in s)
 
 
 @op("To Upper Case array")
@@ -319,9 +320,9 @@ def n2f(d, name):
     d.node(nm, ins, [(o, arr("string") if is_arr(t) else "string")], lambda x, *_: ([g(v) for v in x] if is_arr(t) else g(x),))
 
 
-PARSE = {"Decimal String To Number": ("int32", r" *([+-]?\d+)", 10),
-         "Hexadecimal String To Number": ("uint32", r" *\+?([0-9A-Fa-f]+)", 16),
-         "Octal String To Number": ("uint32", r" *\+?([0-7]+)", 8)}
+PARSE = {"Decimal String To Number": ("int32", r" *([+-]?)(\d+)", 10),
+         "Hexadecimal String To Number": ("uint32", r" *([+-]?)([0-9A-Fa-f]+)", 16),
+         "Octal String To Number": ("uint32", r" *([+-]?)([0-7]+)", 8)}
 NUMTEXT = ["42", " 42", "-7x", "+5", "12.9", "1F", "ff", "", "abc", "99999999999", "0x1F", "777", "8", "\t3", "007", "-0", "12,5", "4 5"]
 
 
@@ -341,11 +342,10 @@ def s2n(d, name):
 
     def f(x, *_):
         o = off or 0
-        if base != 10 and "-" in x: raise Skip()   # a minus is taken into a signed default only, not measured further
         m = re.compile(rx).match(x, o) if o <= len(x) else None
-        if not m: return dflt, o
-        v = int(m.group(1), base)
         bits, sg = INTS[t]
+        if not m or m.group(1) and not sg: return dflt, o      # a sign is read into a signed number only (measured, uint64 apart)
+        v = int(m.group(1) + m.group(2), base)
         lo, hi = (-(1 << bits - 1), (1 << bits - 1) - 1) if sg else (0, (1 << bits) - 1)
         if not lo <= v <= hi: v = max(lo, min(hi, v))
         return v, m.end()

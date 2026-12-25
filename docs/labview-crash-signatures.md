@@ -1913,6 +1913,18 @@ repeatedly died as well.
 **Not our heap:** a copy that LabVIEW had loaded broken and SAVED itself, from which only the node that broke it
 was then deleted in the file, died at the same address.
 
-**The program:** an object enters a For Loop, and through two tunnels a nested one that passes it on unchanged as
-its last value and through a conditional tunnel, whose array the outer loop concatenates. With a string or an
-array of doubles in place of the object, 60 of 60 variants loaded (0 to 59 unused constants).
+**The smallest program:** a class object enters a For Loop and, through TWO tunnels, a For Loop nested in it. One
+tunnel is unused; the other passes the object on unchanged as the last value, and an `Equal?` in the outer loop
+reads that. A class constant is enough as the source. Each program below was loaded with 0 to 59 unused constants
+beside it, in one run that stopped when LabVIEW ended:
+
+| program | result |
+|---|---|
+| the smallest, object from a dynamic dispatch call | LabVIEW ended at the 3rd load; the 2nd failed to compile |
+| the smallest, object from a constant | LabVIEW ended at the 3rd load |
+| with more in the loops, WITHOUT the unused tunnel | 60 of 60 loaded |
+| same, without the last value output | 60 of 60 loaded |
+| same, without the `Equal?` that reads it | 60 of 60 loaded |
+| same, a string or an array of doubles for the object | 60 of 60 loaded each |
+
+**Avoid it:** bring an object into a For Loop through one tunnel and branch the wire inside.
