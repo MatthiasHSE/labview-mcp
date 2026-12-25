@@ -5005,6 +5005,15 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   node and the report says so (2026-12-25). Checked on 111 automatic calls of 46 NI examples: no call LabVIEW saved is
   judged otherwise, but for one whose cached export names a Build Matrix as Build Array.
 
+## Read and compose a polymorphic VI as one (2026-12-24)
+
+- **A polymorphic VI stays polymorphic.** Its panel is 0 x 0, which the reader wrote as `width="-17"` (the scroll bars
+  taken off) and the composer refused. Allowing the size alone would have written an ORDINARY VI with loose calls, so
+  the reader now writes `<?lvmcp polymorph uids= id= menu= selector=?>` after `</VI>` - the instances in menu order, the
+  PolyVI type's number, the names in the menu (`CPST`) and in the selector (`CPSP`) - and the composer writes instrument
+  type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
+  other panel below 1 px keeps its place and drops its size.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
