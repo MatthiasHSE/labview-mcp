@@ -174,4 +174,36 @@ public sealed class ExampleRoundTripTests
         Assert.Equal(2, Count(t.Before, "description=\"\""));
         Assert.DoesNotContain("can accept error information", t.After);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_channel_call_without_its_instance_file_is_refused_or_named(bool optIn)
+    {
+        // the export carries the pane the caller holds; composing from it is a measurement, never a checked VI
+        if (AixmlComposer.Locate(out _) is not { } setup
+            || ShippingExamples.Find(@"Channels\Basics\Channel Basics Lesson 1.vi") is not { } original) return;
+        using var tree = new TempTree("lvmcp-roundtrip-");
+        var export = tree.PathOf("export.xml");
+        var read = await PyLabview.RunAsync(setup.Bundle, Path.Combine(setup.ComposerDirectory, "vi2aixml.py"), [original, export], 300, default);
+        Assert.True(read.ExitCode == 0, read.StdErr);
+        var text = await File.ReadAllTextAsync(export);
+        Assert.Equal(2, Count(text, "<?lvmcp channelpane "));
+        // an instance no machine has, so the test does not depend on what LabVIEW generated here
+        await File.WriteAllTextAsync(export, text.Replace("Stream-i32", "Stream-lvmcp-no-such-type"));
+        // the switch is read from the environment: set in a process of its own, not in a shared worker
+        var launcher = tree.PathOf("run.py");
+        var composer = Path.Combine(setup.ComposerDirectory, "aixml2vi.py");
+        await File.WriteAllTextAsync(launcher, $"""
+            import os, runpy, sys
+            os.environ["AIXML2VI_TRY_CHANNEL_PANE"] = "{(optIn ? "1" : "0")}"
+            sys.path.insert(0, os.path.dirname(r"{composer}"))
+            sys.argv[0] = r"{composer}"
+            runpy.run_path(r"{composer}", run_name="__main__")
+            """);
+        var run = await PyLabview.RunProcessAsync(setup.Bundle, launcher, [export, tree.PathOf("Copy.vi")], 300, default);
+        Assert.Equal(optIn, run.ExitCode == 0);
+        Assert.Equal(optIn ? 2 : 0, Count(run.StdOut, "channelInstanceMissing "));
+        Assert.Equal(optIn, File.Exists(tree.PathOf("Copy.vi")));
+    }
 }

@@ -344,6 +344,10 @@ def typedef_body(holder):
 # takes from the .ctl - the body is the composer's own look.
 TYPEDEF_BOUND_REPORT = "typedefBound "
 TYPEDEF_NOT_BOUND_REPORT = "typedefNotBound "
+
+# `channelInstanceMissing uid|file`: a channel call composed from the pane its caller held, the instance
+# library not on this machine - the VI is broken until LabVIEW generates it, and never a checked one
+CHANNEL_INSTANCE_MISSING = "channelInstanceMissing "
 TYPEDEF_NESTED_LINK = "2048"
 _CTL_TYPEDEFS = {}
 _CTL_NESTED = {}         # the key of _CTL_TYPEDEFS -> {qualified name: .ctl file} of the typedefs it links
@@ -10107,6 +10111,7 @@ class Composer:
         if self.resolver is None:
             self.resolver = resolve.Resolver()
         res = self.resolver.resolve(target, self.search_dirs, getattr(self, "caller_file", None))
+        channel_pane = None
         link = getattr(self, "call_links", {}).get(el.get("uid"))
         express = getattr(self, "express_given", {}).get(el.get("uid"))
         if express:
@@ -10158,7 +10163,10 @@ class Composer:
             # this machine it is called, as the original does (2026-11-07)
             cands = [getattr(self, "caller_file", None)] + [os.path.join(d, "caller.vi") for d in self.search_dirs]
             lp = self.resolver.linked_file(link[0], link[1], cands)
-            if lp and os.path.isfile(lp) and len(link[1]) >= 4:
+            stored = getattr(self, "channel_panes", {}).get(el.get("uid"))
+            missing = not (lp and os.path.isfile(lp)) and stored and len(link[1]) >= 4 \
+                and os.environ.get("AIXML2VI_TRY_CHANNEL_PANE") == "1"
+            if (missing or lp and os.path.isfile(lp)) and len(link[1]) >= 4:
                 # A channel ENDPOINT ON THE PANEL is the instance's `)Channel.ctl` typedef around a
                 # queue refnum; NI's export and the reader write it as the bare ref{Queue}{T}, and
                 # composed so it does not wire to the instance's terminal (`two terminals of
@@ -10170,9 +10178,18 @@ class Composer:
                     raise Unsupported("Call %s: a channel endpoint on the panel (%r) is the instance's "
                                       ")Channel.ctl typedef, which AIXML writes as a bare queue refnum - "
                                       "not composable yet" % (el.get("uid"), unescape(panel_refs[0].get("_name") or "")))
-                inst_dir = os.path.dirname(os.path.dirname(lp))
-                qual = "%s.lvlib:%s" % (link[1][2], link[1][-1])
-                res = self.resolver.resolve(qual, [inst_dir] + list(self.search_dirs), getattr(self, "caller_file", None))
+                if missing:
+                    # NOT ON BY DEFAULT: the call from the pane the ORIGINAL held. Compared in the file only,
+                    # never loaded in LabVIEW, and the report names the missing file (2026-12-25)
+                    channel_pane = ET.fromstring(stored)
+                    lib = link[1][2] + ".lvlib"
+                    res = {"path": "/".join(link[1]), "qual": [lib, link[1][-1]], "path_ref": (link[0], list(link[1])),
+                           "lib_ref": (link[0], list(link[1][:2]) + [lib]), "kind": "missing channel instance"}
+                    self.report.append("%s%s|%s" % (CHANNEL_INSTANCE_MISSING, el.get("uid"), "\\".join(link[1])))
+                else:
+                    inst_dir = os.path.dirname(os.path.dirname(lp))
+                    qual = "%s.lvlib:%s" % (link[1][2], link[1][-1])
+                    res = self.resolver.resolve(qual, [inst_dir] + list(self.search_dirs), getattr(self, "caller_file", None))
         if "error" in res:
             raise Unsupported("Call %s: %s" % (el.get("uid"), res["error"]))
         path = res["path"]
@@ -10182,60 +10199,69 @@ class Composer:
                               "written for LabVIEW 20%02d" % (el.get("uid"), os.path.basename(path),
                                                               NEWER_THAN_TARGET["malleable VI"], self.target_major))
         diag = self.diag_of(el)
-        callee = lvheap.Bundle(_extract_callee(path))
-        if not express:
-            self._refuse_polymorphic(el, target, callee)
-            res = self._library_qualified(res, callee)
-            res = self._class_in_library(res)
-        conp = int(callee.main.find("CONP/Section/TypeDesc").get("TypeID"))
-        # dynamic dispatch is a PANE property: a terminal whose Flags carry 0x8000
-        # (Infra/PaneDispatch.cs, measured against NI's IsStaticMethod) - the LVSR flag stays
-        # unset on a wizard-made accessor that dispatches dynamically
-        dynamic = (callee.main.find("LVSR/Section/Execution").get("DynamicDispatch") == "1"
-                   or any(int(s.get("ref.Flags") or "0", 16) & 0x8000
-                          for s in callee.tree(callee.flat_of_consolidated(conp)) if s.tag == "TypeDesc"))
-        if dynamic:
-            # A DYNAMIC-DISPATCH call (2026-10-11): the same call node as a static one, class
-            # dynIUse, with one dynLink child; its link is a DyOM naming that child, beside VIPI
-            # records for the class and the method - read off LabVIEW's own saves of test VIs
-            # calling a class's accessors and methods (write_links). A class inside a LIBRARY
-            # qualifies its names one level deeper - [Heater.lvlib, Heater.lvclass, member],
-            # read off LabVIEW's saves of Caraya tests on Heater.lvlib:Heater.lvclass
-            # (2026-10-17); this refused it until then.
-            if res.get("kind") != "class member" or len(res.get("qual") or []) < 2:
-                raise Unsupported("Call %s: %r is a dynamic-dispatch method this composer cannot "
-                                  "link (not found as a member of a .lvclass)" % (el.get("uid"), target))
-        # a STATIC class member (Caraya's Define Test.vi) stays an ordinary call with an IUVI that
-        # names the class in VILSPathRef - composed and run that way since Phase 3
-        pane = callee.tree(callee.flat_of_consolidated(conp))
-        slots = [c for c in pane if c.tag == "TypeDesc"]
-        con_id = int(callee.fp.findtext("root/conPane/conId"))
-        geo = self.pane_geometry.get(con_id, {})
-        name_at = {}
-        required_at = set()
-        for fpdco in callee.fp.iter("SL__arrayElement"):
-            if fpdco.get("class") == "fPDCO":
-                con = fpdco.findtext("conNum")
-                con = 0 if con is None else int(con)
-                if con >= 0:
-                    name_at[con] = vi_label(fpdco.find("ddo"))
-                    if int(fpdco.findtext("objFlags") or 0) & 0x80:
-                        required_at.add(con)
-        # the pane's own `cons` list decides the slot when a control carries no conNum (absent
-        # reads as 0): lvStorage.llb's _L_localizedStrings.vi put its input on slot 0 beside the
-        # output that way, and the call found no input at all. Sparse, as vi2aixml.callee_slots
-        # reads it - an entry carries index= only where it jumps
-        dcos = {e.get("uid"): e for e in callee.fp.iter("SL__arrayElement") if e.get("class") == "fPDCO"}
-        cons = next(callee.fp.iter("cons"), None)
-        cursor = 0
-        for c in (cons if cons is not None else []):
-            if c.get("index") is not None:
-                cursor = int(c.get("index"))
-            cd = c.find("ConnectionDCO")
-            f = dcos.get(cd.get("uid")) if cd is not None else None
-            if f is not None and f.find("ddo") is not None:
-                name_at[cursor] = vi_label(f.find("ddo"))
-            cursor += 1
+        if channel_pane is not None:
+            # the pane says it all: a slot's label is its name, 0x1000 a required one, the pattern the pane's code
+            dynamic, pane = False, channel_pane
+            slots = [c for c in pane if c.tag == "TypeDesc"]
+            con_id = 4800 + (int(pane.get("Pattern") or "0", 16) >> 3)
+            geo = self.pane_geometry.get(con_id, {})
+            name_at = {i: typedef_inner(c).get("Label") or c.get("Label") for i, c in enumerate(slots) if c.get("Type") != "Void"}
+            required_at = {i for i, c in enumerate(slots) if int(c.get("ref.Flags") or "0", 16) & 0x1000}
+        else:
+            callee = lvheap.Bundle(_extract_callee(path))
+            if not express:
+                self._refuse_polymorphic(el, target, callee)
+                res = self._library_qualified(res, callee)
+                res = self._class_in_library(res)
+            conp = int(callee.main.find("CONP/Section/TypeDesc").get("TypeID"))
+            # dynamic dispatch is a PANE property: a terminal whose Flags carry 0x8000
+            # (Infra/PaneDispatch.cs, measured against NI's IsStaticMethod) - the LVSR flag stays
+            # unset on a wizard-made accessor that dispatches dynamically
+            dynamic = (callee.main.find("LVSR/Section/Execution").get("DynamicDispatch") == "1"
+                       or any(int(s.get("ref.Flags") or "0", 16) & 0x8000
+                              for s in callee.tree(callee.flat_of_consolidated(conp)) if s.tag == "TypeDesc"))
+            if dynamic:
+                # A DYNAMIC-DISPATCH call (2026-10-11): the same call node as a static one, class
+                # dynIUse, with one dynLink child; its link is a DyOM naming that child, beside VIPI
+                # records for the class and the method - read off LabVIEW's own saves of test VIs
+                # calling a class's accessors and methods (write_links). A class inside a LIBRARY
+                # qualifies its names one level deeper - [Heater.lvlib, Heater.lvclass, member],
+                # read off LabVIEW's saves of Caraya tests on Heater.lvlib:Heater.lvclass
+                # (2026-10-17); this refused it until then.
+                if res.get("kind") != "class member" or len(res.get("qual") or []) < 2:
+                    raise Unsupported("Call %s: %r is a dynamic-dispatch method this composer cannot "
+                                      "link (not found as a member of a .lvclass)" % (el.get("uid"), target))
+            # a STATIC class member (Caraya's Define Test.vi) stays an ordinary call with an IUVI that
+            # names the class in VILSPathRef - composed and run that way since Phase 3
+            pane = callee.tree(callee.flat_of_consolidated(conp))
+            slots = [c for c in pane if c.tag == "TypeDesc"]
+            con_id = int(callee.fp.findtext("root/conPane/conId"))
+            geo = self.pane_geometry.get(con_id, {})
+            name_at = {}
+            required_at = set()
+            for fpdco in callee.fp.iter("SL__arrayElement"):
+                if fpdco.get("class") == "fPDCO":
+                    con = fpdco.findtext("conNum")
+                    con = 0 if con is None else int(con)
+                    if con >= 0:
+                        name_at[con] = vi_label(fpdco.find("ddo"))
+                        if int(fpdco.findtext("objFlags") or 0) & 0x80:
+                            required_at.add(con)
+            # the pane's own `cons` list decides the slot when a control carries no conNum (absent
+            # reads as 0): lvStorage.llb's _L_localizedStrings.vi put its input on slot 0 beside the
+            # output that way, and the call found no input at all. Sparse, as vi2aixml.callee_slots
+            # reads it - an entry carries index= only where it jumps
+            dcos = {e.get("uid"): e for e in callee.fp.iter("SL__arrayElement") if e.get("class") == "fPDCO"}
+            cons = next(callee.fp.iter("cons"), None)
+            cursor = 0
+            for c in (cons if cons is not None else []):
+                if c.get("index") is not None:
+                    cursor = int(c.get("index"))
+                cd = c.find("ConnectionDCO")
+                f = dcos.get(cd.get("uid")) if cd is not None else None
+                if f is not None and f.find("ddo") is not None:
+                    name_at[cursor] = vi_label(f.find("ddo"))
+                cursor += 1
         got = self.instantiate("iuse/node", own_uid=el.get("uid"))
         if got is None:
             raise Unsupported("no call-node part harvested")
@@ -10377,7 +10403,7 @@ class Composer:
         else:
             link = self.links.setdefault(path, dict(res, pane=pane, offsets=[]))
             link["offsets"].append(int(node.get("uid")))
-            poly = None if express else self._polymorphic(el, target, res)
+            poly = None if express or channel_pane is not None else self._polymorphic(el, target, res)
             if poly is not None:
                 res, kind, names, index = poly
                 node.set("class", "polyIUse")
@@ -18158,6 +18184,7 @@ class Composer:
         self.script_types = {}
         self.dyn_given = {}
         self.call_links = {}
+        self.channel_panes = {}
         # the class and library FILES the original linked, where a search by name would not find them. For
         # this document only, so each one starts empty (a worker composes many)
         resolve.Resolver.linked_owners = {}
@@ -18194,6 +18221,8 @@ class Composer:
             self.sr_classes[mc.group(1)] = html.unescape(mc.group(3) or "").split("|")
         for mc in re.finditer(r'<[?]lvmcp\s+calllink\s+uid="([^"]*)"\s+tp="([^"]*)"\s+path="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
             self.call_links[mc.group(1)] = (mc.group(2), html.unescape(mc.group(3)).split("|"))
+        for mc in re.finditer(r'<[?]lvmcp\s+channelpane\s+uid="([^"]*)"\s+type="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
+            self.channel_panes[mc.group(1)] = html.unescape(mc.group(2))
         for mc in re.finditer(r'<[?]lvmcp\s+dynreg\s+uid="([^"]*)"\s+net="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
             self.dyn_given[mc.group(1)] = html.unescape(mc.group(2))
         self.dyn_out_given = {}

@@ -3328,6 +3328,12 @@ class Reader:
                 el.set("adapt", "true")
             el.set("instance", recs["IUVI"])
         cpath = self.call_paths.get(node.get("uid")) or (self.call_paths.get(link.get("uid")) if link is not None else None)
+        if cpath and "ChannelInstances" in cpath[1]:
+            m = lvheap.TYPEID_RE.fullmatch((node.findtext("connectorTM") or "").strip())
+            tree = self.b.heap_type_tree(int(m.group(1))) if m else None
+            if tree is not None and tree.get("Type") == "Function":
+                self.channel_panes = getattr(self, "channel_panes", {})
+                self.channel_panes[node.get("uid")] = re.sub(r">\s+<", "><", ET.tostring(tree, encoding="unicode")).strip()
         if link is not None and target.lower().endswith(".vi") and ":" in target:
             # a DYNAMIC DISPATCH call names the WIRED object's class; the method may be its parent's
             cls_file = link_file(cpath, self.vi_path) if cpath else None
@@ -5700,6 +5706,10 @@ def main(argv):
         if lp and lp[1]:
             text += '\n<?lvmcp calllink uid="%s" tp="%d" path="%s"?>' % (
                 el.get("uid"), lp[0], html.escape("|".join(lp[1]), quote=True))
+    for uid, tree in getattr(reader, "channel_panes", {}).items():
+        # a CHANNEL call's pane as this VI holds it: the instance library is generated per wire type and
+        # is often not on another machine (none of the 25 NI's examples use is here, 2026-12-25)
+        text += '\n<?lvmcp channelpane uid="%s" type="%s"?>' % (uid, html.escape(tree, quote=True))
     for name, comps in owner_links.items():
         text += '\n<?lvmcp ownerlink name="%s" path="%s"?>' % (html.escape(name, quote=True), html.escape("|".join(comps), quote=True))
     for uid, digest in getattr(reader, "express_calls", {}).items():

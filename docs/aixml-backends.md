@@ -5697,3 +5697,10 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   waveform) is now named in a note, as a constant's was.
 - **An error cluster with no description says `description=""`** (2026-12-25), and the composer then takes off the text its palette
   part brings (NI's Trivial One Page Web Server.vi). Without the attribute the palette's text stays, as before.
+- **A channel call can be composed without its instance library - as a MEASUREMENT only** (2026-12-25). LabVIEW generates that
+  library per wire type under `<extravilib>\ChannelInstances`, and none of the 25 that NI's examples use is on this machine. The
+  caller holds the called pane itself (`connectorTM`), so the export carries it (`<?lvmcp channelpane uid= type=?>`). With
+  `AIXML2VI_TRY_CHANNEL_PANE=1` the composer builds the call from it and names every missing file (`channelInstanceMissing
+  uid|file`). Compared in the files, 30 of the 75 examples came back unchanged, 2 differed and 43 were still refused
+  (most often a channel endpoint on the panel, or a tunnel fed by one). NOT measured: loading such a VI in LabVIEW, which may
+  generate instances in the user's documents. So it is off by default and the composer refuses the call as before.
