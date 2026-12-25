@@ -256,7 +256,7 @@ class Bind(rep.Edit):
             composer.heap_tid = heap_tid
             composer.alloc = self.alloc
             aixml2vi.Composer.bind_typedef_instances(composer)
-            holder = outer.find("ddo")
+            holder = next(e for e in outer if e.get("class") == "typeDef")      # tagged as the record it replaces
             holder.tag = "SL__arrayElement"
             z.insert(at, holder)
             h = holders.setdefault(os.path.normcase(ctl), ("fp", ctl, td, [], []))

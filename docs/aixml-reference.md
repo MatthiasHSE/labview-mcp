@@ -3088,8 +3088,9 @@ LabVIEW route) and kept all three holders and every link.
 
 Composed plain and left to LabVIEW's Replace, named as `typedefNotBound control|<label>|<why>`:
 - a `.ctl` that is no typedef (an NXG custom control);
-- a typedef holding a typedef of its own as a field (one inside a refnum - a user event's payload - is bound; a
-  typedef owned by a library is bound too since 2026-12-24, and was left to Replace before);
+- a typedef holding an ARRAY typedef, or a typedef whose `.ctl` is not found (any other typedef field is bound with
+  its own link since 2026-12-25; until then every typedef with a typedef as a field was left to Replace, and until
+  2026-12-24 one owned by a library was);
 - an array (on a Control or Indicator `ctl=` names the element);
 - a control with a style or class of its own;
 - a type that is not the terminal's.
