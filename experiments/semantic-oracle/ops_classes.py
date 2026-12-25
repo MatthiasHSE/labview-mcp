@@ -301,7 +301,9 @@ def dispatch_loop(d, name):
 @op("Object Equal?")
 def object_equal(d, name):
     """Two objects are equal when their run-time class and all their data are."""
-    a, t = d.pick(is_obj); b, _ = d.pick(lambda y: y == t); n = d.p.r.choice(["Equal?", "Not Equal?"]); o = CMP[n][0]
+    a, t = d.pick(is_obj); two = [x for x, y in d.nets if y == t and x != a]     # a wire against itself tells nothing
+    if not two: two = [d.const(t)[0]]
+    b = d.p.r.choice(two); n = d.p.r.choice(["Equal?", "Not Equal?"]); o = CMP[n][0]
     d.node(n, [("x", a), ("y", b)], [(o, "bool")], lambda x, y: ((x == y) == (n == "Equal?"),))
 
 
