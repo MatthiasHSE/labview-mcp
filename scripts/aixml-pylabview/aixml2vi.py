@@ -8867,6 +8867,7 @@ class Composer:
     # 2026-12-10. Build Map on its three-pair template with the third pair unwired loaded BROKEN,
     # all three wired executable - the Concatenate Strings case below, so they grow and shrink too
     GROWABLE = {"Merge Errors", "Concatenate Strings", "Compound Arithmetic", "Format Into String",
+                "Format Into File",
                 "Build Map", "Build Set", "Build Cluster Array", "Merge Signals", "Index & Bundle Cluster Array",
                 "Initialize Array"}
     # inputs that grow in PAIRS (key, value, key, value): restacked one kind at a time they overlap
@@ -9097,7 +9098,7 @@ class Composer:
         # dco with two terminals, and the harvested template has one. The others are cloned
         # from it below (a node with two or more outputs was refused until 2026-12-24)
         args, match_out = 0, want_out
-        if name == "Scan From String":
+        if name in ("Scan From String", "Scan From File"):
             later = {k for k in want_in + want_out if re.match(r"(default value|output) ([2-9]|\d\d+)$", k)}
             args = max([int(k.rsplit(" ", 1)[1]) for k in later] or [1])
             want_in = [k for k in want_in if k not in later]
@@ -9223,9 +9224,17 @@ class Composer:
                 types[k] = arr
             if name == "Delete From Array":
                 lw = dict(ins).get("length")
-                types["deleted portion"] = arr if lw else unlabel(elem_of(arr)) if arr.get("Type") == "Array" else arr
-        elif name == "Scan From String":
-            types["offset past scan"] = type_tree("int32")      # not the first default's type
+                types["deleted portion"] = arr
+                if not lw and arr.get("Type") == "Array":
+                    # one element of a 1D array, one ROW or COLUMN of a 2D one - an element until 2026-12-25
+                    dims = arr.findall("Dimension")
+                    one = types["deleted portion"] = unlabel(elem_of(arr) if len(dims) == 1 else arr)
+                    if len(dims) > 1:
+                        one = types["deleted portion"] = copy.deepcopy(one)
+                        one.remove(one.find("Dimension"))
+        elif name in ("Scan From String", "Scan From File"):
+            if name == "Scan From String":
+                types["offset past scan"] = type_tree("int32")      # not the first default's type
             for k in list(by_key):
                 if k.startswith("output "):
                     dv = types.get("default value " + k.split(" ", 1)[1])

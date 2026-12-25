@@ -5516,3 +5516,5 @@ compose again.
   Measured: delays 1, 2, 3 and 300, an array initializer.
 - **Delete From Array of a COLUMN** is composed (it was refused), and without a length the portion is a row or column: it
   was typed as one element.
+- **Format Into File and Scan From File** take any number of values, as their string siblings do; three or five were refused
+  or put on a five-value template with two left over.
