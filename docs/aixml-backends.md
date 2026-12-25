@@ -5544,3 +5544,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   typedef inside an `.llb` is still dropped.
 - **Append String** on a string control or indicator is composed, by link and by reference. It is newer than the method
   catalogue, which refused it on a plain string; a harvested part now counts as proof. Measured: `a` + `bc` reads `abc`.
+- **TDMS List Contents with `group name` wired** answers a 1D array of channel names and a string; it was typed as the 2D
+  array of the unwired node, and an Index Array behind it refused.

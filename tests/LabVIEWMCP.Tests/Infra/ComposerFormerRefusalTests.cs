@@ -246,4 +246,21 @@ public sealed class ComposerFormerRefusalTests
             """) is not { } vi) return;
         Assert.Matches("target=\"Append String\"[^>]*string:4201.value", vi.Read);
     }
+
+    [Theory]
+    [InlineData("group name:4201.v", 1)]
+    [InlineData("group name:", 2)]
+    public async Task TDMS_List_Contents_answers_one_groups_channels_as_a_1D_array(string group, int dimensions)
+    {
+        var index = dimensions == 1 ? "index:" : "index (row):4203.v,index (col):4203.v";
+        if (await ComposeAsync($$"""
+            <Constant _name="group" type="string" uid="4201" uid_parent="root" value="G" outputs="value:4201.v"/>
+            <Constant _name="at" type="int32" uid="4203" uid_parent="root" value="0" outputs="value:4203.v"/>
+            <Control _name="file" type="ref{TDMSFile}" uid="4202" uid_parent="root" value="" outputs="value:4202.v"/>
+            <Node _name="TDMS List Contents" uid="4210" uid_parent="root" inputs="tdms file:4202.v,{{group}}" outputs="group/channel names:4210.n"/>
+            <Node _name="Index Array" uid="4211" uid_parent="root" inputs="array:4210.n,{{index}}" outputs="element:4211.e"/>
+            <Indicator _name="first" type="string" uid="4220" uid_parent="root" value="" inputs="value:4211.e"/>
+            """) is not { } vi) return;
+        Assert.Contains("inputs=\"value:4211.element\"", vi.Read);
+    }
 }
