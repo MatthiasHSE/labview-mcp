@@ -5002,6 +5002,12 @@ on siblings B and C of A: a method of B behind each of the three is `Wire: Class
 runs, and LabVIEW's own save types all three A. The composer gave the wire the class of the first
 object it saw, so a node typed by that wire was built on the wrong class.
 
+## Count a common interface for a wire of two classes, as LabVIEW does (2026-12-24)
+
+A common class wins over a common INTERFACE; an interface counts when it is the only nearest one they
+share, and with several and no common class the document is refused, because LabVIEW breaks the VI
+(NI's `Basic Interfaces\2. Class and Interface Coercion Rules.vi`, whose three pairs the test repeats).
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
