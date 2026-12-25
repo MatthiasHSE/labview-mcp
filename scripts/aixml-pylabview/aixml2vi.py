@@ -5768,6 +5768,17 @@ class Composer:
         term, src, _, _ = self.build_ddo(tree, None, "const", None, force_class="stdRing" if ring else None)
         dco = term.find("dco")
         ddo = dco.find("ddo")
+        if name and not any(p.get("class") == "label" and p.findtext("partID") == "16" for p in ddo.find("partsList")):
+            # the part of an array of refnums was cut from a constant without a label, so the name of
+            # one was gone (2026-12-25); hidden, above the value, as the tidy step leaves every label
+            donor = self.instantiate("const/indArr/Array_NumInt32")[0]
+            label = copy.deepcopy(next(p for p in self._ddo_of(donor).find("partsList") if p.findtext("partID") == "16"))
+            label.set("uid", str(self.alloc()))
+            label.find("objFlags").text = str(int(label.findtext("objFlags") or 0) | 8)
+            label.find("bounds").text = "(-15, 0, 0, 8)"
+            ddo.find("partsList").insert(0, label)
+            ddo.find("partsList").set("elements", str(len(ddo.find("partsList"))))
+            self._set_label(ddo, name)
         if ring:
             self._set_ring(ddo, tree, el.get("items") or "", el.get("values"))
             self._ring_width(ddo)
