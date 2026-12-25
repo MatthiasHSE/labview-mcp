@@ -3844,6 +3844,18 @@ with Error Terminals`; `primitive-names-extra.tsv` names the other three the sam
 reader and composer alike. Suite t268: two waveforms built from `[1,2,3]` and `[10,20,30]`,
 combined four ways and read back (`[11,22,33]`, `[9,18,27]`, `[10,40,90]`, `[10,10,10]`).
 
+**The error terminals exist only for waveform with waveform** (2026-12-25; until then a waveform and a number with the error
+wired composed a broken VI). Execution state on LabVIEW 2026, the same for all four operations and both orders:
+
+| operands | error unwired | `error in` or `error out` wired |
+|---|---|---|
+| waveform or array of waveforms, both | runs | runs |
+| any pair with a number or an array of numbers | runs | broken, refused by name |
+
+Comparisons, measured the same way, all six (`Greater?` and kin refuse two waveforms, see `ONE_WAVEFORM`): an array of
+waveforms with a single number is broken, with an array of numbers it runs. With `aggregate="true"` an array against a single
+value and waveforms against an array of numbers are broken. `refuse_operands` names each.
+
 ### Node templates LabVIEW wires itself (2026-12-10)
 
 `harvest_templates.py --corpus` cuts a node template only where an NI example WIRES the node: it
@@ -5667,3 +5679,29 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   after `</VI>` and `panelNotCarried` in the export tools' answers. Tab controls are named, and composed only on request.
 - **A part shows no caption of the example it was cut from** (2026-12-25): every uint8 slide indicator read "File Progress",
   and an RFSA, System Configuration or DAQmx terminal control its example's name.
+- **A comment attached to a shift register, a tunnel or a node of an In Place Element Structure stays attached** (2026-12-25, 5 of
+  NI's examples): it came back as a free label. The object named is the DCO on the structure's border, as in NI's files.
+- **A ring control bound to a typedef is composed bound** (2026-12-25, 14 controls in 6 of NI's examples):
+  its holder and body are NI's own shape. A slide of `uint8` no longer shows the caption "File Progress" of the part it was cut from.
+- **A class or library the VI links by a relative path is found again** (2026-12-25): AIXML names a class only, and the composer looks
+  near the VI and in the installation. 6 of NI's examples (Coffee Shop, Actors and Interfaces) were refused though the class was in the
+  same project. The reader writes `<?lvmcp ownerlink name= path=?>` after `</VI>` where the search by name would not come to that file
+  first - also where another of the same name lies nearer. A document written by hand still needs `projectPath` or `class=`.
+- **Delete From Array on ROWS of a 2D array has both index terminals** (2026-12-25), as NI's Customizing Shortcut Menus.vi: row
+  0x200000, disabled column 0x410000. It kept the 1D template's one index, which loaded but was read back as a 1D node.
+  An Index Array whose input is typed `SubArray` (fed by a node that hands one on) is read with its dimensions.
+- **Terminal names that come from a type's label are written with it** (2026-12-25): an Unbundle whose fields the document calls
+  `element` types its input without field names, and the reference terminals of an XML parser node carry the document's name
+  (`DOM document out`) where they said `reference` or the name in the part. 5 of NI's examples; only names differed.
+- **A control's FIXED-POINT default is read** (2026-12-25): it was decoded inside a cluster only, so NI's Fixed-Point Cast.vi came
+  back with 0 for its five values and no export said so. A default of a type the reader cannot decode (digital data, digital
+  waveform) is now named in a note, as a constant's was.
+- **An error cluster with no description says `description=""`** (2026-12-25), and the composer then takes off the text its palette
+  part brings (NI's Trivial One Page Web Server.vi). Without the attribute the palette's text stays, as before.
+- **A channel call can be composed without its instance library - as a MEASUREMENT only** (2026-12-25). LabVIEW generates that
+  library per wire type under `<extravilib>\ChannelInstances`, and none of the 25 that NI's examples use is on this machine. The
+  caller holds the called pane itself (`connectorTM`), so the export carries it (`<?lvmcp channelpane uid= type=?>`). With
+  `AIXML2VI_TRY_CHANNEL_PANE=1` the composer builds the call from it and names every missing file (`channelInstanceMissing
+  uid|file`). Compared in the files, 30 of the 75 examples came back unchanged, 2 differed and 43 were still refused
+  (most often a channel endpoint on the panel, or a tunnel fed by one). NOT measured: loading such a VI in LabVIEW, which may
+  generate instances in the user's documents. So it is off by default and the composer refuses the call as before.

@@ -72,6 +72,9 @@ def main():
     if a.reread:
         os.makedirs(a.dir, exist_ok=True); shutil.copy(os.path.join(a.reread, "expected.json"), a.dir)
     src, res, todo, bound = os.path.abspath(a.reread or a.dir), [], [], collections.Counter()
+    # the server's StaleLoads for a route past the server: LabVIEW runs the code of the file before when path and size are
+    # the same and the times lie 16 s or less apart (docs/labview-state.md 6)
+    was = {f: os.path.getmtime(f) for f in glob.glob(os.path.join(a.dir, "*.vi"))}
 
     def drain(k):   # the bundled Python has no concurrent.futures
         while True:
@@ -96,6 +99,9 @@ def main():
     finally:
         for p in workers:
             if p is not None: p.stdin.close(); p.wait()
+    done = {os.path.join(a.dir, n + ".vi") for n, c, _ in res if not c}
+    for f, t in was.items():
+        if os.path.exists(f) and f in done and abs(os.path.getmtime(f) - t) < 21: os.utime(f, (t + 21, t + 21))
     res.sort()
     bad = {n: e for n, c, e in res if c}
     with open(os.path.join(a.dir, "composed.json"), "w") as f: json.dump({"refused": bad, "ok": [n for n, c, _ in res if not c and n[0] == "s"]}, f, indent=1)

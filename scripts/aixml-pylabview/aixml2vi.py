@@ -345,6 +345,10 @@ def typedef_body(holder):
 # takes from the .ctl - the body is the composer's own look.
 TYPEDEF_BOUND_REPORT = "typedefBound "
 TYPEDEF_NOT_BOUND_REPORT = "typedefNotBound "
+
+# `channelInstanceMissing uid|file`: a channel call composed from the pane its caller held, the instance
+# library not on this machine - the VI is broken until LabVIEW generates it, and never a checked one
+CHANNEL_INSTANCE_MISSING = "channelInstanceMissing "
 TYPEDEF_NESTED_LINK = "2048"
 _CTL_TYPEDEFS = {}
 _CTL_NESTED = {}         # the key of _CTL_TYPEDEFS -> {qualified name: .ctl file} of the typedefs it links
@@ -2569,6 +2573,39 @@ def refuse_waveform(name, types, uid):
                           % (name, uid, "two waveforms" if name in ONE_WAVEFORM else "a waveform"))
 
 
+def refuse_operands(name, a, b, uid, aggregate=False, error=False):
+    """Two operands LabVIEW does not take TOGETHER, refused by name: composed, the VI loaded broken.
+    MEASURED 2026-12-25 on LabVIEW 2026, the execution state of every pair of number, array of
+    numbers, waveform and array of waveforms:
+    - Add ... Divide with Error Terminals: with `error in` or `error out` wired both operands are
+      waveforms or arrays of them; with neither wired it takes what the plain primitive takes;
+    - a comparison: no array of waveforms with a single number (an array of numbers is taken);
+    - a comparison of AGGREGATES: no array with a single value, no array of waveforms with an array of
+      numbers."""
+    def look(t):
+        t = _as_array(typedef_inner(t))
+        many = t.get("Type") == "Array"
+        t = typedef_inner(elem_of(t)) if many else t
+        wave = t.get("Type") == "MeasureData" and t.get("Flavor") in WAVEFORM_Y
+        return many, wave, wave or t.get("Type") in NUM_RANK
+    (many, wave, known), (many2, wave2, known2) = look(a), look(b)
+    if not (known and known2):
+        return
+    if name.endswith(" with Error Terminals"):
+        if error and not (wave and wave2):
+            plain_name = name[:-len(" with Error Terminals")]
+            raise Unsupported("Node %r %s: LabVIEW takes a wired error here only when BOTH operands are waveforms - use %r "
+                              "and pass the error on beside it" % (name, uid, plain_name))
+    elif name in COMPARISONS:
+        if aggregate and (many != many2 or many and wave != wave2):
+            raise Unsupported("Node %r %s: with aggregate=\"true\" LabVIEW compares two values of one shape, not %s - leave "
+                              "aggregate out to compare element by element" % (
+                                  name, uid, "an array with a single value" if many != many2 else "waveforms with numbers"))
+        if not aggregate and (many and wave and not (many2 or wave2) or many2 and wave2 and not (many or wave)):
+            raise Unsupported("Node %r %s: LabVIEW does not compare an array of waveforms with a single number - compare "
+                              "each waveform in a For Loop" % (name, uid))
+
+
 def result_type(name, types, aggregate=False, terminal=None):
     """The type of a primitive's result, or None where it is not one of the above or its inputs do
     not settle it. The donor a primitive was cut from wired other types, and what the adaptation
@@ -3869,13 +3906,6 @@ class Parts:
             ddo = heap.find("ddo")
             if ddo is not None:
                 _set_obj_flags(ddo, FP_HIDDEN_BIT | FP_DISABLED_MASK, 0)
-                # nor a CAPTION it shows in place of its label: every uint8 slide indicator read "File
-                # Progress", an RFSA, System Configuration or DAQmx terminal control its example's (2026-12-25)
-                label, caption = _label_parts(ddo)
-                if label is not None and caption is not None and not int(caption.findtext("objFlags") or 0) & FP_HIDDEN_BIT:
-                    ddo.find("partsList").remove(caption)
-                    ddo.find("partsList").set("elements", str(len(ddo.find("partsList"))))
-                    _set_flag(label, FP_HIDDEN_BIT, False)
         images = {int(i.get("index")): i.text for i in root.find("images")} if root.find("images") is not None else {}
         if images:
             heap.set("_images", json.dumps(images))   # carried to instantiate(), removed there
@@ -4833,6 +4863,14 @@ class Composer:
             # the cluster's direction
             self._direction(ddo, is_ind)
         self._set_label(ddo, name)
+        lab, cap = _label_parts(ddo) if ddo.find("partsList") is not None else (None, None)
+        if cap is not None:
+            # the DONOR's caption, shown in the label's place ("File Progress" on a slide, 2026-12-25)
+            ddo.find("partsList").remove(cap)
+            if ddo.find("partsList").get("elements"):
+                ddo.find("partsList").set("elements", str(len(ddo.find("partsList"))))
+            if lab is not None:
+                _set_flag(lab, FP_HIDDEN_BIT, False)
         if tree.find("PhysUnit") is not None:
             self._set_unit_label(ddo, tree)
             nl = _num_label(ddo) if prefix == "fpdco" and format_kind(tree) else None
@@ -5018,11 +5056,14 @@ class Composer:
         """A control's or indicator's description (its tip strip and Context Help text): a
         cLStrObj on the ddo, before its typeDesc, the text quoted as pylabview writes it - read
         off vi.lib's Trim Whitespace (string).vi. The parts carry an EMPTY one ([NULL]) from
-        their donors; the text replaces that."""
+        their donors; the text replaces that. A WRITTEN empty text takes it off: the error cluster's
+        part brings NI's own (Trivial One Page Web Server.vi has none, 2026-12-25)."""
+        d = ddo.find("description")
+        if text == "" and d is not None:
+            ddo.remove(d)
         if not text:
             return
         text = unescape(text)
-        d = ddo.find("description")
         if d is None:
             d = ET.Element("description", {"class": "cLStrObj", "uid": str(self.alloc())})
             td = ddo.find("typeDesc")
@@ -5513,7 +5554,7 @@ class Composer:
         fpdco, src, h, _ = self.build_ddo(tree, is_ind, "fpdco", None, force_class=look_key or force)
         # ctl= naming a typedef: composed BOUND (TYPEDEF_BOUND_REPORT), its holder made after layout
         bound = None if custom else self._typedef_binding(el, tree, name, "control",
-                                                          plain_look=force is None and not xctl and look_key is None)
+                                                          plain_look=force in (None, "stdRing") and not xctl and look_key is None)
         if bound is not None:
             self.typedef_binds.append(("fp", fpdco, fpdco.find("ddo"), bound, el.get("ctl")))
         self._listbox_rsrc = None
@@ -7221,6 +7262,12 @@ class Composer:
         in_types = [self.net_type[wired_in[i]] for i in first]
         refuse_waveform(name, in_types, el.get("uid"))
         tname_of = {id(t): n for n, t in by_name.items() if not n.startswith("?parm")}
+        operands = [self.net_type[net] for i, net in wired_in.items() if tname_of.get(id(terms[i])) in ("x", "y")]
+        if len(operands) == 2:
+            out = {net for t, net in pairs(el.get("outputs")) if net and t == "error out"}
+            error = any(tname_of.get(id(terms[i]), "").startswith("error in") for i in wired_in) or \
+                bool(out) and any(net in out for e in self._elements for _, net in pairs(e.get("inputs")))
+            refuse_operands(name, *operands, el.get("uid"), el.get("aggregate") == "true", error)
         for j, t in enumerate(terms):
             if j not in wired_in and int(t.find("dco").findtext("objFlags") or 0) & 1 \
                     and not canon[j].startswith(b"error terminal"):
@@ -7532,7 +7579,9 @@ class Composer:
         out` (every GenClassTag node in the cached exports) - where a VI Server node says
         `reference`/`reference out`. So on such a node the one input that is not the error
         cluster IS the reference, and an output that is neither a field nor `error out` is its
-        `reference out`; both are renamed here so the rest composes as for any class."""
+        `reference out`; both are renamed here so the rest composes as for any class.
+        -> {role: the name the document gives it}, the label its type gets."""
+        given = {}
         fields_ = {unescape(f).partition("+")[2] for f in split_top(el.get("fields") or "") if f}
         for attr, err, role in (("inputs", ("error in (no error)", "error in"), "reference"),
                                 ("outputs", ("error out",), "reference out")):
@@ -7543,10 +7592,11 @@ class Composer:
                 term, _, net = item.rpartition(":")
                 name = unescape(term)
                 if name not in err and name not in fields_ and name != role:
-                    term = role
+                    term, given[role] = role, name
                 items.append("%s:%s" % (term, net))
             if items:
                 el.set(attr, ",".join(items))
+        return given
 
     @staticmethod
     def _vi_server_class(el):
@@ -7873,8 +7923,7 @@ class Composer:
         # an IVI session is a class named by its refnum too, and composed the same way
         tag = cls.startswith(("GenClassTag.", "IVI.", "Visa.", "GenClass."))
         session = cls.startswith(("Visa.", "GenClass."))
-        if tag:
-            self._tag_reference_names(el)
+        given = self._tag_reference_names(el) if tag else {}
         table = self._vi_server_table()
         crow = table["classes"].get(cls)
         if crow is None:
@@ -8030,7 +8079,7 @@ class Composer:
         for role in ("reference", "reference out"):
             # each fixed terminal its OWN labelled type, as LabVIEW writes them
             lab = copy.deepcopy(ref_tree)
-            lab.set("Label", role)
+            lab.set("Label", given.get(role, role))
             fixed[role].find("dco/typeDesc").text = "TypeID(%d)" % self.heap_tid(lab)
             fixed[role].find("dco/typeDesc").attrib.pop("_t", None)
         for role in ("error in (no error)", "error out"):
@@ -8369,6 +8418,14 @@ class Composer:
                     t.remove(tf)
         node.find("oMId").text = self._om_id_of(self.parts_type_of(names["reference"], donor_types, tel)) if tag \
             else self._om_id(cls)
+        if tag and role is not None:
+            for t in (names["reference"], names["reference out"]):
+                # labelled as the document names them, not as the part's donor was wired
+                ty = self.parts_type_of(t, donor_types, tel)
+                if ty is not None:
+                    ty = lvheap.strip_label(ty)
+                    ty.set("Label", role)
+                    t.find("dco/typeDesc").text = "TypeID(%d)" % self.heap_tid(ty)
         if target is not None:
             self._make_implicit(node, target, link)
         diag.nodes.append(node)
@@ -8685,6 +8742,13 @@ class Composer:
                 # the VI, where the wire's type here may name them (a subVI's labelled pane type -
                 # MGI's Resize Combobox.vi): the k-th `element` is then the k-th field
                 order = [k for k in ends if k not in ("cluster", "input cluster")]
+                # and the node says so itself, as in the file: with the wire's names the next export
+                # wrote `height, width` for `element, element` (2026-12-25)
+                bare = copy.deepcopy(ctype)
+                for f in fields(self._class_data(typedef_inner(bare))) if bare.get("Type") == "Cluster" else ():
+                    f.attrib.pop("Label", None)
+                    typedef_inner(f).attrib.pop("Label", None)
+                agg.find("dco/typeDesc").text = "TypeID(%d)" % self.heap_tid(bare)
                 ends.update({rep_key("element", i): ends[k] for i, k in enumerate(order)})
             for key, net in keyed(outs):
                 if key not in ends:
@@ -9374,10 +9438,8 @@ class Composer:
 
     def _delete_from_array_2d(self, el):
         """A 2D Delete From Array as NI's export writes it - dimensions="2", `index (row)` and
-        `index (col)`, one of them `disabled` - on the one 1D template there is. Deleting ROWS is what
-        that template does on a 2D array (it composed and loaded executable), so the row index becomes
-        `index` and the disabled column index goes. Deleting COLUMNS needs both index terminals
-        (_delete_columns), and composed as rows it was a different VI. -> True for columns."""
+        `index (col)`, one of them `disabled` - on the one 1D template there is, which _second_index
+        then gives the other index. -> "row" or "col", what is deleted."""
         ins = pairs(el.get("inputs"))
         names = [unescape(t) for t, _ in ins]
         on = [n for n in names if n in ("index (row)", "index (col)")]
@@ -9396,23 +9458,27 @@ class Composer:
             kept.append("%s:%s" % ("index" if n in on else t, net or ""))
         el.set("inputs", ",".join(kept))
         del el.attrib["dimensions"]
-        return on == ["index (col)"]
+        return "col" if on == ["index (col)"] else "row"
 
-    def _delete_columns(self, node, tl, by_key):
-        """The template's one index becomes two, as LabVIEW saves NI's Read Tab-Delimited File.vi: the
-        disabled ROW index first (flags 0x210000, nothing wired), the COLUMN index (0x400000) below it."""
-        col = by_key["index"]
-        row = copy.deepcopy(col)
-        lvheap.renumber(row, self.alloc)
-        row.attrib.pop("aixml", None)
-        row.find("dco/objFlags").text = str(0x210000)
-        row.find("objFlags").text = str(int(row.findtext("objFlags")) & ~0x8000)
-        col.find("dco/objFlags").text = str(0x400000)
-        tl.insert(list(tl).index(col), row)
-        dl = node.find("dcoList")
-        dl.insert(0, ET.Element("SL__arrayElement", {"uid": row.find("dco").get("uid")}))
+    def _second_index(self, node, tl, by_key, what):
+        """The template's one index becomes two, the ROW above the COLUMN and the one not deleted by
+        disabled (0x10000, nothing wired): rows as LabVIEW saves NI's Customizing Shortcut Menus.vi (0x200000,
+        0x410000), columns as its Read Tab-Delimited File.vi (0x210000, 0x400000). Rows kept the template's
+        one index until 2026-12-25, which an export then read as a 1D node's."""
+        used = by_key["index"]
+        off = copy.deepcopy(used)
+        lvheap.renumber(off, self.alloc)
+        off.attrib.pop("aixml", None)
+        off.find("objFlags").text = str(int(off.findtext("objFlags")) & ~0x8000)
+        row, col = (used, off) if what == "row" else (off, used)
+        row.find("dco/objFlags").text = str(0x200000 | (0x10000 if row is off else 0))
+        col.find("dco/objFlags").text = str(0x400000 | (0x10000 if col is off else 0))
+        dl, at = node.find("dcoList"), list(tl).index(used)
+        k = next((i for i, d in enumerate(dl) if d.get("uid") == used.find("dco").get("uid")), 0)
+        tl.insert(at if row is off else at + 1, off)
+        dl.insert(k if row is off else k + 1, ET.Element("SL__arrayElement", {"uid": off.find("dco").get("uid")}))
         dl.set("elements", str(len(dl)))
-        top, left, bottom, right = lvheap.parse_bounds(col.find("dco/termBounds").text)
+        top, left, bottom, right = lvheap.parse_bounds(used.find("dco/termBounds").text)
         pitch = bottom - top
         col.find("dco/termBounds").text = lvheap.fmt_bounds((bottom, left, bottom + pitch, right))
         out = by_key["deleted portion"].find("dco/termBounds")
@@ -9420,7 +9486,7 @@ class Composer:
         out.text = lvheap.fmt_bounds((b[0], b[1], b[2] + pitch, b[3]))
         b = lvheap.parse_bounds(node.find("bounds").text)
         node.find("bounds").text = lvheap.fmt_bounds((b[0], b[1], b[2] + pitch, b[3]))
-        by_key["~row"] = row        # a key no document can name: typed like the template's index
+        by_key["~off"] = off        # a key no document can name: typed like the template's index
 
     def _grow_scan_args(self, node, tl, by_key, count):
         """Scan From String's arguments 2..count, each a copy of the template's first: the input
@@ -9455,7 +9521,7 @@ class Composer:
         The template must have the element's terminals; a growable node (Merge Errors,
         Concatenate Strings, Compound Arithmetic) gets more inputs by cloning one."""
         name = unescape(el.get("_name"))
-        columns = name == "Delete From Array" and el.get("dimensions") and self._delete_from_array_2d(el)
+        deletes = self._delete_from_array_2d(el) if name == "Delete From Array" and el.get("dimensions") else None
         dims_node = name in ("Array Subset", "Replace Array Subset")
         self.check_attrs(el, ("operation", "inversions") if name == "Compound Arithmetic" else
                          ("dimensions",) if dims_node else ())
@@ -9529,8 +9595,8 @@ class Composer:
             self._clone_replace_chunks(node, tl, by_key, chunks)
         if args > 1:
             self._grow_scan_args(node, tl, by_key, args)
-        if columns:
-            self._delete_columns(node, tl, by_key)
+        if deletes:
+            self._second_index(node, tl, by_key, deletes)
         # the template's repeated inputs, per kind, before any is cloned or removed: their
         # stacking is re-laid below (_restack_growable)
         grown = {}
@@ -10112,6 +10178,7 @@ class Composer:
         if self.resolver is None:
             self.resolver = resolve.Resolver()
         res = self.resolver.resolve(target, self.search_dirs, getattr(self, "caller_file", None))
+        channel_pane = None
         link = getattr(self, "call_links", {}).get(el.get("uid"))
         express = getattr(self, "express_given", {}).get(el.get("uid"))
         if express:
@@ -10163,7 +10230,10 @@ class Composer:
             # this machine it is called, as the original does (2026-11-07)
             cands = [getattr(self, "caller_file", None)] + [os.path.join(d, "caller.vi") for d in self.search_dirs]
             lp = self.resolver.linked_file(link[0], link[1], cands)
-            if lp and os.path.isfile(lp) and len(link[1]) >= 4:
+            stored = getattr(self, "channel_panes", {}).get(el.get("uid"))
+            missing = not (lp and os.path.isfile(lp)) and stored and len(link[1]) >= 4 \
+                and os.environ.get("AIXML2VI_TRY_CHANNEL_PANE") == "1"
+            if (missing or lp and os.path.isfile(lp)) and len(link[1]) >= 4:
                 # A channel ENDPOINT ON THE PANEL is the instance's `)Channel.ctl` typedef around a
                 # queue refnum; NI's export and the reader write it as the bare ref{Queue}{T}, and
                 # composed so it does not wire to the instance's terminal (`two terminals of
@@ -10175,9 +10245,18 @@ class Composer:
                     raise Unsupported("Call %s: a channel endpoint on the panel (%r) is the instance's "
                                       ")Channel.ctl typedef, which AIXML writes as a bare queue refnum - "
                                       "not composable yet" % (el.get("uid"), unescape(panel_refs[0].get("_name") or "")))
-                inst_dir = os.path.dirname(os.path.dirname(lp))
-                qual = "%s.lvlib:%s" % (link[1][2], link[1][-1])
-                res = self.resolver.resolve(qual, [inst_dir] + list(self.search_dirs), getattr(self, "caller_file", None))
+                if missing:
+                    # NOT ON BY DEFAULT: the call from the pane the ORIGINAL held. Compared in the file only,
+                    # never loaded in LabVIEW, and the report names the missing file (2026-12-25)
+                    channel_pane = ET.fromstring(stored)
+                    lib = link[1][2] + ".lvlib"
+                    res = {"path": "/".join(link[1]), "qual": [lib, link[1][-1]], "path_ref": (link[0], list(link[1])),
+                           "lib_ref": (link[0], list(link[1][:2]) + [lib]), "kind": "missing channel instance"}
+                    self.report.append("%s%s|%s" % (CHANNEL_INSTANCE_MISSING, el.get("uid"), "\\".join(link[1])))
+                else:
+                    inst_dir = os.path.dirname(os.path.dirname(lp))
+                    qual = "%s.lvlib:%s" % (link[1][2], link[1][-1])
+                    res = self.resolver.resolve(qual, [inst_dir] + list(self.search_dirs), getattr(self, "caller_file", None))
         if "error" in res:
             raise Unsupported("Call %s: %s" % (el.get("uid"), res["error"]))
         path = res["path"]
@@ -10187,60 +10266,69 @@ class Composer:
                               "written for LabVIEW 20%02d" % (el.get("uid"), os.path.basename(path),
                                                               NEWER_THAN_TARGET["malleable VI"], self.target_major))
         diag = self.diag_of(el)
-        callee = lvheap.Bundle(_extract_callee(path))
-        if not express:
-            self._refuse_polymorphic(el, target, callee)
-            res = self._library_qualified(res, callee)
-            res = self._class_in_library(res)
-        conp = int(callee.main.find("CONP/Section/TypeDesc").get("TypeID"))
-        # dynamic dispatch is a PANE property: a terminal whose Flags carry 0x8000
-        # (Infra/PaneDispatch.cs, measured against NI's IsStaticMethod) - the LVSR flag stays
-        # unset on a wizard-made accessor that dispatches dynamically
-        dynamic = (callee.main.find("LVSR/Section/Execution").get("DynamicDispatch") == "1"
-                   or any(int(s.get("ref.Flags") or "0", 16) & 0x8000
-                          for s in callee.tree(callee.flat_of_consolidated(conp)) if s.tag == "TypeDesc"))
-        if dynamic:
-            # A DYNAMIC-DISPATCH call (2026-10-11): the same call node as a static one, class
-            # dynIUse, with one dynLink child; its link is a DyOM naming that child, beside VIPI
-            # records for the class and the method - read off LabVIEW's own saves of test VIs
-            # calling a class's accessors and methods (write_links). A class inside a LIBRARY
-            # qualifies its names one level deeper - [Heater.lvlib, Heater.lvclass, member],
-            # read off LabVIEW's saves of Caraya tests on Heater.lvlib:Heater.lvclass
-            # (2026-10-17); this refused it until then.
-            if res.get("kind") != "class member" or len(res.get("qual") or []) < 2:
-                raise Unsupported("Call %s: %r is a dynamic-dispatch method this composer cannot "
-                                  "link (not found as a member of a .lvclass)" % (el.get("uid"), target))
-        # a STATIC class member (Caraya's Define Test.vi) stays an ordinary call with an IUVI that
-        # names the class in VILSPathRef - composed and run that way since Phase 3
-        pane = callee.tree(callee.flat_of_consolidated(conp))
-        slots = [c for c in pane if c.tag == "TypeDesc"]
-        con_id = int(callee.fp.findtext("root/conPane/conId"))
-        geo = self.pane_geometry.get(con_id, {})
-        name_at = {}
-        required_at = set()
-        for fpdco in callee.fp.iter("SL__arrayElement"):
-            if fpdco.get("class") == "fPDCO":
-                con = fpdco.findtext("conNum")
-                con = 0 if con is None else int(con)
-                if con >= 0:
-                    name_at[con] = vi_label(fpdco.find("ddo"))
-                    if int(fpdco.findtext("objFlags") or 0) & 0x80:
-                        required_at.add(con)
-        # the pane's own `cons` list decides the slot when a control carries no conNum (absent
-        # reads as 0): lvStorage.llb's _L_localizedStrings.vi put its input on slot 0 beside the
-        # output that way, and the call found no input at all. Sparse, as vi2aixml.callee_slots
-        # reads it - an entry carries index= only where it jumps
-        dcos = {e.get("uid"): e for e in callee.fp.iter("SL__arrayElement") if e.get("class") == "fPDCO"}
-        cons = next(callee.fp.iter("cons"), None)
-        cursor = 0
-        for c in (cons if cons is not None else []):
-            if c.get("index") is not None:
-                cursor = int(c.get("index"))
-            cd = c.find("ConnectionDCO")
-            f = dcos.get(cd.get("uid")) if cd is not None else None
-            if f is not None and f.find("ddo") is not None:
-                name_at[cursor] = vi_label(f.find("ddo"))
-            cursor += 1
+        if channel_pane is not None:
+            # the pane says it all: a slot's label is its name, 0x1000 a required one, the pattern the pane's code
+            dynamic, pane = False, channel_pane
+            slots = [c for c in pane if c.tag == "TypeDesc"]
+            con_id = 4800 + (int(pane.get("Pattern") or "0", 16) >> 3)
+            geo = self.pane_geometry.get(con_id, {})
+            name_at = {i: typedef_inner(c).get("Label") or c.get("Label") for i, c in enumerate(slots) if c.get("Type") != "Void"}
+            required_at = {i for i, c in enumerate(slots) if int(c.get("ref.Flags") or "0", 16) & 0x1000}
+        else:
+            callee = lvheap.Bundle(_extract_callee(path))
+            if not express:
+                self._refuse_polymorphic(el, target, callee)
+                res = self._library_qualified(res, callee)
+                res = self._class_in_library(res)
+            conp = int(callee.main.find("CONP/Section/TypeDesc").get("TypeID"))
+            # dynamic dispatch is a PANE property: a terminal whose Flags carry 0x8000
+            # (Infra/PaneDispatch.cs, measured against NI's IsStaticMethod) - the LVSR flag stays
+            # unset on a wizard-made accessor that dispatches dynamically
+            dynamic = (callee.main.find("LVSR/Section/Execution").get("DynamicDispatch") == "1"
+                       or any(int(s.get("ref.Flags") or "0", 16) & 0x8000
+                              for s in callee.tree(callee.flat_of_consolidated(conp)) if s.tag == "TypeDesc"))
+            if dynamic:
+                # A DYNAMIC-DISPATCH call (2026-10-11): the same call node as a static one, class
+                # dynIUse, with one dynLink child; its link is a DyOM naming that child, beside VIPI
+                # records for the class and the method - read off LabVIEW's own saves of test VIs
+                # calling a class's accessors and methods (write_links). A class inside a LIBRARY
+                # qualifies its names one level deeper - [Heater.lvlib, Heater.lvclass, member],
+                # read off LabVIEW's saves of Caraya tests on Heater.lvlib:Heater.lvclass
+                # (2026-10-17); this refused it until then.
+                if res.get("kind") != "class member" or len(res.get("qual") or []) < 2:
+                    raise Unsupported("Call %s: %r is a dynamic-dispatch method this composer cannot "
+                                      "link (not found as a member of a .lvclass)" % (el.get("uid"), target))
+            # a STATIC class member (Caraya's Define Test.vi) stays an ordinary call with an IUVI that
+            # names the class in VILSPathRef - composed and run that way since Phase 3
+            pane = callee.tree(callee.flat_of_consolidated(conp))
+            slots = [c for c in pane if c.tag == "TypeDesc"]
+            con_id = int(callee.fp.findtext("root/conPane/conId"))
+            geo = self.pane_geometry.get(con_id, {})
+            name_at = {}
+            required_at = set()
+            for fpdco in callee.fp.iter("SL__arrayElement"):
+                if fpdco.get("class") == "fPDCO":
+                    con = fpdco.findtext("conNum")
+                    con = 0 if con is None else int(con)
+                    if con >= 0:
+                        name_at[con] = vi_label(fpdco.find("ddo"))
+                        if int(fpdco.findtext("objFlags") or 0) & 0x80:
+                            required_at.add(con)
+            # the pane's own `cons` list decides the slot when a control carries no conNum (absent
+            # reads as 0): lvStorage.llb's _L_localizedStrings.vi put its input on slot 0 beside the
+            # output that way, and the call found no input at all. Sparse, as vi2aixml.callee_slots
+            # reads it - an entry carries index= only where it jumps
+            dcos = {e.get("uid"): e for e in callee.fp.iter("SL__arrayElement") if e.get("class") == "fPDCO"}
+            cons = next(callee.fp.iter("cons"), None)
+            cursor = 0
+            for c in (cons if cons is not None else []):
+                if c.get("index") is not None:
+                    cursor = int(c.get("index"))
+                cd = c.find("ConnectionDCO")
+                f = dcos.get(cd.get("uid")) if cd is not None else None
+                if f is not None and f.find("ddo") is not None:
+                    name_at[cursor] = vi_label(f.find("ddo"))
+                cursor += 1
         got = self.instantiate("iuse/node", own_uid=el.get("uid"))
         if got is None:
             raise Unsupported("no call-node part harvested")
@@ -10382,7 +10470,7 @@ class Composer:
         else:
             link = self.links.setdefault(path, dict(res, pane=pane, offsets=[]))
             link["offsets"].append(int(node.get("uid")))
-            poly = None if express else self._polymorphic(el, target, res)
+            poly = None if express or channel_pane is not None else self._polymorphic(el, target, res)
             if poly is not None:
                 res, kind, names, index = poly
                 node.set("class", "polyIUse")
@@ -17254,7 +17342,42 @@ class Composer:
                 kind = typedef_inner(kind)
             code = TYPE_CODE.get(kind.get("Type")) if kind is not None else None
             ET.SubElement(sig, "lastSignalKind").text = str(0x100 | code) if code else "266"
+            if net in self.wire_labels:
+                self.labelled_wires.append((sig, self.wire_labels.pop(net)))
+        for net, text in self.wire_labels.items():
+            self.report.append("wire label %r not written: no wire carries net %r" % (text, net))
         return nets
+
+    def write_wire_labels(self):
+        """The reader's `wirelabel` trailers, each on its wire - after the layout, which decides where a
+        label finds room. An edit lost them in silence until 2026-12-25."""
+        if not self.labelled_wires:
+            return
+        import wire_labels
+        dias = {id(d): make for d, make in wire_labels.diagrams(self.bd, self.parts.d)}
+        geo = hot = None
+        above = {id(s): d for d in self.bd.iter() if id(d) in dias for s in d.find("signalList")}
+        made = {}
+        for sig, text in self.labelled_wires:
+            d = id(above[id(sig)])
+            if d not in made:
+                made[d] = dias[d]()
+            wide = wire_labels.width(text)
+            spot = made[d].seat(sig.get("uid"), wide)
+            if spot is None:
+                # a branched wire whose table cannot be placed: it leaves its source to the right
+                geo = geo or wire_route.Geometry(self.bd)
+                hot = hot or wire_route.Hotpoints(self.parts.d)
+                rect = geo.rect(sig.find("termList")[0].get("uid"))
+                if rect is not None:
+                    y, x = hot.of(*rect)
+                    made[d].lines[sig.get("uid")] = [((y, x), (y, x + wide + 3 * wire_labels.MARGIN))]
+                    spot = made[d].seat(sig.get("uid"), wide)
+            if spot is None:
+                self.report.append("wire label %r not written: its wire has no line" % text)
+                continue
+            made[d].labels[sig.get("uid")] = spot[0]
+            wire_labels.put(sig, text, spot[0], self.alloc())
 
     def layout(self, nets):
         """Left to right by dependency depth, inner diagrams first so a loop can be sized
@@ -17837,17 +17960,41 @@ class Composer:
         """`comment=` on an element: a comment ANCHORED to it, as LabVIEW writes one - the free label
         points at an `attachment` in the diagram's zPlaneList, and that names the object in
         `attachedObject`. Skipped until 2026-12-24, so every edit of an existing VI lost these texts
-        (NI's Optimizing with Buffers.vi: five). An element with no object of its own in the diagram
-        (a tunnel, a shift register) keeps the text as a free label."""
+        (NI's Optimizing with Buffers.vi: five). A tunnel's and a shift register's object is the DCO on the
+        structure's border, and its label sits in the diagram AROUND the structure; a node a structure
+        brings along (an In Place Element Structure's) is found by its uid. Both kept a free label until
+        2026-12-25, and so does what is still not found."""
         obj_of = {}
         for diag in self.diagrams.values():
             for obj, el in diag.placed:
                 obj_of.setdefault(id(el), (obj, diag))
         self.arrows = []
+        nodes, terms, dcos, box_of = {}, {}, {}, {}
+        for e in self.bd.iter():
+            for n in (e if e.tag == "nodeList" else ()):
+                nodes[n.get("uid")] = n
+            for t in (e.iterfind("termList/SL__arrayElement[@class='term']")):
+                terms[t.get("uid")] = t
+                d = t.find("dco")
+                if d is not None and d.get("class"):
+                    dcos[d.get("uid")] = d
+                    box_of[d.get("uid")] = e
         for el in list(self.doc.iter()):
             if not isinstance(el.tag, str) or el.tag in ("VI", "FreeLabel") or not el.get("comment"):
                 continue
             obj, diag = obj_of.get(id(el), (None, None))
+            if obj is None and el.tag in ("Tunnel", "Left", "Right"):
+                for way in ("in", "out"):
+                    end = self.ends.get((el.get("uid"), way))
+                    dco = terms[end[0]].find("dco") if end is not None and end[0] in terms else None
+                    dco = dcos.get(dco.get("uid")) if dco is not None else None
+                    around = next((d for d in self.diagrams.values() if dco is not None
+                                   and any(z.get("uid") == box_of[dco.get("uid")].get("uid") for z in d.z)), None)
+                    if around is not None and dco.findtext("termBounds"):
+                        obj, diag = dco, around
+                        break
+            elif obj is None:
+                obj = nodes.get(el.get("uid"))
             home = el
             while diag is None:     # the diagram the element sits in, else the nearest around it
                 diag = self.diagrams.get(home.get("uid_parent") or "root")
@@ -17869,16 +18016,21 @@ class Composer:
             ET.SubElement(att, "attachedObject", {"uid": obj.get("uid")})
             ET.SubElement(lab, "attachment", {"uid": att.get("uid")})
             diag.z.insert(0, att)
-            self.arrows.append((lab, att, pic, obj))
+            self.arrows.append((lab, att, pic, obj, box_of.get(obj.get("uid"))))
 
     def draw_comment_arrows(self):
         """The arrow of each anchored comment, once both ends have their place: a PICC line in DIAGRAM
         coordinates from the label's edge to the object's, the attachment's bounds around it relative
         to the label (measured on NI's Optimizing with Buffers.vi)."""
-        for lab, att, pic, obj in getattr(self, "arrows", []):
+        for lab, att, pic, obj, around in getattr(self, "arrows", []):
             t, l, b, r = lvheap.parse_bounds(lab.find("bounds").text)
             box = obj.find("bounds") if obj.find("bounds") is not None else obj.find("dco/termBounds")
-            ot, ol, ob, o_r = lvheap.parse_bounds(box.text) if box is not None else (t, l, b, r)
+            if box is None and around is not None:      # on a structure's border, relative to it
+                st, sl = lvheap.parse_bounds(around.findtext("bounds"))[:2]
+                ot, ol, ob, o_r = (v + (sl if i % 2 else st) for i, v in
+                                   enumerate(lvheap.parse_bounds(obj.findtext("termBounds"))))
+            else:
+                ot, ol, ob, o_r = lvheap.parse_bounds(box.text) if box is not None else (t, l, b, r)
 
             def nearest(a0, a1, b0, b1):
                 """Coordinates on [a0, a1] and [b0, b1] facing each other: the gap, or one shared value."""
@@ -18135,6 +18287,16 @@ class Composer:
         self.script_types = {}
         self.dyn_given = {}
         self.call_links = {}
+        self.channel_panes = {}
+        # the class and library FILES the original linked, where a search by name would not find them. For
+        # this document only, so each one starts empty (a worker composes many)
+        resolve.Resolver.linked_owners = {}
+        cands = [getattr(self, "caller_file", None)] + [os.path.join(d, "caller.vi") for d in self.search_dirs]
+        for mc in re.finditer(r'<[?]lvmcp\s+ownerlink\s+name="([^"]*)"\s+path="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
+            self.resolver = self.resolver or resolve.Resolver()
+            f = self.resolver.linked_file("1", html.unescape(mc.group(2)).split("|"), cands)
+            if f:
+                resolve.Resolver.linked_owners[html.unescape(mc.group(1)).lower()] = f
         self.express_given = {m.group(1): (m.group(2), html.unescape(m.group(3))) for m in re.finditer(
             r'<[?]lvmcp\s+express\s+uid="([^"]*)"\s+id="([0-9a-f]{16})"\s+from="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else "")}
         self.xcontrol_given, self.fpclass_given = {}, {}
@@ -18169,8 +18331,13 @@ class Composer:
             self.sr_classes[mc.group(1)] = html.unescape(mc.group(3) or "").split("|")
         for mc in re.finditer(r'<[?]lvmcp\s+calllink\s+uid="([^"]*)"\s+tp="([^"]*)"\s+path="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
             self.call_links[mc.group(1)] = (mc.group(2), html.unescape(mc.group(3)).split("|"))
+        for mc in re.finditer(r'<[?]lvmcp\s+channelpane\s+uid="([^"]*)"\s+type="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
+            self.channel_panes[mc.group(1)] = html.unescape(mc.group(2))
         for mc in re.finditer(r'<[?]lvmcp\s+dynreg\s+uid="([^"]*)"\s+net="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
             self.dyn_given[mc.group(1)] = html.unescape(mc.group(2))
+        self.labelled_wires = []
+        self.wire_labels = {html.unescape(mc.group(1)): html.unescape(mc.group(2)) for mc in re.finditer(
+            r'<[?]lvmcp\s+wirelabel\s+net="([^"]*)"\s+text="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else "")}
         self.dyn_out_given = {}
         for mc in re.finditer(r'<[?]lvmcp\s+dynout\s+uid="([^"]*)"\s+net="([^"]*)"\s*[?]>', tail[1] if len(tail) == 2 else ""):
             self.dyn_out_given[mc.group(1)] = html.unescape(mc.group(2))
@@ -19123,6 +19290,7 @@ class Composer:
                                "scrollBars %(scrollBars)s" % win)
         if getattr(self, "polymorph", None):
             self._order_instances()
+        self.write_wire_labels()
         fit_heap_text(self.fp)
         fit_heap_text(self.bd)
         escape_heap_control_chars(self.fp)
