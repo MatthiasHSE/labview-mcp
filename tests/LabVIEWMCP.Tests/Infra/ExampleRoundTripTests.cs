@@ -94,4 +94,16 @@ public sealed class ExampleRoundTripTests
         Assert.Equal(Count(t.Before, "<FreeLabel"), Count(t.After, "<FreeLabel"));
         Assert.Equal(Count(t.Before, " comment="), Count(t.After, " comment="));
     }
+
+    [Theory]
+    [InlineData(@"Mathematics\Linear Algebra\Norm of a Matrix and Fixpoint.vi", 2)]     // and a constant
+    [InlineData(@"control\PID\Manual-Automatic Control.vi", 4)]
+    public async Task A_ring_control_stays_bound_to_its_typedef(string example, int links)
+    {
+        // left to LabVIEW's Replace, so composing alone lost the link
+        if (await RoundTripAsync(example) is not { } t) return;
+        Assert.Equal(links, Count(t.Before, " ctl="));
+        Assert.Equal(links, Count(t.After, " ctl="));
+        Assert.DoesNotContain("File Progress", t.After);    // the caption of the slide part's donor
+    }
 }

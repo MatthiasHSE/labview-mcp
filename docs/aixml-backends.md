@@ -5680,3 +5680,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   `double{Cdeg}` took the display format `%.2f` of the part it was cut from (5 examples); it gets the default now.
 - **A comment attached to a shift register, a tunnel or a node of an In Place Element Structure stays attached** (2026-12-25, 5 of
   NI's examples): it came back as a free label. The object named is the DCO on the structure's border, as in NI's files.
+- **A ring control bound to a typedef is composed bound** (2026-12-25, 14 controls in 6 of NI's examples):
+  its holder and body are NI's own shape. A slide of `uint8` no longer shows the caption "File Progress" of the part it was cut from.
