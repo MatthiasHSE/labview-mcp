@@ -5368,6 +5368,14 @@ compose again.
 - **A class constant's shown label.** `labelVisible="true"` was ignored for a class constant: its part comes with
   a hidden label. It is shown now, and the constant grows to hold it, as LabVIEW draws one.
 
+## A wire of two classes (fixed 2026-12-25)
+
+A Case Structure's output tunnel, Build Array and Select fed by objects of different classes give
+their nearest common ANCESTOR, `LabVIEW Object` when they share no other. Measured in LabVIEW 2026
+on siblings B and C of A: a method of B behind each of the three is `Wire: Class conflict`, one of A
+runs, and LabVIEW's own save types all three A. The composer gave the wire the class of the first
+object it saw, so a node typed by that wire was built on the wrong class.
+
 ## A bracket in an enum item or a field name (fixed 2026-12-25)
 
 A `]` in a name is written `\5D` and a `[` raw, NI's spelling, and the composer counted brackets as structure:
