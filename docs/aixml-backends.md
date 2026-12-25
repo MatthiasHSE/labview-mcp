@@ -5522,3 +5522,7 @@ compose again.
 **A constant whose part has no label part keeps its name** (2026-12-25): a set, or an array of refnums, was cut from an
 unlabelled constant, and its `_name` was dropped in silence (NI's Set Collection - Word Counting.vi). It now gets the
 labelled set constant's label part, hidden unless `labelVisible="true"`.
+
+**Eight more small refusals and one silent loss** (2026-12-25), from NI's shipping examples:
+- **Arithmetic on clusters** is typed field by field - with a scalar, another cluster, or an array of clusters - where a
+  node with a cluster operand was refused for its result type. Measured in LabVIEW 2026.
