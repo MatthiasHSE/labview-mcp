@@ -5661,3 +5661,29 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **The unit a number is shown in is carried as `unit=`** (2026-12-25, `docs/aixml-reference.md` "Unit"): after an edit `ft` read `m`
   and `degC` read `K`, and a constant's unit was hidden, in 13 of NI's 16 examples with units, without a word. A new indicator of
   `double{Cdeg}` took the display format `%.2f` of the part it was cut from (5 examples); it gets the default now.
+- **A comment attached to a shift register, a tunnel or a node of an In Place Element Structure stays attached** (2026-12-25, 5 of
+  NI's examples): it came back as a free label. The object named is the DCO on the structure's border, as in NI's files.
+- **A ring control bound to a typedef is composed bound** (2026-12-25, 14 controls in 6 of NI's examples):
+  its holder and body are NI's own shape. A slide of `uint8` no longer shows the caption "File Progress" of the part it was cut from.
+- **A class or library the VI links by a relative path is found again** (2026-12-25): AIXML names a class only, and the composer looks
+  near the VI and in the installation. 6 of NI's examples (Coffee Shop, Actors and Interfaces) were refused though the class was in the
+  same project. The reader writes `<?lvmcp ownerlink name= path=?>` after `</VI>` where the search by name would not come to that file
+  first - also where another of the same name lies nearer. A document written by hand still needs `projectPath` or `class=`.
+- **Delete From Array on ROWS of a 2D array has both index terminals** (2026-12-25), as NI's Customizing Shortcut Menus.vi: row
+  0x200000, disabled column 0x410000. It kept the 1D template's one index, which loaded but was read back as a 1D node.
+  An Index Array whose input is typed `SubArray` (fed by a node that hands one on) is read with its dimensions.
+- **Terminal names that come from a type's label are written with it** (2026-12-25): an Unbundle whose fields the document calls
+  `element` types its input without field names, and the reference terminals of an XML parser node carry the document's name
+  (`DOM document out`) where they said `reference` or the name in the part. 5 of NI's examples; only names differed.
+- **A control's FIXED-POINT default is read** (2026-12-25): it was decoded inside a cluster only, so NI's Fixed-Point Cast.vi came
+  back with 0 for its five values and no export said so. A default of a type the reader cannot decode (digital data, digital
+  waveform) is now named in a note, as a constant's was.
+- **An error cluster with no description says `description=""`** (2026-12-25), and the composer then takes off the text its palette
+  part brings (NI's Trivial One Page Web Server.vi). Without the attribute the palette's text stays, as before.
+- **A channel call can be composed without its instance library - as a MEASUREMENT only** (2026-12-25). LabVIEW generates that
+  library per wire type under `<extravilib>\ChannelInstances`, and none of the 25 that NI's examples use is on this machine. The
+  caller holds the called pane itself (`connectorTM`), so the export carries it (`<?lvmcp channelpane uid= type=?>`). With
+  `AIXML2VI_TRY_CHANNEL_PANE=1` the composer builds the call from it and names every missing file (`channelInstanceMissing
+  uid|file`). Compared in the files, 30 of the 75 examples came back unchanged, 2 differed and 43 were still refused
+  (most often a channel endpoint on the panel, or a tunnel fed by one). NOT measured: loading such a VI in LabVIEW, which may
+  generate instances in the user's documents. So it is off by default and the composer refuses the call as before.

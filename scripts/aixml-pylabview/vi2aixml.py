@@ -637,6 +637,10 @@ def _decode_value(tree, hexstr):
         return fmt_float(struct.unpack(">f", b)[0]) if b else "0"
     if t in INT_FMT:
         return str(struct.unpack(INT_FMT[t], b)[0]) if b else "0"
+    if t == "FixedPoint":
+        # decoded inside a cluster only until 2026-12-25: alone, a control's default was lost in silence
+        # and composed as 0 (the five of NI's Fixed-Point Cast.vi)
+        return aixml2vi.fixed_text(tree, b, 0)[0] if b else "0"
     if t == "Boolean":
         return "true" if b and b[0] else "false"
     if t in ("String", "Tag"):
@@ -1739,6 +1743,38 @@ class Reader:
                           "(see the typedef notes) - written as the new type's empty value" % what)
         return empty_value(tree)
 
+    def owner_links(self):
+        """{file name: path components} of each class or library FILE this VI links relatively and a search
+        by name would not find first: AIXML names a class only, and the composer looks near the VI and in
+        the installation (2026-12-25, 6 of NI's examples refused though their classes were there)."""
+        import resolve
+        global _RESOLVER
+        found = {}
+        for sec in ("LIvi", "LIfp", "LIbd"):
+            s = self.b.main.find(sec + "/Section")
+            if s is None:
+                continue
+            if s.get("Format") == "bin" and s.get("File"):
+                data = open(os.path.join(self.b.dir, s.get("File")), "rb").read()
+                paths = [path for _, _, _, _, path in binary_link_records(data)]
+            else:
+                paths = [(int(p.get("TpVal") or 0), [x.text or "" for x in p.findall("String")])
+                         for p in s.iter("LinkSavePathRef")]
+            for path in paths:
+                if path and path[0] == 1 and path[1] and path[1][-1].lower().endswith(resolve.OWNER_EXT):
+                    found.setdefault(path[1][-1], path[1])
+        if not found or not self.vi_path:
+            return {}
+        _RESOLVER = _RESOLVER or resolve.Resolver()
+        resolve.Resolver.linked_owners = {}      # a worker's last composed document is not this VI's
+        r, vi, out = _RESOLVER, os.path.abspath(self.vi_path), {}
+        for name, comps in sorted(found.items()):
+            f = r.linked_file("1", comps, [vi])
+            first = next(iter(r._owner_files(name, [os.path.dirname(vi)])), None)
+            if f and (first is None or os.path.normcase(os.path.abspath(first)) != os.path.normcase(f)):
+                out[name] = comps
+        return out
+
     def _call_targets(self):
         """node uid -> {link record tag: qualified name} from the diagram's link records: IUVI
         names the VI a call node runs, PUPV the polymorphic VI it was dropped as. A record whose
@@ -2074,6 +2110,9 @@ class Reader:
             text = heap_text(raw).rstrip(" \t\r\n")
             if text:
                 el.set("description", escape_description(text))
+            elif (t or "").replace(" ", "") == aixml2vi.Composer.ERROR_CLUSTER_TYPE:
+                # said, or the composer's error cluster brings NI's palette text (2026-12-25)
+                el.set("description", "")
             # style, as NI's exports write it: latched (a boolean's mechanical action, ddo
             # objFlags 0x20000 - NI's Stop buttons carry 0x60000), Ring (a stdRing on a plain
             # number, items from its multiLabel buf) and Table (a tableControl)
@@ -2496,7 +2535,11 @@ class Reader:
             else:
                 out.extend(raw[i].encode("mac_roman"))
                 i += 1
-        return self.stored_value(tree, snap, out.hex(), what) or ""
+        v = self.stored_value(tree, snap, out.hex(), what)
+        if v is None and any(out):
+            # said, as a constant's is: the copy starts with the type's empty value (2026-12-25)
+            self.notes.append("%s: default value of type %s not decoded" % (what, lvheap.type_key(tree)))
+        return v or ""
 
     @staticmethod
     def _combo_box(el, ddo):
@@ -3285,6 +3328,12 @@ class Reader:
                 el.set("adapt", "true")
             el.set("instance", recs["IUVI"])
         cpath = self.call_paths.get(node.get("uid")) or (self.call_paths.get(link.get("uid")) if link is not None else None)
+        if cpath and "ChannelInstances" in cpath[1]:
+            m = lvheap.TYPEID_RE.fullmatch((node.findtext("connectorTM") or "").strip())
+            tree = self.b.heap_type_tree(int(m.group(1))) if m else None
+            if tree is not None and tree.get("Type") == "Function":
+                self.channel_panes = getattr(self, "channel_panes", {})
+                self.channel_panes[node.get("uid")] = re.sub(r">\s+<", "><", ET.tostring(tree, encoding="unicode")).strip()
         if link is not None and target.lower().endswith(".vi") and ":" in target:
             # a DYNAMIC DISPATCH call names the WIRED object's class; the method may be its parent's
             cls_file = link_file(cpath, self.vi_path) if cpath else None
@@ -4710,7 +4759,9 @@ class Reader:
         at = self.tid_tree(src)
         # a TYPEDEF'd array counts its own dimensions (interpolate_color.vi's 2D colour table)
         at = aixml2vi.typedef_inner(at) if at is not None else None
-        n = len(at.findall("Dimension")) if at is not None and at.get("Type") == "Array" else 1
+        # an array fed by a node that hands on a SUB-ARRAY is typed so: read as 1D, its two indices were
+        # `index` and `disabled index` (TDMS Advanced Ring Buffer.vi, 2026-12-25)
+        n = len(at.findall("Dimension")) if at is not None and at.get("Type") in ("Array", "SubArray") else 1
         if n > 1:
             el.set("dimensions", str(n))
         self.term_owner[src.get("uid")] = (el, "array", True)
@@ -5551,6 +5602,8 @@ def main(argv):
     try:
         reader = Reader(main_xml, vi_path=None if src.lower().endswith(".xml") else os.path.abspath(src))
         root = reader.read()
+        # read here: a link block pylabview leaves binary is a FILE of the folder removed below
+        owner_links = reader.owner_links()
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -5653,6 +5706,12 @@ def main(argv):
         if lp and lp[1]:
             text += '\n<?lvmcp calllink uid="%s" tp="%d" path="%s"?>' % (
                 el.get("uid"), lp[0], html.escape("|".join(lp[1]), quote=True))
+    for uid, tree in getattr(reader, "channel_panes", {}).items():
+        # a CHANNEL call's pane as this VI holds it: the instance library is generated per wire type and
+        # is often not on another machine (none of the 25 NI's examples use is here, 2026-12-25)
+        text += '\n<?lvmcp channelpane uid="%s" type="%s"?>' % (uid, html.escape(tree, quote=True))
+    for name, comps in owner_links.items():
+        text += '\n<?lvmcp ownerlink name="%s" path="%s"?>' % (html.escape(name, quote=True), html.escape("|".join(comps), quote=True))
     for uid, digest in getattr(reader, "express_calls", {}).items():
         # an EXPRESS VI's CONFIGURATION is a VI of its own inside the caller (VINS), far too big for a
         # document: named by the file that holds it and by its content. Without this the copy called

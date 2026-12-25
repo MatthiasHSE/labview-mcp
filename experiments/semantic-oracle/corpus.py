@@ -75,6 +75,7 @@ def run_pass(a):
         here = os.path.join(d, "B", vis[n]); x1, vi, x2 = (os.path.join(work, n + e) for e in (".xml", ".vi", ".back.xml"))
         for f in (x1, vi, x2):
             if os.path.exists(f): os.remove(f)
+        shutil.copy2(os.path.join(d, "A", vis[n]), here)      # `load` leaves the copies it loaded in B
         code, err = send("vi2aixml.py", here, x1)
         if code: return {"stage": "read", "why": err}
         try:
