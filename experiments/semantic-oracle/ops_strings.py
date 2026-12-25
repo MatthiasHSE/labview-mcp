@@ -28,7 +28,7 @@ def lit(t, v, item=False):
     if t in ("string", "path"):
         if item and v == "" : return ""
         return estr(v, item)
-    if is_a2(t): return "[%s]" % ",".join("[%s]" % ",".join(lit(t[1], y, True) for y in x) for x in v)
+    if is_a2(t): return "[%s]" % ",".join(lit(arr(t[1]), x, True) for x in v)
     if is_arr(t):
         if v == [""]: return '[""]'
         return "[%s]" % ",".join(lit(t[1], x, True) for x in v)
@@ -63,8 +63,9 @@ def special(d, name):
 
 
 # --- simple string functions ------------------------------------------------------------------------
-def up(s): return "".join(c.upper() if len(c.upper()) == 1 and ord(c.upper()) < 256 else c for c in s)
-def down(s): return "".join(c.lower() if len(c.lower()) == 1 and ord(c.lower()) < 256 else c for c in s)
+def cased(c, x): return x if len(x) == 1 and x.encode("cp1252", "ignore") else c      # the station's code page has the capital of its last letter too
+def up(s): return "".join("?" if c == "\xb5" else cased(c, c.upper()) for c in s)      # LabVIEW answers ? for the micro sign (measured)
+def down(s): return "".join(cased(c, c.lower()) for c in s)
 
 
 @op("To Upper Case array")
