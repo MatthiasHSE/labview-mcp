@@ -4970,6 +4970,12 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Compose the XML parser's methods (2026-12-24)
+
+- **The XML parser's methods** (`GenClass.XML_Document`, `_Element`, `_Node`: DUXCreateElement, DUXAppendChild,
+  DUXCreateTextNode, DUXGetXML, DUXLoadString, DUXLoadFile, DUXSaveFile, DUXElementGetElementsByTagName) are composed. Their
+  reference terminal carries the name of what is wired in. Measured: `<Data>Data</Data>` built in memory.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
