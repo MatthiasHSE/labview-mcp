@@ -10,8 +10,8 @@ def events(d, name):
     if d.depth: raise Skip()
     r, p = d.p.r, d.p; X = ("error out", None, "wire"); evs = []; err = None; tag = p.new()
     for k in range(r.randint(1, 3)):
-        t = d.pick(lambda q: True)[1]; nm = "Ev%d%s" % (tag, "ABC"[k]); v = default(t); n, u = "%d.v" % p.new(), p.new()
-        d.xml.append('<Constant _name="%s" type=%s uid="%d" uid_parent="%s" value=%s outputs="value:%s"/>' % (nm, quoteattr(spell(t)), u, d.uid, quoteattr(lit(t, v)), n))
+        t = d.pick(lambda q: q[0] == "obj" or "'obj'" not in repr(q))[1]; nm = "Ev%d%s" % (tag, "ABC"[k]); v = default(t); n, u = "%d.v" % p.new(), p.new()
+        d.xml.append('<Constant _name="%s" type=%s uid="%d" uid_parent="%s" value=%s outputs="value:%s"%s/>' % (nm, quoteattr(spell(t)), u, d.uid, quoteattr(lit(t, v)), n, p.decor(t, v) if t[0] == "obj" else ""))
         d.ops.append(lambda e, n=n: e.__setitem__(n, 0))
         ref, err = raw(d, "Create User Event", [("user event datatype", n)] + ([("error in", err)] if err else []), [("user event", None, "wire"), X], lambda *_, k=k: (k, 0))
         evs.append((nm, t, ref))

@@ -44,6 +44,7 @@ class Ctl:
         self.vis, self.dis, self.items = True, 0, list(ring or (t[-1] if is_enum(t) else []))
         self.ind = r.random() < .3 if ind is None else ind; self.uid = u; self.term = "%d.v" % u; self.desc = r.choice(["", "", "what it is"])
         if ring: attrs += ' style="Ring" items="%s"' % ",".join(ring)
+        if t[0] == "obj": attrs += p.decor(t, self.val)     # its class
         if self.desc: attrs += ' description="%s"' % self.desc
         self.rest = 'type=%s uid="%d"' % (quoteattr(spell(t)), u), 'value=%s%s' % (quoteattr(lit(t, self.val)), attrs)
         if xml is not None: self.place(xml, uid)
@@ -484,7 +485,7 @@ def consumer(d, name):
 def stopped(d, name):
     """A second loop polls a notifier or a stop flag's local variable until the first loop is done."""
     if d.depth: raise Skip()
-    r, p = d.p.r, d.p; by = r.choice(["notifier", "local"]); s, t = d.pick(lambda q: True); err = noerr(d); X = ERR
+    r, p = d.p.r, d.p; by = r.choice(["notifier", "local"]); s, t = d.pick(lambda q: q[0] == "obj" or "'obj'" not in repr(q)); err = noerr(d); X = ERR
     flag = Ctl(p, "bool", name="stop%d" % p.new(), value=False, ind=r.random() < .5); res = Ctl(p, t, name="res%d" % p.new(), ind=True)
     if by == "notifier": N, err = raw(d, "Obtain Notifier", [("notification data type", s), (NOERR, err)], [("notifier out", None, "wire"), X], lambda *_: (0, 0))
     # first loop: some work, then the word

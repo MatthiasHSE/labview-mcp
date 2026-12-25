@@ -92,11 +92,13 @@ def setup(p, d):
             t = r.choice(FTYPES); fs.append((f, t, default(t) if r.random() < .4 else p.value(t)))
         c = Cls(stem + x, parent, fs); CLASSES[c.name] = c; p.classes.append(c)
     root = p.classes[0]; p.level, p.heights = getattr(p, "level", 0), getattr(p, "heights", [0])
+    top, p.level = p.level, 1      # a member is a callee: the operations on the program's own panel stay out
     for c in p.classes: getter(p, c)
     who(p)
     for m in range(r.randint(1, 3)): dynamic(p, "Do %d" % m)
     for c in p.classes:
-        if r.random() < .5 and c.fields: member(p, c, "Stat.vi", False, pane(p))
+        if r.random() < .5 and c.fields: member(p, c, "Stat %s.vi" % c.name[-1], False, pane(p))   # a static name an ancestor has too is an error
+    p.level = top
     for c in p.classes + r.sample(p.classes, 1): d.const(("obj", c.name))
     text = {"classes": [{"name": c.name, "parent": c.parent.name if c.parent else None,
                          "fields": [[n, t, v, lit(t, v)] for n, t, v in c.fields], "members": sorted(c.methods)} for c in p.classes]}
