@@ -6523,6 +6523,11 @@ class Composer:
         have = {m for c, m in (self._catalogue() if kind == "property" else self._method_catalogue()) if c == plain}
         if not have:
             return
+        if kind == "method":
+            # a method newer than the catalogue - a string's Append String - is one where NI's code calls it
+            # on this very class, which a harvested part shows (2026-12-25)
+            import harvest_parts
+            have |= {m for m in members if self.parts.get("invoke/%s/%s" % (plain, harvest_parts.meth_key(m)))}
         top = (lambda m: m.split(".")[0].split(":")[0]) if kind == "property" else (lambda m: m)
         missing = [m for m in members if top(m) not in have and m not in have]
         if missing:
