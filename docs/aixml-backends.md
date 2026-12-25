@@ -5511,3 +5511,6 @@ compose again.
 - **A malleable VI's output** has in each caller the type that caller makes of it, and its file only one: JSONtext's From
   JSON Text.vim answers a variant there, so an Unbundle By Name behind it was refused. The reader names the types after
   `</VI>` (`<?lvmcp vimtypes uid= types=?>`).
+- **A Feedback Node's delay** was neither read nor written: `delay="5"` came back as 1 with no word. Its initializer may be
+  wired from inside the loop or in any frame now - it sits on the node then, as in Light a Scene.vi - which was refused.
+  Measured: delays 1, 2, 3 and 300, an array initializer.
