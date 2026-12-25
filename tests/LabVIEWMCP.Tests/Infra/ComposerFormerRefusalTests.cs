@@ -74,4 +74,16 @@ public sealed class ComposerFormerRefusalTests
         Assert.DoesNotContain("default value 4", vi.Read);
         Assert.DoesNotContain("input 4", vi.Read);
     }
+
+    [Fact]
+    public async Task A_constant_whose_part_has_no_label_keeps_its_name()
+    {
+        // NI's Set Collection - Word Counting.vi: `empty set` came back nameless, and so did arrays of refnums
+        if (await ComposeAsync("""
+            <Constant _name="empty set" type="set{string}" uid="4201" uid_parent="root" labelVisible="true" value="" outputs="value:"/>
+            <Constant _name="no events" type="array{ref{UserEvent}{bool.Stop}}" uid="4202" uid_parent="root" value="[]" outputs="value:"/>
+            """) is not { } vi) return;
+        Assert.Matches("Constant _name=\"empty set\"[^>]* labelVisible=\"true\"", vi.Read);
+        Assert.Contains("Constant _name=\"no events\"", vi.Read);
+    }
 }

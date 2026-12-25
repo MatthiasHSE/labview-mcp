@@ -5518,3 +5518,7 @@ compose again.
   was typed as one element.
 - **Format Into File and Scan From File** take any number of values, as their string siblings do; three or five were refused
   or put on a five-value template with two left over.
+
+**A constant whose part has no label part keeps its name** (2026-12-25): a set, or an array of refnums, was cut from an
+unlabelled constant, and its `_name` was dropped in silence (NI's Set Collection - Word Counting.vi). It now gets the
+labelled set constant's label part, hidden unless `labelVisible="true"`.
