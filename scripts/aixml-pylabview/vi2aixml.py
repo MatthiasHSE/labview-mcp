@@ -1043,6 +1043,11 @@ def typedef_links_by_uid(main, vi_file):
                 continue
             if kind == 0 and len(comps) > 1 and len(comps[0]) == 1:
                 path = comps[0] + ":\\" + "\\".join(comps[1:])
+            if kind == 0 and comps and comps[0].startswith("<") and not any(c.lower().endswith(".llb") for c in comps):
+                # a typedef of the INSTALLATION, `<vilib>|_xctls|Container State.ctl`: the anchor was taken
+                # for a folder, the file not found, and the binding dropped with no word - which no
+                # round trip shows, since both sides are read alike (2026-12-25)
+                path = link_file((kind, comps), vi_file) or path
             if not os.path.isfile(path):
                 path = ctl_beside(path, vi_file) or path
             for off in tdcc.findall("LinkOffsetList/Offset"):
@@ -1058,10 +1063,13 @@ def set_typedef_ctls(root, main, vi_file):
     instance in the file, so export -> edit -> lvai_generate_vi binds it again (controlLook)
     instead of composing an unbound copy (request of 2026-11-28, point 9: "drops typedef
     bindings on panes"). A Constant only with a label no other Constant carries - it is found by
-    its label - and only where the .ctl exists."""
+    its label - and only where the .ctl exists. Answers the bindings it could not name: an ARRAY that
+    is itself the instance (NI's RealMatrix.ctl) - ctl= on an array names its ELEMENT's typedef, and
+    lvai_generate_vi put a whole matrix in the place of one element (`typeKept: false`, 2026-12-25)."""
     links = typedef_links_by_uid(main, vi_file)
+    lost = []
     if not links:
-        return
+        return lost
     import collections
     labels = collections.Counter(e.get("_name") for e in root.iter("Constant") if e.get("_name"))
     for el in root.iter():
@@ -1072,7 +1080,11 @@ def set_typedef_ctls(root, main, vi_file):
             continue
         if el.tag == "Constant" and labels[el.get("_name")] != 1:
             continue
+        if (el.get("type") or "").startswith("array"):
+            lost.append("%s '%s' is an instance of the array typedef %s" % (el.tag, el.get("_name"), path))
+            continue
         el.set("ctl", path.replace("\\", "\\5C"))
+    return lost
 
 
 def read_files_at_once(files, read):
@@ -5325,13 +5337,14 @@ def main(argv):
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
-    if not src.lower().endswith(".xml"):
-        set_typedef_ctls(root, reader.b.main, os.path.abspath(src))
+    lost_typedefs = [] if src.lower().endswith(".xml") else set_typedef_ctls(root, reader.b.main, os.path.abspath(src))
     if dots_json:
         write_coercion_dots(reader, root, dots_json)
     escape_illegal_xml_chars(root)
     ET.indent(root, "  ")
     text = ET.tostring(root, encoding="unicode")
+    for line in lost_typedefs:
+        text += "\n<!-- vi2aixml: typedef not carried: %s -->" % html.escape(line, quote=False).replace("--", "- -")
     pane = getattr(reader, "pane_id", None)
     if pane is not None:
         # the connector pane PATTERN, which AIXML has no attribute for: it is part of a subVI's

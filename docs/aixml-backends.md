@@ -4970,6 +4970,14 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Name the installation's typedefs in an export (2026-12-24)
+
+- **`ctl=` for a typedef of the installation** (`<vilib>|...|Message Priority.ctl`): the reader took the anchor for a folder
+  and dropped the binding with no word - 75 of them in 56 of 1431 examples, 18 times the Actor Framework's Message Priority.
+  No round trip shows such a loss, both sides are read alike. An ARRAY that is itself the instance (RealMatrix.ctl) gets no
+  `ctl=`, which would name its element's typedef; the export ends with `<!-- vi2aixml: typedef not carried: ... -->`. A
+  typedef inside an `.llb` is still dropped.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
