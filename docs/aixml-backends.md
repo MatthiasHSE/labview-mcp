@@ -5682,3 +5682,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   NI's examples): it came back as a free label. The object named is the DCO on the structure's border, as in NI's files.
 - **A ring control bound to a typedef is composed bound** (2026-12-25, 14 controls in 6 of NI's examples):
   its holder and body are NI's own shape. A slide of `uint8` no longer shows the caption "File Progress" of the part it was cut from.
+- **A class or library the VI links by a relative path is found again** (2026-12-25): AIXML names a class only, and the composer looks
+  near the VI and in the installation. 6 of NI's examples (Coffee Shop, Actors and Interfaces) were refused though the class was in the
+  same project. The reader writes `<?lvmcp ownerlink name= path=?>` after `</VI>` where the search by name would not come to that file
+  first - also where another of the same name lies nearer. A document written by hand still needs `projectPath` or `class=`.

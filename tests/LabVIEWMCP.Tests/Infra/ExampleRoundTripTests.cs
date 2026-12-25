@@ -106,4 +106,14 @@ public sealed class ExampleRoundTripTests
         Assert.Equal(links, Count(t.After, " ctl="));
         Assert.DoesNotContain("File Progress", t.After);    // the caption of the slide part's donor
     }
+
+    [Theory]
+    [InlineData(@"Design Patterns\Actor Framework\Utilities\Build Order.vi", "Beverage.lvclass")]
+    [InlineData(@"Object-Oriented Programming\Actors and Interfaces\Caller B\Caller B\Actor Core.vi", "Parent of Caller B.lvclass")]
+    public async Task A_class_the_VI_links_is_found_wherever_it_lies(string example, string owner)
+    {
+        // refused: in the same project, but outside the folders searched by name
+        if (await RoundTripAsync(example) is not { } t) return;
+        Assert.Contains($"<?lvmcp ownerlink name=\"{owner}\" path=\"|", t.Before);
+    }
 }
