@@ -1013,6 +1013,13 @@ def _ctl_typedef(path, chain=()):
     return result
 
 
+def fixed_role(dco):
+    """The role bits of a node's fixed terminal (hGrowCItem) - without 0x4 and 0x8, which LabVIEW sets on a
+    few that nothing is wired to: compared whole, such a terminal was not read (2026-12-25: 5 of NI's
+    examples lost `reference:` or `event registration refnum:`)."""
+    return int(dco.findtext("objFlags") or 0) & ~0xC
+
+
 def typedef_name(tree):
     """The qualified name of the linked typedef a type IS, else None."""
     if tree is None or tree.get("Type") != "TypeDef":
@@ -1090,11 +1097,9 @@ def set_typedef_ctls(root, bundle, vi_file):
     links = typedef_links_by_uid(bundle.main, vi_file)
     if not links:
         return []
-    import collections
     import resolve
     tags = ("Control", "Indicator", "Constant")
     exported = {e.get("uid"): e for e in root.iter() if e.tag in tags}
-    labels = collections.Counter(e.get("_name") for e in exported.values() if e.tag == "Constant")
     lost, unbound = [], []
     for uid, path in links.items():
         el = exported.get(uid)
@@ -1108,11 +1113,10 @@ def set_typedef_ctls(root, bundle, vi_file):
             lost.append(what + (", which is inside an .llb container file" if resolve.exists(path) else ", which is not there"))
         elif not path.lower().endswith(".ctl"):
             lost.append(what + ", which is not named .ctl")
-        elif not el.get("_name"):
+        elif not el.get("_name") and el.tag != "Constant":
+            # a CONSTANT needs no label of its own: the composer binds it by element (2026-12-25; until then
+            # 299 constants of NI's examples were named only as lost, for sharing one)
             lost.append(what + ", and has no label to find it by")
-        elif el.tag == "Constant" and labels[el.get("_name")] != 1:
-            # lvai_generate_vi finds a constant by its label and refuses two alike
-            lost.append(what + ", and shares its label with another constant")
         elif (el.get("type") or "").startswith("array"):
             # NI's RealMatrix.ctl: ctl= on an array names its ELEMENT's typedef, and lvai_generate_vi
             # put a whole matrix in the place of one element (`typeKept: false`, 2026-12-25)
@@ -2161,6 +2165,9 @@ class Reader:
             fmt = aixml2vi.read_format(ddo, tree)
             if fmt is not None:
                 el.set("format", escape_description(fmt))
+            unit = aixml2vi.read_unit(ddo, tree)
+            if unit is not None:
+                el.set("unit", escape_description(unit))
             el.set("uid", ddo.get("uid"))
             el.set("uid_parent", "?")
             dd = fpdco.findtext("DefaultData")
@@ -2601,6 +2608,9 @@ class Reader:
                       and p.findtext("partID") == "16"), None) if ddo.find("partsList") is not None else None
         if name and shown is not None and not int(shown.findtext("objFlags") or 0) & 8:
             el.set("labelVisible", "true")
+        unit = aixml2vi.read_unit(ddo, tree, constant=True)
+        if unit is not None:
+            el.set("unit", escape_description(unit))
         # a plain ring constant only: a TYPEDEF'd one is written as its number in NI's export (59
         # of 59 over the shipping examples), unlike a typedef'd ring CONTROL
         if ddo.get("class") == "stdRing" and t is not None and "{" not in t:
@@ -4825,7 +4835,7 @@ class Reader:
         node_name = (node.findtext("nodeName") or "").strip('"')
         for t in node.find("termList"):
             d = t.find("dco")
-            if d is not None and d.get("class") == "hGrowCItem" and int(d.findtext("objFlags") or 0) == 0x10000:
+            if d is not None and d.get("class") == "hGrowCItem" and fixed_role(d) == 0x10000:
                 tree = self.tid_tree(t)
                 # a TYPEDEF'd refnum names its class on the type it wraps: an IMAQdx session's
                 # reference input is the driver's `IMAQdx Session` typedef, and the node read `{?}`
@@ -4925,7 +4935,7 @@ class Reader:
             if d is None:
                 continue
             if d.get("class") == "hGrowCItem":
-                role = self.HGROW.get(int(d.findtext("objFlags") or 0))
+                role = self.HGROW.get(fixed_role(d))
                 if role:
                     self.term_owner[t.get("uid")] = (el, self._hgrow_name(t, role[0]), role[1])
             elif d.get("class") == "propItem":
@@ -4979,7 +4989,7 @@ class Reader:
             if d is None:
                 continue
             if d.get("class") == "hGrowCItem":
-                role = roles.get(int(d.findtext("objFlags") or 0))
+                role = roles.get(fixed_role(d))
                 if role:
                     self.term_owner[t.get("uid")] = (el, role[0], role[1])
                     if role[1]:
@@ -5005,7 +5015,7 @@ class Reader:
             if d is None:
                 continue
             if d.get("class") == "hGrowCItem":
-                role = self.HGROW.get(int(d.findtext("objFlags") or 0))
+                role = self.HGROW.get(fixed_role(d))
                 if role:
                     self.term_owner[t.get("uid")] = (el, self._hgrow_name(t, role[0]), role[1])
             elif d.get("class") == "invokeItem":
@@ -5220,12 +5230,13 @@ class Reader:
         slots = [c for c in pane if c.tag == "TypeDesc"] if pane is not None else []
         for t in node.find("termList"):
             d = t.find("dco")
-            f = int(d.findtext("objFlags") or 0)
             if d.get("class") == "hGrowCItem":
-                nm, sink = self.CBR_OWN.get(f, ("?", not self._is_out(t)))
+                nm, sink = self.CBR_OWN.get(fixed_role(d), ("?", not self._is_out(t)))
             else:
                 i = int(d.findtext("paramIdx") or 0)
-                nm = (slots[i].get("Label") if i < len(slots) else None) or "?"
+                # a typedef'd slot is labelled on the type it wraps: read `?`, the terminal was left out
+                # unwired, and a wired one refused the document (Bubble Sort Person Array Using Refnum.vi)
+                nm = (self._field_name(slots[i]) if i < len(slots) else None) or "?"
                 sink = not self._is_out(t)
             self.term_owner[t.get("uid")] = (el, nm, sink)
         return el

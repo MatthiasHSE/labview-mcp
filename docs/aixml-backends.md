@@ -5673,3 +5673,13 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   label is on the type inside the TypeDef: composed again, NI's Convert C to F.vi named five parameters and no return value
   for its one of each. The method itself loaded executable, but LabVIEW took the whole XControl for "not fully defined" and
   broke every VI holding one (Run Dual Mode Thermometer XControl.vi, whose own copy was right all along).
+- **Typedef constants that share a label, or have none, keep their typedef** (2026-12-25): the export left their `ctl=` out,
+  because LabVIEW's helper finds a constant by its label, though the composer binds each by element. 55 of NI's examples, state
+  machines mostly: 340 constants named where 37 were, 338 bound in the copy, 46 of 46 that compose load executable in LabVIEW
+  2026. `lvai_generate_vi` refuses two alike no longer; one the composer leaves unbound fails the `controlLook` step by name.
+- **An unwired fixed terminal is read whatever else its flags say** (2026-12-25): LabVIEW sets 0x4 or 0x8 beside the role bits on some,
+  and `reference:` or `event registration refnum:` was missing from the export of 5 of NI's examples. A Call By Reference slot bound
+  to a typedef is named by the label inside it: read `?`, it was left out unwired (2 examples) and refused the document wired (1).
+- **The unit a number is shown in is carried as `unit=`** (2026-12-25, `docs/aixml-reference.md` "Unit"): after an edit `ft` read `m`
+  and `degC` read `K`, and a constant's unit was hidden, in 13 of NI's 16 examples with units, without a word. A new indicator of
+  `double{Cdeg}` took the display format `%.2f` of the part it was cut from (5 examples); it gets the default now.
