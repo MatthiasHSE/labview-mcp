@@ -5692,3 +5692,6 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   terminal"). Run in LabVIEW 2026: with `enable` False from the fourth iteration on, 100, 102, 104, 106 stays 106 where the
   node without it goes on to 110; P wired to 3 answers 3 instances. `error in` of a property node was missing from one export
   as well (a third flag bit, 0x100, beside its role).
+- **The unit of a number INSIDE a map, cluster or array is named, not carried** (2026-12-25): `unit=` speaks of a number of its
+  own. Two of NI's examples show one (`ug /l`, `degC`) and came back in base units without a word; the export says so now
+  (`unit not carried: ...`). The values are right either way.
