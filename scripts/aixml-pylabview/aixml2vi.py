@@ -5816,6 +5816,17 @@ class Composer:
         term, src, _, _ = self.build_ddo(tree, None, "const", None, force_class="stdRing" if ring else None)
         dco = term.find("dco")
         ddo = dco.find("ddo")
+        if name and not any(p.get("class") == "label" and p.findtext("partID") == "16" for p in ddo.find("partsList")):
+            # the part of an array of refnums was cut from a constant without a label, so the name of
+            # one was gone (2026-12-25); hidden, above the value, as the tidy step leaves every label
+            donor = self.instantiate("const/indArr/Array_NumInt32")[0]
+            label = copy.deepcopy(next(p for p in self._ddo_of(donor).find("partsList") if p.findtext("partID") == "16"))
+            label.set("uid", str(self.alloc()))
+            label.find("objFlags").text = str(int(label.findtext("objFlags") or 0) | 8)
+            label.find("bounds").text = "(-15, 0, 0, 8)"
+            ddo.find("partsList").insert(0, label)
+            ddo.find("partsList").set("elements", str(len(ddo.find("partsList"))))
+            self._set_label(ddo, name)
         if ring:
             self._set_ring(ddo, tree, el.get("items") or "", el.get("values"))
             self._ring_width(ddo)
@@ -8086,10 +8097,18 @@ class Composer:
         if len(tel) != len(donor_types):
             raise Unsupported("Invoke Node %s: part has %d typeDescs for %d types" % (el.get("uid"), len(tel), len(donor_types)))
         names = {}
-        for e, tree in zip(tel, donor_types):
-            e.text = "TypeID(%d)" % self.heap_tid(tree)
         ins = dict(pairs(el.get("inputs")))
         outs = dict(pairs(el.get("outputs")))
+        # LabVIEW itself has spelled this parameter of the tag methods both ways, and the parts were cut
+        # from VIs of either: the document's spelling is taken. The other one, wired, went to the RETURN value in silence (2026-12-25)
+        for said, cut in (("IsPersistent", "IsPersistant"), ("IsPersistant", "IsPersistent")):
+            if said in ins or said in outs:
+                donor_types = [copy.deepcopy(tree) for tree in donor_types]
+                for tree in donor_types:
+                    if tree.get("Label") == cut:
+                        tree.set("Label", said)
+        for e, tree in zip(tel, donor_types):
+            e.text = "TypeID(%d)" % self.heap_tid(tree)
         for role, t in self._hgrow_terms(node).items():
             names[role] = t
         for t, tree in zip([x for x in node.find("termList")], [None] * len(node.find("termList"))):
@@ -8688,9 +8707,10 @@ class Composer:
             types = [wired_type(n, "an input") for _, n in ins]
             concat = el.get("concat") == "true" or any(t == "array" for t, _ in ins)
             if concat:
-                # CONCATENATING: every `array` input is an array of the output's own type, its
-                # DCO flagged 0x10000, the first one 0x810000 (measured on an AIXML-generated
-                # Build Array of two string arrays); an `element` input stays unflagged
+                # CONCATENATING: every `array` input is an array of the output's own type, its DCO
+                # flagged 0x10000. 0x800000 on the FIRST input, an `element` one too, is the node's
+                # concat="true"; without it LabVIEW leaves it out (2026-12-25). It used to go on the
+                # first input whenever that was an array, so a node changed its mode in an edit
                 # a typedef'd array is concatenated as the array it wraps (grow_prop_array.vi)
                 arrays = [typedef_inner(wt) for (tn, _), wt in zip(ins, types) if tn == "array"]
                 # a SUB-ARRAY (Reverse 1D Array's output) concatenates as the array it is a view
@@ -8730,10 +8750,10 @@ class Composer:
             for c in terms[1:]:
                 tl.remove(c)
             for k, (((key, net), (tname, _)), wt) in enumerate(zip(zip(keyed(ins), ins), types)):
-                flags = None
-                if concat and tname == "array":
-                    flags = 0x810000 if k == 0 else 0x10000
-                t = self._term_from(tpl, wt, dco_flags=flags)
+                flags = 0x10000 if concat and tname == "array" else 0
+                if k == 0 and el.get("concat") == "true":
+                    flags |= 0x800000
+                t = self._term_from(tpl, wt, dco_flags=flags or None)
                 tl.append(t)
                 ET.SubElement(dl, "SL__arrayElement", {"uid": t.find("dco").get("uid")})
                 self.ends[(el.get("uid"), key)] = (t.get("uid"), diag)

@@ -5540,6 +5540,11 @@ now, a type's fields at the commas outside braces only, and the reader writes a 
   the refnum objects without, and LabVIEW logged `Insane Cluster {value}, owner=Type Definition` when it loaded the copy.
   Where the event cluster's own copy of an argument typedef is older than the VI's, the argument's `.ctl` says what is a
   typedef in it.
+- **Build Array changed its mode in an edit.** The composer marked the first input as `concat="true"` whenever it was an
+  array and never when it was an element, so `array, element` came back with the attribute and `element, array` lost it.
+- **The name of a constant array of refnums was lost** (`SelList[]`): the part it is built from had no label.
+- **`IsPersistent` of the tag methods** is `IsPersistant` in VIs of older LabVIEW versions, and the parts were cut from both.
+  The document's spelling is written; the other one, wired, had been connected to the method's return value in silence.
 - **A call of a polymorphic VI stays one.** With `instance=` the composer called the instance itself, so 20 of 525 DQMH
   VIs lost the choice on every `Enqueue Message`, `Search and Replace Pattern` and `Trim Whitespace`. LabVIEW saves the
   node as `polyIUse` on the INSTANCE's pane, its connectorTM a cluster of the PolyVI type and that pane, and links both:
