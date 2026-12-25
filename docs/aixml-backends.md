@@ -2775,8 +2775,10 @@ the composer did not.
   deeper or shallower than the array's rank, a ragged multi-dimensional array, more items than
   the cluster has fields, a list where a scalar belongs, a boolean other than
   `true`/`false`/`1`/`0` in any case, and an array or cluster value without brackets. A
-  control's DEFAULT stays as before: it is reported (`default value of ... not composed`) and the
-  control keeps its type's default.
+  control's or indicator's DEFAULT is refused the same way since 2026-12-25, naming control, type and
+  literal (`Control 'Setting' of type double: its default value 'abc' does not fit ...`); it was only
+  reported, with exit 0, and the control kept its type's default. No export needed that: of about
+  23 000 values in 4 100 documents read from NI's examples, `vi.lib`, DQMH and this repository, none fails.
 - `0` and the empty value stay accepted as the default of an array or cluster: the reader wrote
   `0` for a cluster until 2026-10, and fixtures still carry it (`Sensor Event Demo.xml`).
 
