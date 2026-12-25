@@ -192,7 +192,9 @@ def add_dim(t): return arr2(t[1]) if is_arr(t) else arr(t)
 
 def pad(rows, t):
     """Rows of one 2D array: LabVIEW pads the short ones."""
-    w = max([len(x) for x in rows] or [0]); return [x + [default(t[1])] * (w - len(x)) for x in rows]
+    w = max([len(x) for x in rows] or [0])
+    if w * len(rows) > 10 ** 6: raise Skip()
+    return [x + [default(t[1])] * (w - len(x)) for x in rows]
 
 
 @op("Collect")
@@ -405,7 +407,7 @@ def show_map(d, m, kt, vt):
 
 @op("Map")
 def map_(d, name):
-    r = d.p.r; vt = d.pick(lambda t: True)[1]; m, kt, _ = new_map(d, vt)
+    r = d.p.r; vt = d.pick(lambda t: "'obj'" not in repr(t))[1]; m, kt, _ = new_map(d, vt)
     for _ in range(r.randint(1, 6)):
         k = r.choice(["ins"] * 3 + ["look", "look", "rem", "size", "empty", "maxmin"]); key = exactly(d, kt); M = ("map out", None, "wire")
         if k == "ins":
