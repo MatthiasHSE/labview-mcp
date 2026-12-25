@@ -4976,6 +4976,12 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   DUXCreateTextNode, DUXGetXML, DUXLoadString, DUXLoadFile, DUXSaveFile, DUXElementGetElementsByTagName) are composed. Their
   reference terminal carries the name of what is wired in. Measured: `<Data>Data</Data>` built in memory.
 
+## Keep the terminal names that come from a type's label (2026-12-25)
+
+- **Terminal names that come from a type's label are written with it** (2026-12-25): an Unbundle whose fields the document calls
+  `element` types its input without field names, and the reference terminals of an XML parser node carry the document's name
+  (`DOM document out`) where they said `reference` or the name in the part. 5 of NI's examples; only names differed.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
