@@ -833,13 +833,14 @@ internal sealed class BulkTools
             // no {LV.Control} Replace and no LabVIEW save: it leaves the controlLook list, so a VI kept
             // for an older LabVIEW gets its binding too
             var boundByComposer = ControlLook.BoundByComposer(Parsed(convert)?["composerReport"] as JsonArray);
+            List<string> notFindable = [];
+            if (look is not null)
+            {
+                (var left, notFindable) = ControlLook.AfterComposer(look.Replacements, boundByComposer);
+                look = look with { Replacements = left };
+            }
             if (look is not null && boundByComposer.Count > 0)
             {
-                look = look with
-                {
-                    Replacements = [.. look.Replacements.Where(r => r.ArrayElement
-                        || !boundByComposer.Any(b => b.IsConstant == r.IsConstant && b.Label == r.Label))],
-                };
                 steps.Add(new JsonObject
                 {
                     ["step"] = "typedefsBound",
@@ -853,6 +854,13 @@ internal sealed class BulkTools
                                "writes them) - no LabVIEW Replace and no save through LabVIEW.",
                 });
             }
+            if (notFindable.Count > 0)
+                return Outcome(false, "controlLook", steps, total, viPath, null,
+                    "THE VI WAS WRITTEN, but not every typedef constant is bound: the composer left one named " +
+                    string.Join(", ", notFindable.Select(l => l.Length == 0 ? "with no label" : $"'{l}'")) +
+                    " to LabVIEW's Replace (typedefNotBound in the composer's report says why), which finds a " +
+                    "constant by its label - and that label is not the constant's alone. Give each a _name of " +
+                    "its own and generate again.");
             // A CUSTOM CONTROL THE COMPOSER BUILT FROM ITS .ctl (issue #259): the palette's own object,
             // nothing of a classic control left - no Replace and no LabVIEW save for it either
             var builtByComposer = ControlLook.CustomByComposer(Parsed(convert)?["composerReport"] as JsonArray);

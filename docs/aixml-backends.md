@@ -4993,6 +4993,13 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   typedef instances the export does not name, with `typedefNote` saying what to do; until then they stood only in a comment
   of the file. Absent when there is none. NI's own exports served from the cache carry no such comment.
 
+## Keep the typedef of constants that share a label or have none (2026-12-24)
+
+- **Typedef constants that share a label, or have none, keep their typedef** (2026-12-25): the export left their `ctl=` out,
+  because LabVIEW's helper finds a constant by its label, though the composer binds each by element. 55 of NI's examples, state
+  machines mostly: 340 constants named where 37 were, 338 bound in the copy, 46 of 46 that compose load executable in LabVIEW
+  2026. `lvai_generate_vi` refuses two alike no longer; one the composer leaves unbound fails the `controlLook` step by name.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
