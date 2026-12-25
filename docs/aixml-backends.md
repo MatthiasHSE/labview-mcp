@@ -5623,6 +5623,12 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   (`adapt="true"`), else the instance's place in hex, counted in the polymorphic VI's root `nodeList` (not in its link
   records); absent is the first one. Where the polymorphic VI is not found, the instance is still called directly and
   the report says so. The selector ring LabVIEW can show under the node (`instanceSelector`) is not carried.
+- **An automatic selector keeps the instance the document names.** LabVIEW chooses by the WIRED inputs: `Read Key.vi` with
+  `instance="...Read Key (Double).vi" adapt="true"` and `default value` open became `Read Key (Boolean).vi`, the first in
+  the list, on load, and the VI was broken - an agent's first draft, which had run while the instance was called directly.
+  Where an earlier instance fits the wires as well, or another one fits more of them, the named one is selected on the
+  node and the report says so (2026-12-25). Checked on 111 automatic calls of 46 NI examples: no call LabVIEW saved is
+  judged otherwise, but for one whose cached export names a Build Matrix as Build Array.
 - **A link to a library member names the library's version** (`VILinkLibVersion` in `VIVI`, `IUVI`, `VIPV`, `PUPV`): its
   `NI.Lib.Version` as four u16, major highest, and a bare major up to 31 as that number. The composer wrote 1 (1.0.0.0)
   for every one. Copies of `Equation Explorer.vi` and `N channel Pulse and Transition Measurements.vi`, whose polymorphic
