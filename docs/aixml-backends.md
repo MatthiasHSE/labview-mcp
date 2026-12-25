@@ -4970,6 +4970,13 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Pass an event registration through a structure that handles none of its events (2026-12-24)
+
+- **An event registration wired THROUGH an Event Structure that handles none of its events** (2026-12-25): the right dynamic
+  event terminal had no type (`Tunnel 569: the type of '569.value' is not known`) and then no source, because both were set
+  only for a structure with a frame for a dynamic event. A DQMH API tester (`Test TestStand Manager_DQMH API.vi`) round trips
+  unchanged; an own program with such a structure ran in LabVIEW 2026: timeout taken, no error after Unregister For Events.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
