@@ -2957,7 +2957,8 @@ each over the census only for the VI it was found in:
 - an event only a Web Browser control (`htmlControl`) carries - `Load Finished`, `URL Navigation?`
   (Notify and Filter Events.vi): no part creates that control, it is composed as its plain string,
   and the frame was left with no event (`One or more event cases have no events defined`);
-- a Tab Control arrives as its enum and is composed as an `LV.Enum`; a node reading `Pages` was
+- (still so by default on 2026-12-25; with `AIXML2VI_TABS=1` it is composed as a tab control, not yet seen loading)
+  a Tab Control arrives as its enum and is composed as an `LV.Enum`; a node reading `Pages` was
   `Invalid property`. A ring or enum part is now checked against `LV.Enum`/`LV.Ring` members like
   any other plain control.
 `Decimal String To Number`'s second input is `default (0L)` in the learned terminal names (Stacked
@@ -5661,3 +5662,8 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 - **The unit a number is shown in is carried as `unit=`** (2026-12-25, `docs/aixml-reference.md` "Unit"): after an edit `ft` read `m`
   and `degC` read `K`, and a constant's unit was hidden, in 13 of NI's 16 examples with units, without a word. A new indicator of
   `double{Cdeg}` took the display format `%.2f` of the part it was cut from (5 examples); it gets the default now.
+- **Free texts, lines and boxes of a front panel are carried** (2026-12-25, `docs/aixml-reference.md` "What lies on the
+  front panel beside the controls"), with the controls' places among them; what is not is a line `panel not carried: ...`
+  after `</VI>` and `panelNotCarried` in the export tools' answers. Tab controls are named, and composed only on request.
+- **A part shows no caption of the example it was cut from** (2026-12-25): every uint8 slide indicator read "File Progress",
+  and an RFSA, System Configuration or DAQmx terminal control its example's name.
