@@ -13,6 +13,13 @@ namespace LabVIEWMcp.Tests.Infra;
 /// </summary>
 public sealed class ComposerFormerRefusalTests
 {
+    /// <summary>One of NI's shipping examples, of either bitness; null where none is installed or LabVIEW is hidden.</summary>
+    private static string? ExampleVi(string relative) =>
+        LabViewPresence.Hidden ? null
+            : new[] { InstalledLabView.Ni, @"C:\Program Files\National Instruments" }.Where(Directory.Exists)
+                .SelectMany(d => Directory.EnumerateDirectories(d, "LabVIEW 20*"))
+                .Select(d => Path.Combine(d, "examples", relative)).LastOrDefault(File.Exists);
+
     /// <summary>Composes a VI of these elements; answers its block diagram and what the reader makes of it.</summary>
     private static async Task<(XDocument Heap, XDocument Main, string Read)?> ComposeAsync(string elements, string trailer = "")
     {
@@ -214,8 +221,7 @@ public sealed class ComposerFormerRefusalTests
     {
         // NI's `<vilib>|...|X.ctl` links were dropped with no word: 75 bindings in 56 shipping examples
         if (AixmlComposer.Locate(out _) is not { } setup) return;
-        var ni = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "National Instruments");
-        var vi = !Directory.Exists(ni) ? null : Directory.EnumerateDirectories(ni, "LabVIEW 20*").Select(d => Path.Combine(d, "examples", example)).LastOrDefault(File.Exists);
+        var vi = ExampleVi(example);
         if (vi is null) return;
         using var tree = new TempTree("lvmcp-reader-");
         var back = tree.PathOf("back.xml");
@@ -224,5 +230,20 @@ public sealed class ComposerFormerRefusalTests
         var read = await File.ReadAllTextAsync(back);
         Assert.Matches(expected, read);
         Assert.DoesNotMatch(unwanted, read);
+    }
+
+    [Theory]
+    [InlineData("link=\"log\"", "", "")]
+    [InlineData("", "reference:4209.log,", "<Node _name=\"VI Server Reference\" uid=\"4209\" uid_parent=\"root\" element=\"log\" outputs=\"log:4209.log\"/>")]
+    public async Task Append_String_is_composed_on_a_string(string link, string reference, string source)
+    {
+        // newer than the method catalogue, which said a plain string has no such method. Run: "a" + "bc" -> "abc"
+        if (await ComposeAsync($$"""
+            <Constant _name="more" type="string" uid="4201" uid_parent="root" value="bc" outputs="value:4201.v"/>
+            <Indicator _name="log" type="string" uid="4202" uid_parent="root" value="a" inputs="value:"/>
+            {{source}}
+            <Node _name="Invoke Node" uid="4210" uid_parent="root" target="Append String" type="{LV.String}" {{link}} inputs="{{reference}}string:4201.v" outputs="error out:"/>
+            """) is not { } vi) return;
+        Assert.Matches("target=\"Append String\"[^>]*string:4201.value", vi.Read);
     }
 }

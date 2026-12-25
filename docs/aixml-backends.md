@@ -5542,3 +5542,5 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   No round trip shows such a loss, both sides are read alike. An ARRAY that is itself the instance (RealMatrix.ctl) gets no
   `ctl=`, which would name its element's typedef; the export ends with `<!-- vi2aixml: typedef not carried: ... -->`. A
   typedef inside an `.llb` is still dropped.
+- **Append String** on a string control or indicator is composed, by link and by reference. It is newer than the method
+  catalogue, which refused it on a plain string; a harvested part now counts as proof. Measured: `a` + `bc` reads `abc`.
