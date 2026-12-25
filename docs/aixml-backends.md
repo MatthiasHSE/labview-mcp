@@ -4970,6 +4970,13 @@ cluster arrays in clusters in cluster arrays, error clusters in an array and in 
 map - all drawn in place. A VI composed before this keeps its empty clusters until it is composed
 again. Not measured: a cluster inside a refnum control (left as it was).
 
+## Know the scripting members seven DQMH VIs use (2026-12-24)
+
+- **Scripting members seven DQMH VIs use** were not in the table: the properties `Find Callers` (project item), `UID` and
+  `IsOnBD?` (GObject), `BGColor` (text), `Owner` (wire, Event Structure), `Top` (Event Structure), `FrameCount` (Case
+  Structure), `InputCnt` (Build Array), `TermVis` (subVI), and the application's method `Save All`. Codes and types were
+  harvested from those installed VIs (`harvest_parts.py --props`), none is inferred.
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
