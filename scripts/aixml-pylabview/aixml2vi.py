@@ -6587,6 +6587,37 @@ class Composer:
         PRIM_MODE_BITS.setdefault(_n, {})["aggregate"] = 0x80000
     del _n
 
+    # what a STRUCTURE and the parts of one may carry; the names are the reader's own over NI's 1607
+    # shipping examples and 844 exports of NI's converter. A `label` on a Case or Event Structure
+    # passes here because collect_sublabels says where it belongs
+    LOOP_ATTRS = ("count", "maxin", "maxout", "label")
+    STRUCTURE_ATTRS = {"While Loop": ("count", "label"), "For Loop": LOOP_ATTRS, "Timed Loop": ("count", "label"),
+                       "Case Structure": ("selectin", "label"), "Event Structure": ("timeoutin", "label")}
+    PART_ATTRS = {"CaseFrame": ("selector", "selectout", "label"), "Diagram": ("selector", "label"),
+                  "Tunnel": ("inputs", "outputs", "mode", "cond"), "ShiftReg": (),
+                  "Left": ("inputs", "outputs"), "Right": ("inputs", "outputs"),
+                  "Condition": ("value", "inputs")}
+
+    @classmethod
+    def check_structure_attrs(cls, elements):
+        """Refuse an attribute a structure does not have, as check_attrs does for a node: `timeout=`
+        for `timeoutin=` composed an Event Structure that waits for ever, `indexing=` for `mode=` a
+        plain tunnel, both without a word (2026-12-25). An empty one asks for nothing."""
+        for el in elements:
+            what = unescape(el.get("_name") or "")
+            if el.tag == "Structure":
+                takes = cls.STRUCTURE_ATTRS.get(what, ("label",))
+            elif el.tag in cls.PART_ATTRS:
+                takes, what = cls.PART_ATTRS[el.tag], el.tag
+            else:
+                continue
+            unknown = [a for a, v in el.attrib.items() if v and a not in takes and a != "comment"
+                       and a not in ("_name", "_id", "uid", "uid_parent")]
+            if unknown:
+                raise Unsupported("%s %s has no attribute %s (it takes: %s)" % (
+                    what, el.get("uid"), ", ".join('%s="%s"' % (a, el.get(a)) for a in unknown),
+                    ", ".join(takes) or "none"))
+
     def check_attrs(self, el, extra=()):
         unknown = [a for a in el.attrib if a not in self.NODE_ATTRS and a not in extra and a != "comment"]
         if unknown:
@@ -9710,6 +9741,29 @@ class Composer:
         return dict(res, qual=libs + res["qual"], kind="library member", owner=owner,
                     lib_ref=self.resolver.ref(owner, getattr(self, "caller_file", None)))
 
+    def _link_lib_version(self, owner):
+        """The attributes for the version in a link to a member of `owner`, VILinkLibVersion: the library's
+        NI.Lib.Version as four u16, 1.0.0.2 as 1<<48 | 2, and a version of nothing but a major up to 31 as
+        that number (the compact form of the link record); 1 for a VI outside any library. So in all 331
+        member links of 206 VIs LabVIEW saved. With 1 on the polymorphic calls into NI's 14.0.0.0 libraries
+        Equation Explorer.vi loaded broken, its wires on terminals of other types, and with this version
+        alone changed executable (2026-12-25)."""
+        known = self._lib_versions = getattr(self, "_lib_versions", {})
+        if owner and owner not in known:
+            try:
+                root = ET.parse(resolve.materialize(owner) or owner).getroot()
+                text = next((p.text for p in root.iter("Property") if p.get("Name") == "NI.Lib.Version"), None)
+            except (OSError, ET.ParseError):
+                text = None
+            n = ([int(x) & 0xFFFF for x in re.findall(r"\d+", text or "")] + [0, 0, 0, 0])[:4]
+            full = n[0] << 48 | n[1] << 32 | n[2] << 16 | n[3]
+            # a full number up to 31 (0.0.0.14) would be written in the compact form, as another version
+            known[owner] = str(n[0] if 0 < n[0] <= 31 and not any(n[1:]) else full if full > 31 else 1)
+        version = known.get(owner, "1")
+        # the full form holds two more fields of four bytes; left empty, the whole link block is unreadable
+        return dict({"VILinkLibVersion": version},
+                    **({"VILinkFieldB": "00000000", "VILinkFieldC": "00000000"} if int(version) > 31 else {}))
+
     def _class_in_library(self, res):
         """A class member named WITHOUT its library (`Heater.lvclass:Read Setpoint.vi` for a class
         in Heater.lvlib) gets the library in front, read off the class file's own
@@ -12078,7 +12132,8 @@ class Composer:
                                   [(k, "VIPV", "PUPV") for k in self.poly_links.values()]:
             cons = self.types.use(self.types.register(link["pane"]))
             for tag, holder in ((in_vi, lvin), (in_bd, bdhp)):
-                rec = ET.SubElement(holder, tag, dict(attrs, LinkSaveFlag=link.get("save_flag", "0")))
+                rec = ET.SubElement(holder, tag, dict(attrs, LinkSaveFlag=link.get("save_flag", "0"),
+                                                      **self._link_lib_version(link.get("owner"))))
                 qual = ET.SubElement(rec, "LinkSaveQualName")
                 for q in link["qual"]:
                     ET.SubElement(qual, "String").text = q
@@ -12097,7 +12152,7 @@ class Composer:
                         ET.SubElement(rec, "IUseStr")
         for path, link in self.prop_accessors.items():
             # a class property row's accessor: VIVI only, its pane typed (NI's SFTP List Directory.vi)
-            rec = ET.SubElement(lvin, "VIVI", dict(attrs))
+            rec = ET.SubElement(lvin, "VIVI", dict(attrs, **self._link_lib_version(link.get("owner"))))
             qual = ET.SubElement(rec, "LinkSaveQualName")
             for q in link["qual"]:
                 ET.SubElement(qual, "String").text = q
@@ -18029,6 +18084,7 @@ class Composer:
         self.thread_flat_seq_skips(vi)
         elements = []
         labels = []
+        self.check_structure_attrs(vi.iter())       # before flatten, which marks a Condition and a shift register
         for el in self.flatten(vi):
             if el.tag in ("Control", "Indicator", "Constant", "Node", "Structure", "Tunnel", "Condition",
                           "ShiftReg", "Left", "Right", "CaseFrame", "Call", "FixedConst", "Diagram"):

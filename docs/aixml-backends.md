@@ -5623,6 +5623,14 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   (`adapt="true"`), else the instance's place in hex, counted in the polymorphic VI's root `nodeList` (not in its link
   records); absent is the first one. Where the polymorphic VI is not found, the instance is still called directly and
   the report says so. The selector ring LabVIEW can show under the node (`instanceSelector`) is not carried.
+- **A link to a library member names the library's version** (`VILinkLibVersion` in `VIVI`, `IUVI`, `VIPV`, `PUPV`): its
+  `NI.Lib.Version` as four u16, major highest, and a bare major up to 31 as that number. The composer wrote 1 (1.0.0.0)
+  for every one. Copies of `Equation Explorer.vi` and `N channel Pulse and Transition Measurements.vi`, whose polymorphic
+  calls go into libraries of version 14.0.0.0, were broken with "two terminals of different types" - as if LabVIEW chose
+  the instance anew, which is inferred; why other calls with the same wrong number loaded is not known. With this number alone changed both are executable; clearing the
+  "wired" flag of unwired inputs, the order of the links and a fixed instance changed nothing (2026-12-25). Checked on
+  the 331 `VIVI`/`VIPV` links to members in 206 VIs LabVIEW saved: all equal the library's version. Two fields of
+  the record are written only in the full form (any other version) and are zeros there.
 - **Scripting members seven DQMH VIs use** were not in the table: the properties `Find Callers` (project item), `UID` and
   `IsOnBD?` (GObject), `BGColor` (text), `Owner` (wire, Event Structure), `Top` (Event Structure), `FrameCount` (Case
   Structure), `InputCnt` (Build Array), `TermVis` (subVI), and the application's method `Save All`. Codes and types were
@@ -5637,3 +5645,7 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
   and so was every wire from the constant to a node that does not name its own refnum type. Measured: the event fired
   afterwards does not arrive and the Event Structure times out, with the event wired instead it does.
 - **A registration refnum of clusters of user events** is composed on a panel, with the code of a single user event.
+- **An attribute a structure does not have is refused**, with the ones it takes, as a node's unknown mode is: on
+  `<Structure>`, `<CaseFrame>`, `<Diagram>`, `<Tunnel>`, `<ShiftReg>`, `<Left>`, `<Right>` and `<Condition>`. `timeout=` for
+  `timeoutin=` composed an Event Structure that waits for ever, `indexing=` for `mode=` a plain tunnel, without a word. An
+  EMPTY unknown attribute (`iter=""`) asks for nothing and passes. No export of the 1607 examples nor of 844 cached ones is refused.
