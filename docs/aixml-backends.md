@@ -5526,3 +5526,4 @@ labelled set constant's label part, hidden unless `labelVisible="true"`.
 **Eight more small refusals and one silent loss** (2026-12-25), from NI's shipping examples:
 - **Arithmetic on clusters** is typed field by field - with a scalar, another cluster, or an array of clusters - where a
   node with a cluster operand was refused for its result type. Measured in LabVIEW 2026.
+- **A number-to-string node on a cluster** answers a cluster of strings.

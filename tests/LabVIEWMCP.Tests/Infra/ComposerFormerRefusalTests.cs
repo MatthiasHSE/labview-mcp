@@ -100,4 +100,17 @@ public sealed class ComposerFormerRefusalTests
             """) is not { } vi) return;
         Assert.Contains("array:4210.x*y,array:4201.value", vi.Read);
     }
+
+    [Fact]
+    public async Task A_cluster_of_numbers_becomes_a_cluster_of_strings()
+    {
+        // NI's Get Table Values.vi wires it on into Cluster To Array, which had no cluster to type its array from
+        if (await ComposeAsync("""
+            <Constant _name="pt" type="cluster{double.X,double.Y}" uid="4201" uid_parent="root" value="[1.5,20]" outputs="value:4201.v"/>
+            <Node _name="Number To Fractional String" uid="4210" uid_parent="root" inputs="number:4201.v" outputs="F-format string:4210.o"/>
+            <Node _name="Cluster To Array" uid="4211" uid_parent="root" inputs="cluster:4210.o" outputs="array:4211.o"/>
+            <Indicator _name="s" type="array{string}" uid="4220" uid_parent="root" value="[]" inputs="value:4211.o"/>
+            """) is not { } vi) return;
+        Assert.Contains("inputs=\"value:4211.array\"", vi.Read);
+    }
 }
