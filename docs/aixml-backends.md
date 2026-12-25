@@ -5014,6 +5014,45 @@ again. Not measured: a cluster inside a refnum control (left as it was).
   type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
   other panel below 1 px keeps its place and drops its size.
 
+## A typedef owned by a library (2026-12-24)
+
+- **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
+  names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
+  a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+## The default of a control bound to a typedef (2026-12-24)
+
+- **A bound cluster or picture control lost its own default.** LabVIEW marks an instance with the version of the typedef
+  it was last brought up to (`<stamp>`, the type's `Flag1`) and says whether its value is the .ctl's
+  (`kSLHDefaultValueMatchesCtlVI`). The composer wrote no stamp and always "matches", so LabVIEW updated the control on
+  load and took the .ctl's value. The copy read back equal; only the value LabVIEW loads showed it. Constants kept
+  theirs, and so did controls bound to a .ctl of the file route, whose `Flag1` is 0.
+
+## A typedef with a typedef as a field (2026-12-24)
+
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator.
+- **A typedef with a typedef as a FIELD is bound in the file, with the inner link** (`Module Data--cluster.ctl`; until
+  2026-12-25 it was composed plain and left to LabVIEW's Replace, `typedefNotBound`). LabVIEW saves the inner one as a
+  `typeDef` holder of its own inside the outer's body, and its `TDCC` record in LIfp/LIbd carries `TypedLinkFlags`
+  2048 where every holder it names is such an inner one (0 as soon as one is not), as does the `VICC` in LIvi: so in all
+  525 DQMH VIs. An array typedef inside, or a nested `.ctl` that is not found, is still left to Replace.
+
+## Bind a typedef that a refnum carries (2026-12-24)
+
+- **A typedef a REFNUM carries is such a field too.** The data of a queue, notifier or user event is an object inside the
+  refnum, and LabVIEW saves a typedef there as a holder with a nested link (534 of 534 in those VIs). This composer said
+  for one day that it "draws no panel object and needs no holder": it typed the event cluster with the typedefs and left
+  the refnum objects without, and LabVIEW logged `Insane Cluster {value}, owner=Type Definition` when it loaded the copy.
+  Where the event cluster's own copy of an argument typedef is older than the VI's, the argument's `.ctl` says what is a
+  typedef in it.
+
+## Leave the bound state typedefs out of an XControl method's signature (2026-12-24)
+
+- **An XControl method's signature (`VIMS`) leaves out the states LabVIEW hands it** also where they are BOUND typedefs, whose
+  label is on the type inside the TypeDef: composed again, NI's Convert C to F.vi named five parameters and no return value
+  for its one of each. The method itself loaded executable, but LabVIEW took the whole XControl for "not fully defined" and
+  broke every VI holding one (Run Dual Mode Thermometer XControl.vi, whose own copy was right all along).
+
 ## History: NI's gRPC service, removed 2026-12-21 (`docs/grpc-removal-plan.md`)
 
 **Nothing in this section describes the server as it is.** From 2026-10-10 to 2026-12-21 the AIXML
