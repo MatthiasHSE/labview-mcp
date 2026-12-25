@@ -5481,8 +5481,7 @@ compose again.
   the next parser turns it into a second LF. It is written as `&#x0D;` now.
 - **A typedef owned by a library is bound in the file** (`Broadcast Events--cluster.ctl` of every DQMH module): its label
   names the library, and a typedef held only inside a refnum - a user event's payload - no longer stops it. Before,
-  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator. A typedef with a typedef as
-  a FIELD (`Module Data--cluster.ctl`) is still left to LabVIEW's Replace (`typedefNotBound`).
+  165 of 525 DQMH VIs lost the link on a constant and 82 on a control or indicator.
 - **An unwired input that LabVIEW saved with terminal flag 0x4000** (`error in` of a Destroy User Event) was read as an
   OUTPUT. A terminal of such a flag that nothing drives is an input now.
 - **A property inherited from a class whose link is in the old form** was refused as "no property": a class file of
@@ -5511,3 +5510,25 @@ compose again.
 - **A malleable VI's output** has in each caller the type that caller makes of it, and its file only one: JSONtext's From
   JSON Text.vim answers a variant there, so an Unbundle By Name behind it was refused. The reader names the types after
   `</VI>` (`<?lvmcp vimtypes uid= types=?>`).
+- **A typedef with a typedef as a FIELD is bound in the file, with the inner link** (`Module Data--cluster.ctl`; until
+  2026-12-25 it was composed plain and left to LabVIEW's Replace, `typedefNotBound`). LabVIEW saves the inner one as a
+  `typeDef` holder of its own inside the outer's body, and its `TDCC` record in LIfp/LIbd carries `TypedLinkFlags`
+  2048 where every holder it names is such an inner one (0 as soon as one is not), as does the `VICC` in LIvi: so in all
+  525 DQMH VIs. An array typedef inside, or a nested `.ctl` that is not found, is still left to Replace.
+- **A call of a polymorphic VI stays one.** With `instance=` the composer called the instance itself, so 20 of 525 DQMH
+  VIs lost the choice on every `Enqueue Message`, `Search and Replace Pattern` and `Trim Whitespace`. LabVIEW saves the
+  node as `polyIUse` on the INSTANCE's pane, its connectorTM a cluster of the PolyVI type and that pane, and links both:
+  `VIVI`/`IUVI` to the instance, `VIPV`/`PUPV` to the polymorphic VI. `preferredInstIndex` is `FF` for automatic
+  (`adapt="true"`), else the instance's place in hex, counted in the polymorphic VI's root `nodeList` (not in its link
+  records); absent is the first one. Where the polymorphic VI is not found, the instance is still called directly and
+  the report says so. The selector ring LabVIEW can show under the node (`instanceSelector`) is not carried.
+- **Scripting members seven DQMH VIs use** were not in the table: the properties `Find Callers` (project item), `UID` and
+  `IsOnBD?` (GObject), `BGColor` (text), `Owner` (wire, Event Structure), `Top` (Event Structure), `FrameCount` (Case
+  Structure), `InputCnt` (Build Array), `TermVis` (subVI), and the application's method `Save All`. Codes and types were
+  harvested from those installed VIs (`harvest_parts.py --props`), none is inferred.
+- **A polymorphic VI stays polymorphic.** Its panel is 0 x 0, which the reader wrote as `width="-17"` (the scroll bars
+  taken off) and the composer refused. Allowing the size alone would have written an ORDINARY VI with loose calls, so
+  the reader now writes `<?lvmcp polymorph uids= id= menu= selector=?>` after `</VI>` - the instances in menu order, the
+  PolyVI type's number, the names in the menu (`CPST`) and in the selector (`CPSP`) - and the composer writes instrument
+  type `Polymorph` with them. Such a document holds the instances' `Call`s and nothing else, or it is refused. Any
+  other panel below 1 px keeps its place and drops its size.

@@ -217,6 +217,10 @@ def window_trailer(win, behavior):
     """The `<?lvmcp window ...?>` trailer text for a read window and behavior, or "" when both are
     the composer's defaults - so an export of a composed VI that asked for neither carries none."""
     parts = []
+    if win and min(win.get("width", 1), win.get("height", 1)) < 1:
+        # a panel LabVIEW never laid out (a polymorphic VI's is 0 x 0, read as -17 with the scroll bars taken
+        # off): it has a place and no size, and one below 1 px is refused
+        win = {k: v for k, v in win.items() if k not in ("width", "height")}
     if win and win != skeleton_window():
         for k in ("left", "top", "width", "height"):
             if k in win:
@@ -226,6 +230,10 @@ def window_trailer(win, behavior):
     if behavior:
         parts.append('behavior="%s"' % behavior)
     return "<?lvmcp window %s?>" % " ".join(parts) if parts else ""
+
+
+# LVSR Execution2: what the dialog of a polymorphic VI sets (its reader's trailer carries them)
+POLYMORPH_FLAGS = ("AllowPolyTypeAdapt", "ShowPolySelector", "DrawInstanceIcon")
 
 
 def set_panel_window(fp, main, geo):
@@ -324,15 +332,21 @@ def typedef_body(holder):
 #   type WITHOUT its label, its own label a blank one - and the old annex;
 #   TDCC in LIfp / LIbd names the .ctl and the holders' uids (LinkOffsetList), VICC in LIvi the
 #   .ctl with the TypeDef as the .ctl defines it.
-# Bound here: a typedef .ctl of exactly the terminal's type, holding no typedef of its own but as the
-# data of a REFNUM (which draws no panel object, so no holder). A LIBRARY's typedef is linked by its
+# A typedef held as a FIELD (or as the element of an array field) is a holder of its own inside the
+# body, and linked like the outer one (2026-12-25, read off the 525 VIs of four DQMH projects):
+#   TypedLinkFlags is 2048 on a TDCC whose holders are ALL nested, 0 once one of them is a control or
+#   constant itself; the .ctl's VICC is 2048 when either of its TDCC is.
+# Bound here: a typedef .ctl of exactly the terminal's type. A typedef that is only the data of a
+# REFNUM draws no panel object and gets no holder. A LIBRARY's typedef is linked by its
 # qualified name, as a member VI is (2026-12-24: every typedef of a DQMH module is one, so a module
 # read and composed again lost all of them). Anything else is composed plain and left to LabVIEW's Replace (reported as
 # typedefNotBound, read by lvai_generate_vi). Not measured: a STRICT typedef, whose look LabVIEW
 # takes from the .ctl - the body is the composer's own look.
 TYPEDEF_BOUND_REPORT = "typedefBound "
 TYPEDEF_NOT_BOUND_REPORT = "typedefNotBound "
+TYPEDEF_NESTED_LINK = "2048"
 _CTL_TYPEDEFS = {}
+_CTL_NESTED = {}         # the key of _CTL_TYPEDEFS -> {qualified name: .ctl file} of the typedefs it links
 
 
 # A CUSTOM CONTROL COMPOSED FROM ITS OWN .ctl (`ctl=` naming a plain custom control - Fuse Design
@@ -418,6 +432,7 @@ def ctl_typedef(path):
     key = (os.path.normcase(os.path.abspath(path)), content)
     if key in _CTL_TYPEDEFS:
         return _CTL_TYPEDEFS[key]
+    nested = _CTL_NESTED.setdefault(key, {})
     tmp = tempfile.mkdtemp(prefix="ctl_")
     try:
         b = lvheap.Bundle(lvheap.extract(path, tmp))
@@ -428,6 +443,16 @@ def ctl_typedef(path):
             result = (None, libs, "it is no typedef (a plain custom control)")
         else:
             result = (tree, libs, None)
+            import vi2aixml
+            for rec in b.main.iter("TDCC"):
+                qual = [x.text or "" for x in rec.findall("LinkSaveQualName/String")]
+                pr = rec.find("LinkSavePathRef")
+                link = (int(pr.get("TpVal") or 0), [x.text or "" for x in pr.findall("String")]) if pr is not None else None
+                f = vi2aixml.link_file(link, os.path.abspath(path)) if link else None
+                if f is None and link:
+                    f = vi2aixml.ctl_beside(vi2aixml.link_target_text(link, path), path)
+                if f:
+                    nested[tuple(vi2aixml.qualify_link(qual, rec.get("LinkSaveFlag"), libs))] = os.path.normpath(f)
     except Exception as ex:      # an unreadable file is composed plain, never a failed VI
         result = (None, [], "%s: %s" % (type(ex).__name__, str(ex)[:200]))
     finally:
@@ -455,6 +480,16 @@ def ctl_default(path):
         return None if f is None else _default_bytes(f.findtext("DefaultData"))
     except (Unsupported, OSError, ET.ParseError, AttributeError):
         return None
+
+
+def nested_typedef_files(path):
+    """{qualified name, as a tuple: .ctl file} of every typedef a .ctl holds, at any depth, by the .ctl's own links."""
+    ctl_typedef(path)
+    return _CTL_NESTED.get((os.path.normcase(os.path.abspath(path)), _file_digest(path)), {})
+
+
+def _typedef_names(td):
+    return tuple(l.get("Text") or "" for l in td.findall("Label"))
 
 
 def _type_shape(tree, top=True):
@@ -495,10 +530,13 @@ def _with_typedefs_of(tree, model):
     return out
 
 
-def _typedef_outside_refnums(tree):
-    """Whether a type holds a typedef that a panel object shows - one inside a refnum is only its data type."""
-    return any(c.get("Type") == "TypeDef" or (c.get("Type") != "Refnum" and _typedef_outside_refnums(c))
-               for c in tree if c.tag == "TypeDesc")
+def _shown_typedefs(tree):
+    """The typedefs inside a type that a panel object shows - one inside a refnum is only its data type."""
+    for c in tree:
+        if c.tag == "TypeDesc" and c.get("Type") != "Refnum":
+            if c.get("Type") == "TypeDef":
+                yield c
+            yield from _shown_typedefs(c)
 
 
 def _set_obj_flags(rec, mask, bits):
@@ -3889,6 +3927,7 @@ class Composer:
         self.search_dirs = []        # where a <Call> target is looked for; the output dir first
         self.resolver = None         # built on the first <Call> that needs the installation
         self.links = {}              # callee path -> {"name", "flat", "cons", "offsets": [uid]}
+        self.poly_links = {}         # polymorphic VI path -> the same, its instance being in links
         self.dyn_links = {}          # dynamic-dispatch callee path -> resolver result + dynLink uids
         self.class_consts = {}       # .lvclass path -> {"qual", "lib_ref", "uids": [ddo uid]}
         self.tidy_consts = []        # (diagram constant ddo, 1D array element count or None, label shown)
@@ -4881,12 +4920,16 @@ class Composer:
         inner = next((c for c in td if c.tag == "TypeDesc"), None)
         if inner is None:
             return no("the typedef wraps no type")
-        if _typedef_outside_refnums(inner):
-            return no("it holds a typedef of its own")
+        files = nested_typedef_files(path)
+        for t in _shown_typedefs(inner):
+            if _typedef_names(t) not in files:
+                return no("it holds %s, whose .ctl was not found" % ":".join(_typedef_names(t)))
+            if any(c.get("Type") == "Array" for c in t if c.tag == "TypeDesc"):
+                return no("it holds an array typedef, which is not composed bound yet")
         if inner.get("Type") == "Array":
             return no("an array typedef is not composed bound yet")
         body = copy.deepcopy(tree)
-        if any(e.get("Type") == "TypeDef" for e in inner.iter()):      # AIXML has no word for a refnum's typedef
+        if any(e.get("Type") == "TypeDef" for e in inner.iter()):      # AIXML has no word for a typedef inside
             model = copy.deepcopy(inner)
             for k in ("Label", "HasLabel"):
                 model.attrib.pop(k, None)
@@ -4905,15 +4948,46 @@ class Composer:
         self.report.append(TYPEDEF_BOUND_REPORT + "%s|%s|%s" % (kind, name, path))
         return inst
 
+    def _nested_typedef_binds(self, where, ddo, tree, files):
+        """typedef_binds entries for the typedefs INSIDE a control's type, innermost first, and each cluster
+        and array on the way to one typed with it."""
+        fields = [c for c in tree if c.tag == "TypeDesc"]
+        if tree.get("Type") == "Cluster":
+            objs = {e.get("uid"): (p, e) for p in ddo.iterfind("paneHierarchy/zPlaneList") for e in p}
+            at = [objs.get(e.get("uid")) for e in (ddo.find("ddoList") if ddo.find("ddoList") is not None else [])]
+        elif tree.get("Type") == "Array":
+            at = [(ddo, ddo.find("ddo"))]
+        else:
+            return
+        if len(at) != len(fields) or any(a is None or a[1] is None for a in at):
+            raise Unsupported("the %s holding a typedef has %d fields and %d objects" % (tree.get("Type"), len(fields), len(at)))
+        for (parent, obj), t in zip(at, fields):
+            if t.get("Type") != "TypeDef":
+                if t.get("Type") != "Refnum" and next(_shown_typedefs(t), None) is not None:
+                    yield from self._nested_typedef_binds(where, obj, t, files)
+                    obj.find("typeDesc").text = "TypeID(%d)" % self.heap_tid(t)
+                continue
+            yield from self._nested_typedef_binds(where, obj, next(c for c in t if c.tag == "TypeDesc"), files)
+            yield where, parent, obj, t, files[_typedef_names(t)], True
+
     def bind_typedef_instances(self):
         """Each instance _typedef_binding bound becomes LabVIEW's typedef holder, after layout so
         it takes the control's final bounds (TYPEDEF_BOUND_REPORT has the measurement)."""
         self.typedef_links = {}
+        binds = []
         for where, outer, ddo, td, ctl in self.typedef_binds:
+            ctl, body = unescape(ctl), next(c for c in td if c.tag == "TypeDesc")
+            value = (_default_bytes(outer.findtext("DefaultData")) if where == "fp" else
+                   bytes.fromhex(outer.findtext("ConstValue") or ""))
+            if next(_shown_typedefs(body), None) is not None:
+                binds += [b + (value,) for b in self._nested_typedef_binds(where, ddo, body, nested_typedef_files(ctl))]
+            binds.append((where, outer, ddo, td, ctl, False, value))
+        for where, outer, ddo, td, ctl, nested, value in binds:
             inner = lvheap.strip_label(next(c for c in td if c.tag == "TypeDesc"))
             inner.attrib.pop("Nested", None)
             fp = where == "fp"
-            outer.find("typeDesc").text = "TypeID(%d)" % self.heap_tid(td)
+            if not nested:
+                outer.find("typeDesc").text = "TypeID(%d)" % self.heap_tid(td)
             # the flat id heap_tid used, which retarget_version keeps - composing only: the bind
             # scripts (pylv-bind-typedef.py) build a Composer past __init__, with no type table
             if hasattr(self, "types") and hasattr(self, "bound_type_ids"):
@@ -4925,7 +4999,7 @@ class Composer:
             label = next((p for p in labels if p.findtext("partID") == "16"), None)
             lh = lvheap.parse_bounds(label.findtext("bounds"))[2] if fp and label is not None else 0
 
-            holder = ET.Element("ddo", {"class": "typeDef", "uid": ddo.get("uid")})
+            holder = ET.Element(ddo.tag, {"class": "typeDef", "uid": ddo.get("uid")})
             flags = int(ddo.findtext("objFlags") or 0)
             # bit 0x1 = an INDICATOR, on the holder as on the body (every one of NI's: 18 of 18). Left
             # out until 2026-12-22, LabVIEW pasted the terminal as a CONTROL and lvai_graft_diagram
@@ -5006,8 +5080,8 @@ class Composer:
             ddo.find("typeDesc").text = "TypeID(%d)" % self.heap_tid(inner)
             # savedSize on a body that has one, or is a cluster: LabVIEW's Replace of a SCALAR
             # constant wrote none (Gain.ctl into a DBL constant, 2026-12-06)
-            ss = ddo.find("savedSize")
-            if ss is None and ddo.get("class") == "stdClust":
+            ss = ddo.find("savedSize") if not nested else None      # a nested one is not relative to this holder
+            if ss is None and not nested and ddo.get("class") == "stdClust":
                 ss = ET.SubElement(ddo, "savedSize")
             if ss is not None:
                 # a cluster viewed as an icon keeps the EXPANDED object's size there
@@ -5024,16 +5098,18 @@ class Composer:
             ET.SubElement(holder, "MouseWheelSupport").text = "0"
             # the version of the typedef the control was last brought up to, its type's Flag1: without it
             # LabVIEW updates the control on load, and a cluster or picture lost its own default in
-            # silence (2026-12-25). A constant has none in LabVIEW's files and keeps its value
+            # silence (2026-12-25). A constant has none in LabVIEW's files and keeps its value; a holder
+            # INSIDE a body carries one as the outer does (315 of 481 in 164 installed VIs)
             stamp = int(td.get("Flag1") or "0", 16)
             if fp and stamp:
                 ET.SubElement(holder, "stamp").text = "%08X" % stamp
-            # True only where the value IS the .ctl's own, as LabVIEW writes it
-            own = _default_bytes(outer.findtext("DefaultData")) if fp else bytes.fromhex(outer.findtext("ConstValue") or "")
+            # True only where the value IS the .ctl's own, as LabVIEW writes it; of a nested one only
+            # the case where everything is the type's own default is known
+            value = value if any(value) else b""
             ET.SubElement(holder, "kSLHDefaultValueMatchesCtlVI").text = \
-                "True" if (own if any(own) else b"") == ctl_default(unescape(ctl)) else None
-            self.typedef_links.setdefault(os.path.normcase(unescape(ctl)), (unescape(ctl), td, [], []))[
-                2 if fp else 3].append(int(holder.get("uid")))
+                "True" if value == ctl_default(ctl) and not (nested and value) else None
+            self.typedef_links.setdefault(os.path.normcase(ctl), (ctl, td, [], []))[
+                2 if fp else 3].append((int(holder.get("uid")), nested))
 
     def write_dotnet_links(self, lvin):
         """DNVA ("VI To Assembly Object Ref") in LIvi, one per .NET assembly a Constructor Node
@@ -5119,23 +5195,28 @@ class Composer:
             qual = [l.get("Text") or "" for l in td.findall("Label")]
             own = copy.deepcopy(td)          # the TypeDef as the .ctl defines it, its own label
             cons = self.types.use(self.types.register(own))
+            inside = [bool(held) and all(n for _, n in held) for held in (fp_uids, bd_uids)]
             rec = ET.SubElement(lvin, "VICC", dict(attrs))
+            if any(inside):
+                rec.set("TypedLinkFlags", TYPEDEF_NESTED_LINK)
             q = ET.SubElement(rec, "LinkSaveQualName")
             for x in qual:
                 ET.SubElement(q, "String").text = x
             path_ref(rec, "LinkSavePathRef", *ref)
             ET.SubElement(rec, "TypeDesc", {"TypeID": str(cons)})
-            for holder, uids in ((fphp, fp_uids), (bdhp, bd_uids)):
+            for holder, uids, only_inside in ((fphp, fp_uids, inside[0]), (bdhp, bd_uids, inside[1])):
                 if not uids:
                     continue
                 rec = ET.SubElement(holder, "TDCC", dict(attrs))
+                if only_inside:
+                    rec.set("TypedLinkFlags", TYPEDEF_NESTED_LINK)
                 q = ET.SubElement(rec, "LinkSaveQualName")
                 for x in qual:
                     ET.SubElement(q, "String").text = x
                 path_ref(rec, "LinkSavePathRef", *ref)
                 ET.SubElement(rec, "TypeDesc", {"TypeID": "0"})
                 ol = ET.SubElement(rec, "LinkOffsetList")
-                for uid in sorted(uids):
+                for uid, _ in sorted(uids):
                     ET.SubElement(ol, "Offset").text = "0x%04X" % uid
                 ET.SubElement(rec, "VILSPathRef", {"Ident": "PTH0", "TpVal": "0", "ZeroFill": "True"})
 
@@ -9558,6 +9639,39 @@ class Composer:
         raise Unsupported("Call %s: %s is a polymorphic VI - say which instance to call with the attribute "
                           "instance=\"...\" beside target=, one of: %s" % (el.get("uid"), target, ", ".join(names)))
 
+    def _polymorphic(self, el, instance, linked):
+        """The polymorphic VI a Call with `instance=` goes through: its link, its type, and the instance's place
+        in it - or None, and the instance is called directly. Read off LabVIEW's saves (2026-12-25): the place is
+        the instance's in the polymorphic VI's root nodeList (all 45 and 59 fixed calls of two samples of NI's VIs)."""
+        target = unescape(el.get("target") or "")
+        if not el.get("instance") or target == instance:
+            return None
+
+        def no(why):
+            self.report.append("NOTE: Call %s calls %r directly, not through %r: %s" % (el.get("uid"), instance, target, why))
+            return None
+        beside = os.path.join(os.path.dirname(linked["path"]), target.split(":")[-1])
+        if target.split(":")[:-1] == instance.split(":")[:-1] and resolve.exists(beside):
+            # the pair from ONE place: the name alone can find a namesake nearer to the caller
+            res = dict(linked, path=beside, qual=list(linked["qual"][:-1]) + [target.split(":")[-1]],
+                       path_ref=self.resolver.ref(beside, getattr(self, "caller_file", None)))
+        else:
+            res = self.resolver.resolve(target, self.search_dirs, getattr(self, "caller_file", None))
+        if "error" in res:
+            return no(res["error"])
+        poly = lvheap.Bundle(_extract_callee(res["path"]))
+        conp = poly.main.find("CONP/Section/TypeDesc")
+        kind = poly.tree(poly.flat_of_consolidated(int(conp.get("TypeID")))) if conp is not None else None
+        if kind is None or kind.get("Type") != "PolyVI" or poly.bd is None:
+            return no("it is no polymorphic VI")
+        name_of = {int(o.text, 16): rec.findall("LinkSaveQualName/String")[-1].text
+                   for rec in poly.main.iterfind("LIbd/Section/BDHP/IUVI") for o in rec.findall("LinkOffsetList/Offset")}
+        names = [name_of.get(int(e.get("uid") or 0)) for e in poly.bd.iterfind("root/nodeList/SL__arrayElement")]
+        names = [n for n in names if n]
+        if instance.split(":")[-1] not in names:
+            return no("it is none of its instances")
+        return self._class_in_library(self._library_qualified(res, poly)), kind, names.index(instance.split(":")[-1])
+
     def add_call(self, el):
         """A subVI call, composed from the CALLEE'S OWN FILE - no LabVIEW, no gRPC.
 
@@ -9571,7 +9685,7 @@ class Composer:
         latter naming the node by uid in LinkOffsetList - with a path relative to the CALLER
         FILE: ["", "<name>.vi"] for a sibling, TpVal 1."""
         # A polymorphic call names its parent in `target` and the member it adapted to in
-        # `instance`; calling the instance directly is the same diagram with the choice fixed.
+        # `instance`: the node is built from the INSTANCE's pane and links both (_polymorphic).
         target = unescape(el.get("instance") or el.get("target") or "")
         if target.lower().endswith(".xnode") and el.get("uid") in getattr(self, "xnode_given", {}) \
                 and os.environ.get("AIXML2VI_TRY_XNODE") == "1":
@@ -9860,6 +9974,26 @@ class Composer:
         else:
             link = self.links.setdefault(path, dict(res, pane=pane, offsets=[]))
             link["offsets"].append(int(node.get("uid")))
+            poly = None if express else self._polymorphic(el, target, res)
+            if poly is not None:
+                res, kind, index = poly
+                node.set("class", "polyIUse")
+                node.find("objFlags").text = "640"
+                for t in tl:
+                    t.find("dco").set("class", "polyIUseDCO")
+                both = ET.Element("TypeDesc", {"Type": "Cluster"})
+                both.extend([copy.deepcopy(kind), copy.deepcopy(pane)])
+                node.find("connectorTM").text = "TypeID(%d)" % self.heap_tid(both)
+                if el.get("adapt") == "true" or index:        # absent = the first instance, fixed
+                    pref = ET.Element("preferredInstIndex")
+                    pref.text = "FF" if el.get("adapt") == "true" else "%02X" % index
+                    node.insert(list(node).index(node.find("connectorTM")) + 1, pref)
+                for part in node.iter("label"):
+                    if part.find("textRec/text") is not None:
+                        part.find("textRec/text").text = '"%s"' % unescape(el.get("target")).split(":")[-1]
+                        break
+                link = self.poly_links.setdefault(res["path"], dict(res, pane=kind, offsets=[]))
+                link["offsets"].append(int(node.get("uid")))
         diag.nodes.append(node)
         diag.z.insert(0, ET.Element("SL__arrayElement", {"uid": node.get("uid")}))
         diag.placed.append((node, el))
@@ -11738,16 +11872,17 @@ class Composer:
             for c in comps:
                 ET.SubElement(pr, "String").text = c or None
             return pr
-        for path, link in self.links.items():
+        for link, in_vi, in_bd in [(k, "VIVI", "IUVI") for k in self.links.values()] + \
+                                  [(k, "VIPV", "PUPV") for k in self.poly_links.values()]:
             cons = self.types.use(self.types.register(link["pane"]))
-            for tag, holder in (("VIVI", lvin), ("IUVI", bdhp)):
+            for tag, holder in ((in_vi, lvin), (in_bd, bdhp)):
                 rec = ET.SubElement(holder, tag, dict(attrs, LinkSaveFlag=link.get("save_flag", "0")))
                 qual = ET.SubElement(rec, "LinkSaveQualName")
                 for q in link["qual"]:
                     ET.SubElement(qual, "String").text = q
                 path_ref(rec, "LinkSavePathRef", *link["path_ref"])
-                ET.SubElement(rec, "TypeDesc", {"TypeID": str(cons) if tag == "VIVI" else "0"})
-                if tag == "IUVI":
+                ET.SubElement(rec, "TypeDesc", {"TypeID": str(cons) if tag == in_vi else "0"})
+                if tag == in_bd:
                     ol = ET.SubElement(rec, "LinkOffsetList")
                     for uid in link["offsets"]:
                         ET.SubElement(ol, "Offset").text = "0x%04X" % uid
@@ -11756,7 +11891,8 @@ class Composer:
                         path_ref(rec, "VILSPathRef", *link["lib_ref"])
                     else:
                         ET.SubElement(rec, "VILSPathRef", {"Ident": "PTH0", "TpVal": "0", "ZeroFill": "True"})
-                    ET.SubElement(rec, "IUseStr")
+                    if tag == "IUVI":
+                        ET.SubElement(rec, "IUseStr")
         for path, link in self.prop_accessors.items():
             # a class property row's accessor: VIVI only, its pane typed (NI's SFTP List Directory.vi)
             rec = ET.SubElement(lvin, "VIVI", dict(attrs))
@@ -17467,6 +17603,10 @@ class Composer:
             if k.strip().isdigit() and v:
                 self.pane_flags_given[int(k)] = int(v, 16)
         # the reader's EXECUTION settings (reentrancy, priority, subroutine) - AIXML has none
+        self.polymorph = None
+        me = re.search(r'<\?lvmcp\s+polymorph\s+([^?]*)\?>', tail[1]) if len(tail) == 2 else None
+        if me:
+            self.polymorph = {k: html.unescape(v) for k, v in re.findall(r'(\w+)="([^"]*)"', me.group(1))}
         self.exec_given = {}
         me = re.search(r'<\?lvmcp\s+exec\s+([^?]*)\?>', tail[1]) if len(tail) == 2 else None
         if me:
@@ -17935,6 +18075,8 @@ class Composer:
                 self.wiring_faults.append("%s: a %s wire (net %r) cannot feed a %s terminal"
                                           % (what, class_text(wire_class(src)), net,
                                              class_text(wire_class(want))))
+        if self.polymorph:      # the instances in a polymorphic VI are never wired
+            self.wiring_faults = []
         if self.wiring_faults and self.validating:
             raise Unsupported("wiring: " + "; ".join(self.wiring_faults))
         for fault in self.wiring_faults:
@@ -18335,6 +18477,57 @@ class Composer:
                                   "fold part of it into subVIs (a sequential stretch where it is too wide, "
                                   "parallel or nested code where it is too high)" % (what, wide, high, self.MAX_COORD))
 
+    def _order_instances(self):
+        """A polymorphic VI's calls in the order its trailer names - what every caller's preferredInstIndex
+        counts by - and, where the trailers give no size, the 0 x 0 panel LabVIEW gives such a VI."""
+        root = self.bd.find("root/nodeList")
+        calls = {e.get("uid"): e for e in root if e.get("class") == "iUse"}
+        asked = [u for u in self.polymorph.get("uids", "").split(",") if u]
+        composed = {el.get("uid"): node.get("uid") for node, el in self.diagrams["root"].placed if el.tag == "Call"}
+        order = [composed.get(u) for u in asked]
+        others = [e for e in self._by_uid.values() if e.tag not in ("Call", "FreeLabel")]
+        if None in order or set(order) != set(calls) or others:
+            raise Unsupported("<?lvmcp polymorph?>: a polymorphic VI holds its instances' Calls and nothing else, and "
+                              "`uids` names each of them once, in menu order")
+        for e in calls.values():
+            root.remove(e)
+        for u in order:
+            root.append(calls[u])
+        if "width" not in self.window_geometry:
+            set_panel_window(self.fp, self.main, {"width": 0, "height": 0, "scrollBars": True})
+            self.fp.find("pBounds").text = "(0, 0, 0, 0)"
+
+    def write_polymorphic(self, m, out_dir, base):
+        """The records that make a VI POLYMORPHIC, as LabVIEW saves them: instrument type Polymorph, a pane of
+        type PolyVI, the menu names in CPST and the selector names in CPSP (`<?lvmcp polymorph?>`)."""
+        given = self.polymorph
+        kind = ET.Element("TypeDesc", {"Type": "PolyVI", "Prop1": given.get("id") or "0", "Format": "inline"})
+        m.find("CONP/Section/TypeDesc").set("TypeID", str(self.types.use(self.types.register(kind))))
+        m.find("LVSR/Section/Instrument").set("Type", "Polymorph")
+        for k in POLYMORPH_FLAGS:
+            m.find("LVSR/Section/Execution2").set(k, given.get(k, "0"))
+        n = len([u for u in given["uids"].split(",") if u])
+        # a file without names has neither block; one of NI's has a name more than it has instances
+        at = list(m).index(m.find("CPC2"))
+        if given.get("menu"):
+            menu = json.loads(given["menu"])
+            if len(menu) < n:
+                raise Unsupported("<?lvmcp polymorph?>: %d menu names for %d instances" % (len(menu), n))
+            cpst = ET.Element("CPST")
+            sec = ET.SubElement(cpst, "Section", {"Index": "0", "Format": "inline"})
+            for s in menu:
+                ET.SubElement(sec, "String").text = s
+            m.insert(at, cpst)
+            at += 1
+        if given.get("selector"):
+            fn = base + "_CPSP.bin"
+            cpsp = ET.Element("CPSP")
+            ET.SubElement(cpsp, "Section", {"Index": "0", "Format": "bin", "File": fn})
+            with open(os.path.join(out_dir, fn), "wb") as f:
+                f.write(bytes.fromhex(given["selector"]))
+            m.insert(at, cpsp)
+        self.report.append("polymorphic VI of %d instances" % n)
+
     def write(self, out_dir, base):
         self.check_size()
         os.makedirs(out_dir, exist_ok=True)
@@ -18404,6 +18597,8 @@ class Composer:
             win = set_panel_window(self.fp, self.main, self.window_geometry)
             self.report.append("panel window left %(left)d top %(top)d width %(width)d height %(height)d "
                                "scrollBars %(scrollBars)s" % win)
+        if getattr(self, "polymorph", None):
+            self._order_instances()
         fit_heap_text(self.fp)
         fit_heap_text(self.bd)
         escape_heap_control_chars(self.fp)
@@ -18497,6 +18692,8 @@ class Composer:
         self.write_links()
         m.find("CONP/Section/TypeDesc").set("TypeID", "1")
         m.find("CPC2/Section/TypeDesc").set("TypeID", "2")
+        if getattr(self, "polymorph", None):
+            self.write_polymorphic(m, out_dir, base)
         vctp = m.find("VCTP")
         vctp.remove(vctp.find("Section"))
         vctp.append(self.types.vctp_section(out_dir, base))
