@@ -94,7 +94,9 @@ def build(a):
             except AssertionError as e: r = {"stage": "edit", "why": str(e)}      # the export lacks what the edit names
             if r["stage"] == "ok":
                 with open(x1, "w", encoding="utf-8", newline="\n") as f: f.write(d.s)
-                code, err = w.call("aixml2vi.py", "--labview-root", a.root, x1, here)
+                if a.how == "patch":      # the change written into the original, nothing regenerated
+                    code, err = w.call("patch_edit.py", here, x0, x1, here, "--labview-root", a.root)
+                else: code, err = w.call("aixml2vi.py", "--labview-root", a.root, x1, here)
                 if code: r = {"stage": "compose", "why": err}
                 else: shutil.copyfile(here, vi)
         put(a, t); res[n] = r; print(n, r["stage"], r["why"][-400:], flush=True)
@@ -188,6 +190,7 @@ def losses(a):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("what", choices=["setup", "build", "place", "score", "losses"]); ap.add_argument("dir")
     ap.add_argument("--root"); ap.add_argument("--name", default="orig"); ap.add_argument("--only"); ap.add_argument("--scripts", default=OWN)
+    ap.add_argument("--how", choices=["compose", "patch"], default="compose")
     ap.add_argument("--as", choices=["edit", "wrong", "plain"], default="edit")
     a = ap.parse_args(); a.dir = os.path.abspath(a.dir); sys.path[1:1] = [os.path.abspath(OWN), os.path.abspath(J(OWN, ".."))]
     if a.what in ("setup", "build", "losses") and not a.root: ap.error("--root <LabVIEW>")
