@@ -118,9 +118,10 @@ class Patch(heap_edit.DiagramEdit):
         if not hasattr(self, "_ends"):
             self._ends = {}
             order = {}
+            twins = self.reader.clfn_dropped()      # a Call Library Function Node's return value has two terminals, one listed
             for tu in self.reader.term_owner.order:
                 v = self.reader.term_owner.get(tu)
-                if isinstance(v, tuple) and v[0].get("uid"):
+                if isinstance(v, tuple) and v[0].get("uid") and tu not in twins:
                     lst = order.setdefault((self.called.get(v[0].get("uid"), v[0].get("uid")), v[1], bool(v[2])), [])
                     if tu not in lst:
                         lst.append(tu)
@@ -278,6 +279,8 @@ class Patch(heap_edit.DiagramEdit):
         for u in self.tops + self.values:
             e = copy_el(now.el[u])
             p = now.up[u]
+            if u in self.replaced and e.get("comment") == self.was.el[u].get("comment"):
+                e.attrib.pop("comment", None)      # the old one stays and is tied to the new object
             home.get(p, root).append(e)
             e.set("uid_parent", p if p in home else "root")
             if e.tag in ("Control", "Indicator") and e.get("conIdx") is not None:
@@ -427,6 +430,10 @@ class Patch(heap_edit.DiagramEdit):
                 if x.get("uid"):
                     x.set("uid", str(self.map[int(x.get("uid"))]))
         self.types = self.TypeAppender(self)
+        if not self.types.count:      # an empty diagram and panel have no types: their list begins at the end of the others
+            self.types.shift, self.types.end = len(self.types.top) + 1, len(self.types.top)
+            self.types.slice.set("IndexShift", str(self.types.shift))
+            self.types.trailing_refs = []
         known = {}
         for c in copies:
             for x in c.iter():
@@ -723,6 +730,14 @@ class Patch(heap_edit.DiagramEdit):
                     out.append((e, b))
         return out
 
+    def label_box(self, obj):
+        """The box of an object's shown name, which stands beside it and outside of its bounds, or None."""
+        lab, b = obj.find("label"), self.box(obj)
+        if lab is None or b is None or not lab.findtext("bounds") or int(lab.findtext("objFlags") or 0) & 8:
+            return None
+        q = lvheap.parse_bounds(lab.findtext("bounds"))
+        return [b[0] + q[0], b[1] + q[1], b[0] + q[2], b[1] + q[3]]
+
     def drop(self, u):
         """An element's heap object and its link records out of the file. -> its old top-left"""
         el = self.was.el[u]
@@ -757,6 +772,8 @@ class Patch(heap_edit.DiagramEdit):
         """Where a new object stands: as near as it gets to right of what feeds it, on nothing."""
         b = self.box(obj)
         h, w = b[2] - b[0], b[3] - b[1]
+        own = self.label_box(obj) or b
+        own = [own[i] - b[i % 2] for i in range(4)]      # its own name, from its top-left
         g = wire_route.Geometry(self.bd)
         near = []
         for net, (src, sinks) in self.now.nets.items():
@@ -765,7 +782,9 @@ class Patch(heap_edit.DiagramEdit):
                 near += [(r, 1)] if r else []
             if src and src[0] == u:
                 near += [(r, -1) for r in (self.end_rect(g, k, True) for k in sinks) if r]
-        others = [r for e, r in self.rects(diag, {obj.get("uid")})]
+        others = []
+        for e, r in self.rects(diag, {obj.get("uid")}):
+            others += [r] + [q for q in [self.label_box(e)] if q]
         room = self.room(diag)
         if near:
             r, side = near[0]
@@ -778,7 +797,8 @@ class Patch(heap_edit.DiagramEdit):
         def free(t, l):
             if room and not (t >= GAP // 2 and l >= GAP // 2 and t + h <= room[0] - GAP // 2 and l + w <= room[1] - GAP // 2):
                 return False
-            return not any(l < r[3] + 6 and r[1] < l + w + 6 and t < r[2] + 6 and r[0] < t + h + 6 for r in others)
+            return not any(l < r[3] + 6 and r[1] < l + w + 6 and t < r[2] + 6 and r[0] < t + h + 6
+                           or l + own[1] < r[3] and r[1] < l + own[3] and t + own[0] < r[2] and r[0] < t + own[2] for r in others)
         best = None
         for dy in range(-600, 601, 8):
             for dx in range(-160, 801, 8):
@@ -893,8 +913,8 @@ class Patch(heap_edit.DiagramEdit):
         sig_at = self.sig_at
         fresh = (set(self.replaced) | set(self.added)) - set(self.values)
         for src, sinks in was.items():
-            if src in now and src[0] not in fresh:
-                continue
+            if src in now:
+                continue      # the wire object stays, a comment may point at it
             s = sig_at.get(self.term(src, False))
             if s is not None and s in self.parent:
                 lst = self.parent[s]
@@ -907,7 +927,7 @@ class Patch(heap_edit.DiagramEdit):
                 continue
             st = self.new_term(src, False)
             ts = [self.new_term(k, True) for k in sinks]
-            s = sig_at.get(st) if src[0] not in fresh else None
+            s = sig_at.get(self.term(src, False)) if src in was else None
             if s is None:
                 d = self.diag_around(st)
                 sl = d.find("signalList")
@@ -921,7 +941,7 @@ class Patch(heap_edit.DiagramEdit):
                 ET.SubElement(s, "lastSignalKind").text = self.kind_of(src) or "266"
                 _set_count(sl)
             old = self.sig_terms(s)
-            keep = [t for t in old[1:] if t in ts]
+            keep = [t for t in old if t in ts]
             self.set_sig_terms(s, [st] + keep + [t for t in ts if t not in keep])
             touched.add(s.get("uid"))
         return touched
@@ -1002,11 +1022,17 @@ class Patch(heap_edit.DiagramEdit):
         """Refuses a diagram LabVIEW would not survive (a wire left without its source ended it, 2026-12-26): the wires are
         those of the edited document, no terminal is on two, no reference names an object that is gone."""
         self.reindex()
+        for a in list(self.bd.iter("attachedObject")):      # a comment whose object went stays as a free one
+            if a.get("uid") not in self.defs and a.get("uid") not in self.loose:
+                self.parent[a].remove(a)
         sigs = [self.sig_terms(s) for s in self.signals()]
         count = collections.Counter(t for s in sigs for t in s)
         bad = ["terminal %s is on %d wires" % (t, n) for t, n in count.items() if n > 1 and self.before.get(t, 0) < n]
         have = {s[0]: set(s[1:]) for s in sigs}
+        was, fresh = self.was.wires(), set(self.replaced) | set(self.added)
         for src, sinks in self.now.wires().items():
+            if sorted(was.get(src, [])) == sorted(sinks) and src[0] not in fresh and not any(k[0] in fresh for k in sinks):
+                continue      # not this edit's (the reader joins two wires of a Timed Loop into one)
             if have.get(self.new_term(src, False)) != {self.new_term(k, True) for k in sinks}:
                 bad.append("the wire from %s %r is not the document's" % src[:2])
         known = set(self.defs) | {e.get("uid") for e in (self.fp.iter() if self.fp is not None else []) if e.get("class")}
