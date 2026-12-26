@@ -8,6 +8,7 @@ Two edits of code that ALREADY EXISTS, made through VI Server so that nothing el
 | `lvai_replace_primitive` | replaces primitive nodes by another primitive, the IDE's right-click > Replace, and saves the VI | `scripts/lvai_replace_primitive.xml` |
 | `lvai_delete_node` | deletes ONE node from a diagram, its chain bypassed on request, in the FILE (section 14) | `scripts/pylv-delete-node.py` |
 | `lvai_insert_node` | puts ONE subVI or primitive into an existing wire, in the FILE (section 15) | `scripts/pylv-insert-node.py` |
+| (no tool yet) | writes a whole AIXML edit into the original file (section 17) | `scripts/aixml-pylabview/patch_edit.py` |
 
 ## 1. Why these are tools
 
@@ -996,3 +997,50 @@ the source's height, and `room` is false when there is none.
 
 On the same route as §14 and §15 (memory guard, extract, edit, strip, rebuild, check, backup, `execState`).
 Format, placement and measurements: `docs/diagram-comments.md`, "Wire labels".
+
+## 17. A whole AIXML edit written into the ORIGINAL file: `patch_edit.py`, 2026-12-26 (experiment, no tool yet)
+
+An AIXML edit is a full regeneration: what the export does not carry is gone afterwards (a button's text, sizes, tab
+controls, pictures), the diagram is laid out anew, and a VI with ONE construct the composer has no part for cannot be edited
+at all. `scripts/aixml-pylabview/patch_edit.py` keeps the original and writes only the difference:
+
+    python patch_edit.py <vi> <export.xml> <edited.xml> <out.vi> [composer args...]
+
+1. The two documents are compared by uid: elements added, removed, replaced, and nets whose ends differ.
+2. The added and replaced elements are composed into a scratch VI beside the edited one (the donor), as `lvai_insert_node`
+   does for one node (section 15). A Control of the wire's type stands in for each source that stays where it is. For a new
+   tunnel, shift register or case frame the donor holds the structure as an empty shell, with constants as stand-ins inside.
+3. The donor's heap objects move over: uids renumbered past `MUID`, types appended, link records copied (`LIbd`, `LIfp`,
+   `LIvi`), a new control into the pane's list and on request onto a free slot of the connector pane.
+4. Only wires whose ends differ are written and routed. A new object stands right of what feeds it, on a free spot, clear of
+   names; a structure without room grows, and what stood right of it or below gives way.
+5. `sound` compares the result with the edited document before anything is written: every changed wire has the document's
+   ends, no terminal is on two wires, no reference names an object that is gone.
+
+What it cannot carry it refuses by name (exit 2, `CANNOT PATCH (<kind>)`) and writes nothing: a control taken off the panel
+(`panelRemoved`), a tunnel or frame taken away or added to another structure than a loop or case (`borderChanged`), another
+attribute of a structure or control (`elementChanged`), a split panel (`panelLayout`), generated and locked code
+(`lockedCode`), a changed trailer (`trailerChanged`). The caller can regenerate instead.
+
+**Measured** (LabVIEW 2026 64-bit, on commit 0d012f2e where nothing else is said):
+
+| | patched | regenerated |
+|---|---|---|
+| 23 edits of NI's examples, run in LabVIEW | 22 right, 1 refused (`no constant encoding for MeasureData`); with `claude/codegen-integration` 23 right | 19 right, 4 refused; with `claude/codegen-integration` 23 right |
+| 136 examples the composer refuses even with `claude/codegen-integration`, a small edit in each | 125 written, everything else exports as before | 0 |
+| 400 random examples, the same small edit (with `claude/codegen-integration`) | 396 written, everything else exports as before | not measured |
+
+The small edit: a new constant, `Increment` and an indicator on the top level, and one existing constant changed.
+
+Loaded in LabVIEW, not run: 55 of the 125 and 364 of the 396. Each is as executable as its original, but for 10 whose edit
+itself breaks them: it put a text without placeholders in place of a format string. The 68 examples with channel wires were
+not loaded.
+
+**What went wrong on the way.** The first draft dropped a replaced constant and left its wire behind without a source. LabVIEW
+ended while loading that file: `DAbort 0x1A7102DF: Fatal insanities(0x00000010)`, `Insane Wire`. `sound` exists since then, and
+`A_changed_constant_keeps_its_wire` tests it.
+
+**Not done:** no MCP tool calls it; two DQMH `Init Module.vi` are refused (`objectNotFound`, a changed constant), cause not looked for; the new wires take the composer's plain routes, not the layout engine's; a new control
+goes under the others at the left. Not measured: classes and libraries saved by another LabVIEW version, the 32-bit LabVIEW.
+
+Tests: `PatchEditTests`.
